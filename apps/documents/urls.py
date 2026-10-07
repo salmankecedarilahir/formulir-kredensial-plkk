@@ -1,0 +1,14 @@
+from django.urls import path
+
+from . import views
+
+app_name = "documents"
+
+# Di-include di bawah "kredensial/<int:pk>/legalitas/dokumen/" (config/urls.py).
+urlpatterns = [
+    path("<slug:jenis>/upload/", views.UploadDokumenView.as_view(), name="upload"),
+    path("<int:dok>/ganti/", views.GantiDokumenView.as_view(), name="ganti"),
+    path("<int:dok>/proses/", views.ProsesUlangDokumenView.as_view(), name="proses"),
+    path("<int:dok>/konfirmasi/", views.KonfirmasiDokumenView.as_view(), name="konfirmasi"),
+    path("<int:dok>/unduh/", views.UnduhDokumenView.as_view(), name="unduh"),
+]

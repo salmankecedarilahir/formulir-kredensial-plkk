@@ -1,7 +1,13 @@
 Django>=5.2.18,<5.3       # LTS, didukung hingga April 2028
 openpyxl>=3.1.5,<4        # membuat file Excel sintetis untuk test
-pypdf>=6.0,<7             # membaca/validasi template PDF resmi (nanti: overlay)
+pypdf>=6.0,<7             # membaca/validasi template PDF resmi & teks digital PDF dokumen (nanti: overlay)
 python-dotenv>=1.2,<2     # membaca konfigurasi dari file .env (opsional)
+Pillow>=11,<13            # validasi file JPG/PNG yang diupload & input gambar untuk OCR lokal
+pypdfium2>=4.30,<6        # merender halaman PDF hasil scan menjadi gambar untuk OCR lokal (wheel, tanpa dependency OS)
+
+# OCR memakai program Tesseract yang dipasang terpisah di komputer ini (bukan paket pip),
+# beserta data bahasa Indonesia "ind". Lihat README bagian "OCR lokal". Tanpa Tesseract,
+# aplikasi tetap berjalan: ekstraksi gagal dengan rapi dan data dokumen diisi manual.
 
 # Saat pindah ke PostgreSQL, tambahkan:
 # psycopg[binary]>=3.2,<4

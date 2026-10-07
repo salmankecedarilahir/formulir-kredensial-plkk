@@ -7,7 +7,7 @@ from apps.kredensial.models import IdentitasPemilik, IdentitasPLKK, Kredensial, 
 from .base import IDENTITAS_LENGKAP, DataUjiMixin
 
 PESAN_DRAFT = "Draft identitas berhasil disimpan."
-PESAN_LANJUT = "Identitas berhasil disimpan. Tahap Legalitas belum tersedia."
+PESAN_LANJUT = "Identitas berhasil disimpan. Lanjutkan pengisian Aspek Legalitas."
 
 
 def pesan(response):
@@ -20,6 +20,7 @@ class IdentitasViewTestBase(DataUjiMixin, TestCase):
         self.kredensial = self.buat_kredensial()
         self.url = reverse("kredensial:identitas", args=[self.kredensial.pk])
         self.url_detail = reverse("kredensial:detail", args=[self.kredensial.pk])
+        self.url_legalitas = reverse("kredensial:legalitas", args=[self.kredensial.pk])
 
     def kirim(self, aksi, data=None, **kwargs):
         payload = dict(data or {})
@@ -87,7 +88,7 @@ class HalamanIdentitasTests(IdentitasViewTestBase):
         self.assertContains(response, "Simpan Draft")
         self.assertContains(response, "Simpan &amp; Lanjutkan")
 
-    def test_stepper_hanya_identitas_yang_aktif(self):
+    def test_stepper_identitas_aktif_legalitas_tersedia_sisanya_belum(self):
         response = self.client.get(self.url)
 
         langkah = response.context["langkah"]
@@ -95,13 +96,15 @@ class HalamanIdentitasTests(IdentitasViewTestBase):
             [l["label"] for l in langkah],
             ["Identitas", "Legalitas", "SDM", "Sarana & Prasarana", "Aspek Lainnya", "Review"],
         )
-        self.assertEqual([l["tersedia"] for l in langkah], [True] + [False] * 5)
+        self.assertEqual([l["tersedia"] for l in langkah], [True, True] + [False] * 4)
         self.assertEqual([l["aktif"] for l in langkah], [True] + [False] * 5)
-        self.assertEqual({l["keterangan"] for l in langkah[1:]}, {"Belum tersedia"})
-        self.assertContains(response, "Belum tersedia", count=5)
-        self.assertContains(response, 'aria-disabled="true"', count=5)
+        self.assertEqual({l["keterangan"] for l in langkah[2:]}, {"Belum tersedia"})
+        self.assertContains(response, "Belum tersedia", count=4)
+        self.assertContains(response, 'aria-disabled="true"', count=4)
         self.assertContains(response, 'aria-current="step"', count=1)
-        self.assertNotContains(response, "/legalitas")  # tidak ada halaman dummy
+        self.assertContains(response, f'href="{self.url_legalitas}"')
+        for path in ("sdm", "sarana", "review"):  # tidak ada halaman dummy untuk tahap berikutnya
+            self.assertNotContains(response, f"/{path}/")
 
     def test_halaman_yang_tidak_ada_404(self):
         self.assertEqual(self.client.get(reverse("kredensial:identitas", args=[99999])).status_code, 404)
@@ -191,11 +194,12 @@ class SimpanLanjutkanTests(IdentitasViewTestBase):
         self.assertEqual((plkk.alamat, pemilik.nama_pemilik_pimpinan), ("", ""))  # tidak ada yang tersimpan
         self.assertEqual(kredensial.status, StatusKredensial.DRAFT)
 
-    def test_lengkap_menyimpan_menaikkan_status_ke_in_progress_dan_kembali_ke_detail(self):
+    def test_lengkap_menyimpan_menaikkan_status_ke_in_progress_dan_menuju_legalitas(self):
         response = self.kirim("simpan_lanjut", IDENTITAS_LENGKAP, follow=True)
 
-        self.assertEqual(response.redirect_chain, [(self.url_detail, 302)])
+        self.assertEqual(response.redirect_chain, [(self.url_legalitas, 302)])
         self.assertEqual(pesan(response), [PESAN_LANJUT])
+        self.assertContains(response, "A. Aspek Legalitas")
         kredensial, plkk, pemilik = self.muat()
         self.assertEqual(kredensial.status, StatusKredensial.IN_PROGRESS)
         self.assertTrue(kredensial.identitas_lengkap)
@@ -205,6 +209,7 @@ class SimpanLanjutkanTests(IdentitasViewTestBase):
         self.assertEqual((plkk.jenis, plkk.status_kepemilikan), ("RUMAH_SAKIT_UMUM", "SWASTA"))
         self.assertEqual(pemilik.nama_pemilik_pimpinan, "Pimpinan Contoh")
         # Ringkasan di halaman detail.
+        response = self.client.get(self.url_detail)
         self.assertContains(response, "Jl. Contoh No. 1")
         self.assertContains(response, "Rumah sakit umum")
         self.assertContains(response, "Lengkap")
@@ -215,7 +220,7 @@ class SimpanLanjutkanTests(IdentitasViewTestBase):
 
         response = self.kirim("simpan_lanjut", data)
 
-        self.assertRedirects(response, self.url_detail)
+        self.assertRedirects(response, self.url_legalitas)
         self.assertEqual(self.muat()[0].status, StatusKredensial.IN_PROGRESS)
 
     def test_spasi_saja_dianggap_kosong(self):
@@ -239,10 +244,11 @@ class SimpanLanjutkanTests(IdentitasViewTestBase):
         self.assertNotEqual(kredensial.status, StatusKredensial.COMPLETED)
         self.assertEqual(plkk.alamat, "Jl. Baru 2")
 
-    def test_halaman_legalitas_tidak_dibuat(self):
+    def test_menuju_legalitas_dan_tahap_berikutnya_belum_dibuat(self):
         response = self.kirim("simpan_lanjut", IDENTITAS_LENGKAP)
-        self.assertEqual(response.url, self.url_detail)
-        for path in ("legalitas", "sdm", "sarana", "review"):
+        self.assertEqual(response.url, self.url_legalitas)
+        self.assertEqual(self.client.get(self.url_legalitas).status_code, 200)
+        for path in ("sdm", "sarana", "review"):
             self.assertEqual(self.client.get(f"{self.url_detail}{path}/").status_code, 404)
 
 
@@ -334,7 +340,7 @@ class ManipulasiPostTests(IdentitasViewTestBase):
 
         response = self.kirim("simpan_lanjut", data)
 
-        self.assertRedirects(response, self.url_detail)
+        self.assertRedirects(response, self.url_legalitas)
         kredensial, plkk, pemilik = self.muat()
         self.assertEqual(kredensial.faskes, self.faskes)
         self.assertEqual(
@@ -407,7 +413,7 @@ class HalamanDetailTests(IdentitasViewTestBase):
             self.assertContains(response, teks)
         self.assertContains(response, f'href="{self.url}"')  # langkah Identitas dapat dibuka
         self.assertContains(response, "Belum lengkap")
-        self.assertContains(response, "Belum tersedia", count=5)
+        self.assertContains(response, "Belum tersedia", count=4)
         self.assertEqual(response.context["langkah"][0]["aktif"], False)
 
     def test_detail_memakai_snapshot_dan_memberi_catatan_bila_master_berubah(self):

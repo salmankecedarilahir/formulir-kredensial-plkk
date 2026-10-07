@@ -9,4 +9,5 @@ urlpatterns = [
     path("kredensial/baru/", views.KredensialBaruView.as_view(), name="baru"),
     path("kredensial/<int:pk>/", views.KredensialDetailView.as_view(), name="detail"),
     path("kredensial/<int:pk>/identitas/", views.IdentitasView.as_view(), name="identitas"),
+    path("kredensial/<int:pk>/legalitas/", views.LegalitasView.as_view(), name="legalitas"),
 ]

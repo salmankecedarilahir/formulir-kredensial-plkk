@@ -2,14 +2,18 @@ from django.contrib import messages
 from django.db import transaction
 from django.db.models import Count
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views import View
 from django.views.generic import FormView, TemplateView
 
+from apps.documents.forms import KonfirmasiDokumenForm, UploadDokumenForm
+from apps.documents.models import Dokumen, JenisDokumen, StatusEkstraksi, VerifikasiDokumen
+from apps.documents.services import PESAN_OCR_GAGAL, nilai_awal_koreksi
 from apps.faskes.models import Faskes, ScopeRumahSakit, Wilayah
 
-from . import services
-from .forms import IdentitasPemilikForm, IdentitasPLKKForm, KredensialBaruForm
-from .models import IdentitasPemilik, IdentitasPLKK, Kredensial, StatusKredensial
+from . import legalitas, services
+from .forms import ID_FORM_LEGALITAS, AspekLegalitasForm, IdentitasPemilikForm, IdentitasPLKKForm, KredensialBaruForm
+from .models import AspekLegalitas, IdentitasPemilik, IdentitasPLKK, JawabanLegalitas, Kredensial, StatusKredensial
 from .steps import susun_langkah
 
 AKSI_DRAFT = "simpan_draft"
@@ -72,16 +76,30 @@ def _ambil_kredensial(pk):
 
 
 class KredensialDetailView(View):
-    """Ringkasan kredensial: info faskes/periode/status, stepper, dan identitas tersimpan."""
+    """Ringkasan kredensial: info faskes/periode/status, stepper, identitas dan legalitas tersimpan."""
 
     def get(self, request, pk):
         kredensial = _ambil_kredensial(pk)
+        # Baris identitas/legalitas seharusnya selalu ada; bila belum, tampilkan kosong tanpa menulis ke DB.
+        aspek = getattr(kredensial, "aspek_legalitas", None) or AspekLegalitas(kredensial=kredensial)
+        evaluasi = legalitas.evaluasi_dokumen(kredensial)
+        masalah = legalitas.masalah_jawaban_tersimpan(kredensial, evaluasi=evaluasi)
         context = {
             "kredensial": kredensial,
             "langkah": susun_langkah(kredensial),
-            # Baris identitas seharusnya selalu ada; bila belum, tampilkan kosong tanpa menulis ke DB.
             "plkk": getattr(kredensial, "identitas_plkk", None) or IdentitasPLKK(kredensial=kredensial),
             "pemilik": getattr(kredensial, "identitas_pemilik", None) or IdentitasPemilik(kredensial=kredensial),
+            "legalitas": [
+                {
+                    "nomor": nomor,
+                    "label": AspekLegalitas.label_item(nama),
+                    "jawaban": getattr(aspek, f"get_{nama}_display")(),
+                    "dijawab": getattr(aspek, nama) != JawabanLegalitas.BELUM_DIJAWAB,
+                    "evaluasi": evaluasi.get(nama),
+                    "masalah": masalah.get(nama),
+                }
+                for nomor, nama in enumerate(AspekLegalitas.ITEM, start=1)
+            ],
         }
         return render(request, "kredensial/kredensial_detail.html", context)
 
@@ -92,7 +110,7 @@ class IdentitasView(View):
     Dua tombol submit:
       - "Simpan Draft"        : menyimpan tanpa mewajibkan isian; tetap di halaman ini.
       - "Simpan & Lanjutkan"  : mewajibkan isian wajib; bila lolos, status DRAFT -> IN_PROGRESS
-                                lalu kembali ke detail (tahap Legalitas belum tersedia).
+                                lalu menuju halaman Aspek Legalitas.
     Nama dan kode faskes tidak dapat diubah dari sini: keduanya dari snapshot kredensial.
     """
 
@@ -157,7 +175,176 @@ class IdentitasView(View):
                 services.tandai_identitas_selesai(kredensial)
 
         if lanjut:
-            messages.success(request, "Identitas berhasil disimpan. Tahap Legalitas belum tersedia.")
-            return redirect("kredensial:detail", pk=kredensial.pk)
+            messages.success(request, "Identitas berhasil disimpan. Lanjutkan pengisian Aspek Legalitas.")
+            return redirect("kredensial:legalitas", pk=kredensial.pk)
         messages.success(request, "Draft identitas berhasil disimpan.")
         return redirect("kredensial:identitas", pk=kredensial.pk)
+
+
+# ---------------------------------------------------------------------------
+# Aspek Legalitas (Tahap 3)
+# ---------------------------------------------------------------------------
+
+PESAN_LEGALITAS_LANJUT = "Data Legalitas berhasil disimpan. Tahap SDM belum tersedia."
+
+
+def tolak_bila_formulir_terkunci(request, kredensial):
+    """Redirect ke detail bila kredensial sudah melewati tahap pengisian (identitas/legalitas/dokumen)."""
+    if kredensial.formulir_bisa_diedit:
+        return None
+    messages.warning(
+        request,
+        f"Kredensial berstatus {kredensial.get_status_display()}; data formulir tidak dapat diubah.",
+    )
+    return redirect("kredensial:detail", pk=kredensial.pk)
+
+
+def _referensi_identitas(kredensial):
+    """Data Identitas yang ditampilkan sebagai REFERENSI pada butir 3, 5, 6 (bukan pengisi otomatis)."""
+    plkk = getattr(kredensial, "identitas_plkk", None)
+    if plkk is None:
+        return {}
+    return {
+        "npwp": ("NPWP pada Identitas", plkk.npwp or "-"),
+        "dokter_penanggung_jawab_bpjs_ketenagakerjaan": (
+            "Dokter penanggung jawab pada Identitas",
+            plkk.nama_dokter_penanggung_jawab or "-",
+        ),
+        "jenis_rumah_sakit_umum_atau_khusus": ("Jenis pada Identitas", plkk.get_jenis_display() or "-"),
+    }
+
+
+def _panel_dokumen(dokumen, form_konfirmasi, form_upload):
+    hasil = dokumen.ekstraksi_terakhir
+    verifikasi = dokumen.verifikasi_terakhir
+    return {
+        "dokumen": dokumen,
+        "status": dokumen.status_dokumen(),
+        "berlaku": dokumen.status_berlaku(),
+        "ekstraksi": hasil,
+        "ekstraksi_gagal": hasil is not None and hasil.status == StatusEkstraksi.GAGAL,
+        "catatan_parser": (hasil.field_terparsing.get("catatan") or [])
+        if hasil and hasil.status == StatusEkstraksi.BERHASIL
+        else [],
+        "verifikasi": verifikasi,
+        "field_dikoreksi": [
+            VerifikasiDokumen._meta.get_field(nama).verbose_name for nama in (verifikasi.field_dikoreksi if verifikasi else [])
+        ],
+        "form_konfirmasi": form_konfirmasi.get(dokumen.pk)
+        or KonfirmasiDokumenForm(initial=nilai_awal_koreksi(dokumen), jenis=dokumen.jenis, prefix=f"dok{dokumen.pk}"),
+        "form_ganti": form_upload.get(f"ganti{dokumen.pk}") or UploadDokumenForm(prefix=f"ganti{dokumen.pk}"),
+    }
+
+
+def render_legalitas(request, kredensial, *, form=None, form_upload=None, form_konfirmasi=None, status=200):
+    """Render halaman Aspek Legalitas.
+
+    Dipakai juga oleh view dokumen (upload/konfirmasi) agar error validasi tampil di
+    kartu dokumen terkait tanpa kehilangan isian yang sudah diketik.
+    """
+    form_upload = form_upload or {}
+    form_konfirmasi = form_konfirmasi or {}
+    aspek, _ = AspekLegalitas.objects.get_or_create(kredensial=kredensial)
+    dokumen = {jenis: legalitas.dokumen_current(kredensial, jenis) for jenis in JenisDokumen.values}
+    evaluasi = {
+        legalitas.BUTIR_IZIN: legalitas.evaluasi_izin_operasional(
+            kredensial, dokumen=dokumen[JenisDokumen.IZIN_OPERASIONAL]
+        ),
+        legalitas.BUTIR_SIP: legalitas.evaluasi_sip(kredensial, dokumen=dokumen[JenisDokumen.SIP]),
+    }
+    if form is None:
+        form = AspekLegalitasForm(kredensial=kredensial, aspek=aspek, evaluasi=evaluasi)
+    masalah = legalitas.masalah_jawaban_tersimpan(kredensial, evaluasi=evaluasi)
+    histori = list(
+        Dokumen.objects.filter(kredensial=kredensial, is_current=False)
+        .select_related("diupload_oleh")
+        .order_by("-diganti_pada", "-pk")
+    )
+    referensi = _referensi_identitas(kredensial)
+
+    butir = []
+    for nomor, nama in enumerate(AspekLegalitas.ITEM, start=1):
+        item = {
+            "nomor": nomor,
+            "nama": nama,
+            "field": form[nama],
+            "tersimpan": getattr(aspek, f"get_{nama}_display")(),
+            "evaluasi": evaluasi.get(nama),
+            "masalah": masalah.get(nama),
+            "referensi": referensi.get(nama),
+        }
+        jenis = legalitas.JENIS_DOKUMEN_BUTIR.get(nama)
+        if jenis:
+            slug = "izin-operasional" if jenis == JenisDokumen.IZIN_OPERASIONAL else "sip"
+            prefix = "izin" if jenis == JenisDokumen.IZIN_OPERASIONAL else "sip"
+            item.update(
+                jenis_dokumen=jenis,
+                panel=[_panel_dokumen(d, form_konfirmasi, form_upload) for d in dokumen[jenis]],
+                histori=[h for h in histori if h.jenis == jenis],
+                form_upload=form_upload.get(prefix) or UploadDokumenForm(prefix=prefix),
+                url_upload=reverse("documents:upload", args=[kredensial.pk, slug]),
+            )
+        butir.append(item)
+
+    context = {
+        "kredensial": kredensial,
+        "langkah": susun_langkah(kredensial, aktif="legalitas"),
+        "form": form,
+        "butir": butir,
+        "ID_FORM_LEGALITAS": ID_FORM_LEGALITAS,
+        "AKSI_DRAFT": AKSI_DRAFT,
+        "AKSI_LANJUT": AKSI_LANJUT,
+        "PESAN_OCR_GAGAL": PESAN_OCR_GAGAL,
+    }
+    return render(request, "kredensial/legalitas.html", context, status=status)
+
+
+class LegalitasView(View):
+    """Isi 8 butir Aspek Legalitas + kelola dokumen Izin Operasional dan SIP.
+
+      - "Simpan Draft"       : boleh belum lengkap/belum ada dokumen/belum terverifikasi;
+                               YA untuk izin yang sudah kedaluwarsa tetap ditolak.
+      - "Simpan & Lanjutkan" : 8 butir wajib dijawab; YA butir 1-2 wajib didukung dokumen
+                               terverifikasi yang masih berlaku. Status kredensial tidak berubah;
+                               kembali ke detail (tahap SDM belum tersedia).
+    Upload, ekstraksi, dan konfirmasi dokumen ditangani view di apps/documents/views.py.
+    """
+
+    def get(self, request, pk):
+        kredensial = _ambil_kredensial(pk)
+        terkunci = tolak_bila_formulir_terkunci(request, kredensial)
+        if terkunci:
+            return terkunci
+        return render_legalitas(request, kredensial)
+
+    def post(self, request, pk):
+        kredensial = _ambil_kredensial(pk)
+        terkunci = tolak_bila_formulir_terkunci(request, kredensial)
+        if terkunci:
+            return terkunci
+
+        lanjut = request.POST.get("aksi") == AKSI_LANJUT
+        aspek, _ = AspekLegalitas.objects.get_or_create(kredensial=kredensial)
+        evaluasi = legalitas.evaluasi_dokumen(kredensial)
+        form = AspekLegalitasForm(request.POST, kredensial=kredensial, aspek=aspek, lengkap=lanjut, evaluasi=evaluasi)
+        if form.is_valid():
+            try:
+                with transaction.atomic():
+                    legalitas.simpan_legalitas(kredensial, form.jawaban(), oleh=request.user, lengkap=lanjut)
+            except legalitas.LegalitasTidakValid as exc:  # lapis kedua: aturan dicek ulang di service
+                for nama, pesan in exc.errors.items():
+                    form.add_error(nama if nama in form.fields else None, pesan)
+        if form.errors:
+            messages.error(
+                request,
+                "Legalitas belum disimpan. Lengkapi semua butir dan periksa pesan pada butir yang bertanda salah."
+                if lanjut
+                else "Draft legalitas belum disimpan. Periksa pesan pada butir yang bertanda salah.",
+            )
+            return render_legalitas(request, kredensial, form=form)
+
+        if lanjut:
+            messages.success(request, PESAN_LEGALITAS_LANJUT)
+            return redirect("kredensial:detail", pk=kredensial.pk)
+        messages.success(request, "Draft legalitas berhasil disimpan.")
+        return redirect("kredensial:legalitas", pk=kredensial.pk)

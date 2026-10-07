@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import IdentitasPemilik, IdentitasPLKK, Kredensial
+from .models import AspekLegalitas, IdentitasPemilik, IdentitasPLKK, Kredensial
 
 
 class IdentitasPLKKInline(admin.StackedInline):
@@ -15,6 +15,24 @@ class IdentitasPemilikInline(admin.StackedInline):
     can_delete = False
     max_num = 1
     extra = 0
+
+
+class AspekLegalitasInline(admin.StackedInline):
+    """Hanya-baca: jawaban legalitas diubah lewat halaman Legalitas agar aturan dokumen
+    (mis. izin kedaluwarsa tidak boleh Ya) tidak dapat dilewati."""
+
+    model = AspekLegalitas
+    can_delete = False
+    max_num = 1
+    extra = 0
+    fields = [*AspekLegalitas.ITEM, "diperbarui_oleh", "updated_at"]
+    readonly_fields = fields
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(Kredensial)
@@ -37,7 +55,7 @@ class KredensialAdmin(admin.ModelAdmin):
         "created_at",
         "updated_at",
     ]
-    inlines = [IdentitasPLKKInline, IdentitasPemilikInline]
+    inlines = [IdentitasPLKKInline, IdentitasPemilikInline, AspekLegalitasInline]
 
     def has_add_permission(self, request):
         return False

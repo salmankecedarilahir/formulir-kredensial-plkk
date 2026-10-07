@@ -1,0 +1,93 @@
+{# Satu dokumen current (Izin Operasional / SIP): status, hasil ekstraksi sementara, koreksi & konfirmasi admin. #}
+{% with d=p.dokumen %}
+<article class="dokumen" id="dokumen-{{ d.pk }}">
+  <div class="dokumen__kepala">
+    <a class="dokumen__nama" href="{% url 'documents:unduh' kredensial.pk d.pk %}" target="_blank" rel="noopener">{{ d.nama_file_asli }}</a>
+    <span class="badge badge-dok badge-dok--{{ p.status|lower }}">{{ p.status.label }}</span>
+  </div>
+
+  <dl class="info info--grid info--kecil">
+    <dt>Waktu upload</dt>
+    <dd>{{ d.diupload_pada|date:"d M Y H:i" }}{% if d.diupload_oleh %} <span class="muted">oleh {{ d.diupload_oleh.get_username }}</span>{% endif %}</dd>
+    <dt>File</dt><dd>{{ d.get_tipe_file_display }} &middot; {{ d.ukuran_byte|filesizeformat }}</dd>
+    <dt>Status proses</dt><dd>{{ d.get_status_proses_display }}</dd>
+    <dt>Metode ekstraksi</dt>
+    <dd>{% if p.ekstraksi %}{{ p.ekstraksi.get_metode_display }}{% if p.ekstraksi.engine %} <span class="muted">({{ p.ekstraksi.engine }})</span>{% endif %}{% if p.ekstraksi.confidence is not None %} <span class="muted">&middot; confidence {{ p.ekstraksi.confidence|floatformat:1 }}</span>{% endif %}{% else %}-{% endif %}</dd>
+    <dt>Status verifikasi</dt>
+    <dd>{{ d.get_status_verifikasi_display }}{% if p.verifikasi %} <span class="muted">oleh {{ p.verifikasi.diverifikasi_oleh.get_username|default:"-" }}, {{ p.verifikasi.diverifikasi_pada|date:"d M Y H:i" }}</span>{% endif %}</dd>
+    <dt>Masa berlaku</dt>
+    <dd>{{ p.berlaku.label }}{% if p.verifikasi.tanggal_berakhir %} <span class="muted">(berlaku sampai {{ p.verifikasi.tanggal_berakhir|date:"d-m-Y" }})</span>{% elif p.verifikasi.tanpa_tanggal_berakhir %} <span class="muted">(dokumen tidak mencantumkan tanggal berakhir)</span>{% endif %}</dd>
+  </dl>
+
+  {% if p.ekstraksi_gagal %}
+    <div class="alert alert--warning" role="status">
+      <strong>{{ PESAN_OCR_GAGAL }}</strong>
+      {% if p.ekstraksi.pesan %}<br><span class="muted">Alasan: {{ p.ekstraksi.pesan }}</span>{% endif %}
+    </div>
+  {% elif not p.ekstraksi and not p.verifikasi %}
+    <p class="muted">Ekstraksi belum dijalankan.</p>
+  {% endif %}
+  {% for catatan in p.catatan_parser %}<p class="note">{{ catatan }}</p>{% endfor %}
+  {% if p.verifikasi.berbeda_dari_ekstraksi %}
+    <p class="field__help">Dikoreksi admin dari hasil OCR: {{ p.field_dikoreksi|join:", " }}. Hasil OCR asli tetap tersimpan.</p>
+  {% endif %}
+
+  <form method="post" action="{% url 'documents:konfirmasi' kredensial.pk d.pk %}" class="konfirmasi js-form-lain" novalidate>
+    {% csrf_token %}
+    <p class="field__help">
+      {% if p.verifikasi %}Data terverifikasi. Bila perlu dikoreksi, ubah lalu tekan Perbarui konfirmasi (riwayat konfirmasi tetap tersimpan).
+      {% else %}<strong>Hasil ekstraksi sementara &mdash; belum menjadi data final.</strong> Periksa terhadap dokumen asli, koreksi bila perlu, lalu konfirmasi.{% endif %}
+    </p>
+    {% if p.form_konfirmasi.non_field_errors %}
+      <div class="alert alert--error" role="alert">{% for error in p.form_konfirmasi.non_field_errors %}{{ error }} {% endfor %}</div>
+    {% endif %}
+    <div class="form-grid">
+      {% for field in p.form_konfirmasi %}
+        <div class="field{% if field.errors %} field--error{% endif %}{% if field.widget_type == 'checkbox' %} field--full field--checkbox{% endif %}">
+          {% if field.widget_type == "checkbox" %}
+            <label class="radio">{{ field }} <span>{{ field.label }}</span></label>
+          {% else %}
+            <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.wajib %} <span class="wajib" title="Wajib diisi sebelum konfirmasi">*</span>{% endif %}</label>
+            {{ field }}
+          {% endif %}
+          {% for error in field.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+        </div>
+      {% endfor %}
+    </div>
+    <button type="submit" class="btn btn--primary btn--sm">{% if p.verifikasi %}Perbarui konfirmasi{% else %}Konfirmasi hasil dokumen{% endif %}</button>
+  </form>
+
+  <div class="dokumen__aksi">
+    {% if not p.verifikasi %}
+      <form method="post" action="{% url 'documents:proses' kredensial.pk d.pk %}" class="js-form-lain">
+        {% csrf_token %}
+        <button type="submit" class="btn btn--ghost btn--sm js-sibuk">Jalankan ulang ekstraksi/OCR</button>
+      </form>
+      {% if d.tipe_file == "PDF" %}
+        <form method="post" action="{% url 'documents:proses' kredensial.pk d.pk %}" class="js-form-lain"
+              title="Untuk PDF hasil scan yang hanya memiliki sedikit teks digital (mis. catatan tanda tangan elektronik).">
+          {% csrf_token %}
+          <input type="hidden" name="paksa_ocr" value="1">
+          <button type="submit" class="btn btn--ghost btn--sm js-sibuk">Paksa OCR (abaikan teks digital PDF)</button>
+        </form>
+      {% endif %}
+    {% endif %}
+    {% if d.jenis == "SIP" %}
+      <form method="post" action="{% url 'documents:ganti' kredensial.pk d.pk %}" enctype="multipart/form-data" class="upload upload--inline js-form-lain" novalidate>
+        {% csrf_token %}
+        <label for="{{ p.form_ganti.berkas.id_for_label }}">Upload ulang SIP ini</label>
+        {{ p.form_ganti.berkas }}
+        <button type="submit" class="btn btn--ghost btn--sm js-sibuk">Ganti file</button>
+        {% for error in p.form_ganti.berkas.errors %}<p class="field__error" role="alert">{{ error }}</p>{% endfor %}
+      </form>
+    {% endif %}
+  </div>
+
+  {% if p.ekstraksi.teks_mentah %}
+    <details class="mentah">
+      <summary>Teks mentah hasil ekstraksi (tidak diubah oleh koreksi admin)</summary>
+      <pre>{{ p.ekstraksi.teks_mentah }}</pre>
+    </details>
+  {% endif %}
+</article>
+{% endwith %}
