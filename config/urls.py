@@ -1,8 +1,8 @@
 """URL utama project.
 
 Catatan: folder storage/ (MEDIA_ROOT) sengaja tidak disajikan lewat URL publik
-karena berisi dokumen kredensial. Unduhan dokumen nantinya lewat view yang
-wajib login.
+karena berisi dokumen kredensial. Unduhan dokumen hanya lewat view
+documents:unduh yang wajib login admin dan memeriksa kepemilikan kredensial.
 """
 
 from django.contrib import admin
@@ -16,5 +16,6 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("accounts/", include("apps.accounts.urls")),
     path("faskes/", include("apps.faskes.urls")),
+    path("kredensial/<int:pk>/legalitas/dokumen/", include("apps.documents.urls")),
     path("", include("apps.kredensial.urls")),
 ]

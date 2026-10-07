@@ -1,6 +1,6 @@
 # Arsitektur — Kredensial PLKK Rumah Sakit
 
-Dokumen ini mencatat fondasi yang sudah dibuat (Tahap 1, 1.5, dan 2: identitas) dan
+Dokumen ini mencatat fondasi yang sudah dibuat (Tahap 1, 1.5, 2: identitas, dan 3: legalitas) dan
 bagaimana fitur berikutnya akan menempel tanpa perubahan arsitektur besar. Bagian
 "rencana" **belum diimplementasikan**.
 
@@ -44,9 +44,9 @@ yang tidak pernah melangkah lebih jauh dan tidak memundurkan status.
 | `core` | `TimeStampedModel` | utilitas bersama |
 | `accounts` | custom `User`, login/logout, `AdminRequiredMiddleware` | role RS/BPJS bila dibutuhkan |
 | `faskes` | `Wilayah`, `Faskes` (+ klasifikasi cakupan RS), API dropdown, `import_faskes` | wilayah lain di Indonesia (cukup import) |
-| `kredensial` | `Kredensial` (snapshot, versi), `IdentitasPLKK`, `IdentitasPemilik`, services, stepper, dashboard, buat kredensial, halaman identitas | jawaban aspek, review, transisi status berikutnya |
-| `documents` | system check template PDF | upload dokumen, export PDF (overlay), PDF bertanda tangan |
-| `ocr` | kerangka | job OCR & hasil mentah |
+| `kredensial` | `Kredensial` (snapshot, versi), `IdentitasPLKK`, `IdentitasPemilik`, `AspekLegalitas`, services, aturan legalitas, stepper, dashboard, halaman identitas & legalitas | aspek SDM/sarana/lainnya, review, transisi status berikutnya |
+| `documents` | `Dokumen`, `HasilEkstraksi`, `VerifikasiDokumen`, validasi upload, storage privat, workflow & view dokumen, system check template PDF | daftar dokter, export PDF (overlay), PDF bertanda tangan |
+| `ocr` | engine lokal tanpa DB: text layer PDF (pypdf), Tesseract CLI, render PDF scan (pypdfium2), parser field | parser daftar dokter |
 | `scoring` | kerangka | aturan penilaian sebagai fungsi murni |
 
 ## 4. Skema saat ini
@@ -81,6 +81,33 @@ IdentitasPLKK (kredensial_identitasplkk)           1—1 Kredensial (CASCADE), r
 IdentitasPemilik (kredensial_identitaspemilik)     1—1 Kredensial (CASCADE), related_name identitas_pemilik
   nama_pemilik_pimpinan, nomor_telepon, email, created_at, updated_at
 
+AspekLegalitas (kredensial_aspeklegalitas)         1—1 Kredensial (CASCADE), related_name aspek_legalitas
+  izin_operasional, surat_izin_praktik, npwp, peserta_bpjs_ketenagakerjaan,
+  dokter_penanggung_jawab_bpjs_ketenagakerjaan, jenis_rumah_sakit_umum_atau_khusus,
+  layanan_rehabilitasi_medik_dasar, tenaga_fisioterapis_atau_terapis_okupasi
+    (masing-masing BELUM_DIJAWAB | YA | TIDAK, default BELUM_DIJAWAB; CHECK per butir)
+  diperbarui_oleh_id → User (SET NULL), created_at, updated_at
+
+Dokumen (documents_dokumen)
+  id, kredensial_id → Kredensial (PROTECT), jenis (IZIN_OPERASIONAL | SIP),
+  file (nama internal legalitas/<jenis>/<uuid>.<ext>), nama_file_asli, tipe_file (PDF|JPEG|PNG),
+  ukuran_byte (> 0), sha256, diupload_oleh_id → User (SET NULL), diupload_pada,
+  status_proses (UPLOADED|PROCESSING|EXTRACTED|FAILED), status_verifikasi (NEEDS_REVIEW|VERIFIED),
+  is_current, menggantikan_id → Dokumen (PROTECT), diganti_pada, created_at, updated_at
+  UNIQUE (kredensial_id) WHERE jenis = IZIN_OPERASIONAL AND is_current   ← satu izin current
+  INDEX (kredensial_id, jenis, is_current)
+
+HasilEkstraksi (documents_hasilekstraksi)          N—1 Dokumen (CASCADE), APPEND-ONLY
+  status (BERHASIL|GAGAL), metode (TEXT_LAYER_PDF|OCR_LOKAL|TIDAK_ADA), engine, teks_mentah,
+  confidence, jumlah_halaman, parser, field_terparsing (JSON), pesan, durasi_ms, created_at
+
+VerifikasiDokumen (documents_verifikasidokumen)    N—1 Dokumen (CASCADE), APPEND-ONLY
+  hasil_ekstraksi_id → HasilEkstraksi (PROTECT, null), nomor, nama_dokter, tanggal_terbit,
+  tanggal_mulai_berlaku, tanggal_berakhir, nilai_ekstraksi (JSON), nilai_info_durasi (JSON),
+  field_dikoreksi (JSON), berbeda_dari_ekstraksi, diverifikasi_oleh_id → User (SET NULL),
+  diverifikasi_pada
+  CHECK tanggal_mulai_berlaku <= tanggal_berakhir (bila keduanya ada)
+
 User (accounts_user) — turunan AbstractUser
 ```
 
@@ -93,15 +120,9 @@ Butir "Nama" pada Identitas PLKK **tidak** disimpan di `IdentitasPLKK`; nilainya
 Semua model baru mengacu ke `Kredensial`, sehingga tidak ada perubahan pada model yang sudah ada.
 
 - **Identitas PLKK / Identitas Pemilik**: sudah dibuat pada Tahap 2 (bagian 10-12).
-- **Dokumen** (`documents`): `Dokumen` (kredensial, jenis: izin_operasional / sip /
-  daftar_dokter / generated_pdf / signed_pdf, file, sha256, ukuran, diupload_oleh).
-  File disimpan di `storage/<subfolder>/` dengan nama acak; diunduh lewat view yang wajib
-  login. PDF hasil export dan PDF bertanda tangan adalah entri berbeda (tidak saling menimpa).
-- **OCR** (`ocr`): `HasilOcr` (dokumen, engine, versi, teks/JSON mentah, waktu). Hasil
-  mentah **tidak pernah diedit**.
-- **Aspek Legalitas** (`kredensial`): jawaban Ya/Tidak per pertanyaan + data terkonfirmasi
-  (nomor, nama, tanggal berlaku) yang diisi dari OCR lalu dapat dikoreksi admin. Aturan
-  "izin kedaluwarsa tidak boleh dijawab YA" divalidasi di layer aturan, bukan di template.
+- **Dokumen, OCR, Aspek Legalitas**: sudah dibuat pada Tahap 3 (bagian 13). Jenis dokumen
+  berikutnya (daftar dokter, PDF hasil export, PDF bertanda tangan) cukup menambah pilihan
+  `JenisDokumen` + subfolder; PDF export dan PDF bertanda tangan tetap entri berbeda.
 - **Aspek SDM** (`kredensial`): daftar dokter bertahap — draft dari OCR → edit admin →
   verifikasi tahap 1 → review → verifikasi tahap 2 → daftar final. Jumlah dokter umum dan
   spesialis **dihitung** dari daftar final, bukan input manual.
@@ -329,13 +350,106 @@ Istilah dan pilihan mengikuti formulir resmi; tidak ada kategori tambahan:
    dialihkan ke detail (dokumen sudah melewati tahap pengisian). Pembukaan kembali dirancang pada
    tahap workflow berikutnya.
 6. Stepper menampilkan 6 langkah (Identitas, Legalitas, SDM, Sarana & Prasarana, Aspek Lainnya,
-   Review); hanya Identitas yang aktif, lainnya "Belum tersedia" tanpa halaman dummy.
+   Review). Sejak Tahap 3, Identitas dan Legalitas tersedia (langkah lengkap bertanda ✓); lainnya
+   "Belum tersedia" tanpa halaman dummy. "Simpan & Lanjutkan" Identitas kini menuju halaman Legalitas.
 
 **Privasi:** model dan UI hanya memuat master wilayah/kode/nama faskes dan isian identitas yang
 dimasukkan admin. Tidak ada model/kolom untuk nama peserta, nomor peserta, diagnosis, nomor SEP,
 atau kolom sensitif lain dari dataset klaim; data uji seluruhnya fiktif.
 
-## 13. Keputusan yang perlu dikonfirmasi
+## 13. Aspek Legalitas, workflow dokumen, dan OCR lokal (Tahap 3)
+
+**Struktur.** `Kredensial` 1—1 `AspekLegalitas` (8 butir, `BELUM_DIJAWAB | YA | TIDAK`; bukan
+Boolean agar draft membedakan "belum dijawab" dari "Tidak"). Dokumen butir 1–2 disimpan di
+`documents`: `Dokumen` (file + metadata + status), `HasilEkstraksi` (keluaran mesin), dan
+`VerifikasiDokumen` (data yang dikonfirmasi admin). App `ocr` sengaja **tanpa model**: hanya
+"file → teks" dan parser, sehingga engine dapat diganti tanpa menyentuh business logic.
+
+**Pipeline** (`documents.services` → adapter `settings.OCR_EKSTRAKTOR`, default `ocr.pipeline.EkstraktorLokal`):
+
+```
+upload ─ validasi (ekstensi, kosong, ukuran, signature isi, struktur pypdf/Pillow, nama aman)
+       ─ simpan file legalitas/<jenis>/<uuid>.<ext>  (gagal DB → file dihapus, tidak ada file yatim)
+       ─ Dokumen baru (UPLOADED, NEEDS_REVIEW); dokumen lama is_current=False (file & data tetap)
+       ─ PROCESSING → PDF: text layer (pypdf) ── usable? ── ya ─→ TEXT_LAYER_PDF
+                                              └─ tidak → render (pypdfium2) → Tesseract → OCR_LOKAL
+                      JPG/PNG: Tesseract → OCR_LOKAL
+       ─ parser field (usulan) → HasilEkstraksi (append-only) → EXTRACTED | FAILED
+       ─ admin koreksi di form → Konfirmasi → VerifikasiDokumen baru → VERIFIED
+```
+
+**State dokumen.** Dua dimensi tersimpan + satu turunan:
+
+| Dimensi | Nilai | Keterangan |
+|---|---|---|
+| `status_proses` | UPLOADED → PROCESSING → EXTRACTED / FAILED | ekstraksi ulang hanya untuk dokumen current yang belum VERIFIED |
+| `status_verifikasi` | NEEDS_REVIEW → VERIFIED | hanya lewat konfirmasi admin; konfirmasi ulang = baris baru |
+| status berlaku (dihitung) | BERLAKU / EXPIRED / BELUM_DIPASTIKAN | dari tanggal TERVERIFIKASI vs hari ini (Asia/Jakarta) |
+
+Status gabungan untuk tampilan: UPLOADED, PROCESSING, NEEDS_REVIEW, FAILED, VERIFIED, EXPIRED.
+EXPIRED **tidak disimpan** agar tidak basi: dokumen yang hari ini berlaku otomatis menjadi
+kedaluwarsa esok hari tanpa job terjadwal.
+
+**Tiga lapis nilai (OCR → informasi durasi → verified).**
+
+| Lapis | Disimpan di | Dipakai aturan? |
+|---|---|---|
+| Nilai yang tertulis di dokumen (kandidat hasil parser, termasuk tanggal berakhir eksplisit) | `HasilEkstraksi.field_terparsing[<field>]` | tidak |
+| Informasi durasi terdeteksi: `tanggal_dasar_terdeteksi` + `durasi_terdeteksi` | `HasilEkstraksi.field_terparsing["info_durasi"]` (salinan saat konfirmasi: `VerifikasiDokumen.nilai_info_durasi`) | tidak |
+| Nilai final yang diisi/dikonfirmasi admin | field `VerifikasiDokumen` | **ya** (satu-satunya) |
+
+**Sistem tidak menghitung tanggal berakhir dari durasi.** Dokumen resmi dapat menyebut masa berlaku
+sebagai durasi, tetapi makna tanggal akhirnya (mis. apakah termasuk hari terakhir, atau dihitung dari
+tanggal penetapan atau mulai berlaku) tidak tertulis eksplisit, sehingga tidak boleh diasumsikan sistem
+(tidak ada konstanta "N tahun − 1 hari"). Parser hanya melaporkan durasi dan tanggal dasar apa adanya,
+dan hanya bila keduanya jelas: tanggal mulai berlaku ditemukan tanpa ambigu, atau frasa durasi menyebut
+"sejak tanggal ditetapkan/diterbitkan" dan tanggal terbit ditemukan. Durasi ambigu ("5 (enam) tahun",
+dua durasi berbeda) atau tanggal dasar tidak jelas → tidak ada informasi turunan. Informasi tampil
+berstatus BELUM TERVERIFIKASI; tidak diisikan ke form; admin mengisi dan mengonfirmasi tanggal berakhir
+sendiri. Bila dokumen mencantumkan tanggal berakhir eksplisit, parser mengisinya sebagai kandidat
+(tetap perlu konfirmasi).
+
+**Raw vs verified.** `HasilEkstraksi` dan `VerifikasiDokumen` append-only (`save()` menolak update;
+admin read-only). Konfirmasi menyimpan `nilai_ekstraksi` (salinan usulan OCR yang dibandingkan),
+`field_dikoreksi`, `berbeda_dari_ekstraksi`, `diverifikasi_oleh`, `diverifikasi_pada`. Upload
+tercatat di `Dokumen.diupload_oleh/diupload_pada`.
+
+**Aturan (`apps/kredensial/legalitas.py`, dipakai form, service, detail, stepper).**
+
+- Simpan Draft: semua boleh kosong/belum terverifikasi, **kecuali** YA ditolak bila sudah
+  diketahui kedaluwarsa: butir 1 saat Izin Operasional current terverifikasi dengan
+  `tanggal_berakhir < hari ini`; butir 2 saat SEMUA SIP current sudah terverifikasi kedaluwarsa
+  (bila ada SIP lain yang belum terverifikasi, status belum diketahui sehingga draft YA masih boleh).
+- Draft YA tanpa dasar (belum ada dokumen/belum terverifikasi, belum diketahui kedaluwarsa) adalah
+  jawaban **sementara**: UI menandainya "SEMENTARA (draft), belum lolos legalitas" + pesan peringatan
+  setelah Simpan Draft, stepper Legalitas tidak "Lengkap", dan Simpan & Lanjutkan menolaknya.
+- Simpan & Lanjutkan: 8 butir wajib; butir 1 = YA butuh izin current VERIFIED dengan tanggal
+  berakhir ≥ hari ini; butir 2 = YA butuh ≥ 1 SIP current VERIFIED dengan tanggal berakhir
+  ≥ hari ini. Form, service konfirmasi, dan `simpan_legalitas` masing-masing menolak kondisi lain.
+- Tanggal berakhir < hari ini = EXPIRED; == hari ini = masih berlaku sampai akhir hari;
+  > hari ini = berlaku.
+- **Tanpa tanggal berakhir yang dapat dipastikan = tidak pernah berlaku** (Izin maupun SIP).
+  Dokumen tidak dapat dikonfirmasi tanpa tanggal berakhir dan tetap NEEDS_REVIEW; tidak ada opsi
+  "berlaku tanpa batas waktu". Data lama (Tahap 3 awal) yang VERIFIED tanpa tanggal dikembalikan
+  ke NEEDS_REVIEW oleh migrasi `documents.0002` (baris verifikasi lama tetap disimpan).
+- Frontend menonaktifkan opsi Ya untuk izin kedaluwarsa; backend (form + `simpan_legalitas`)
+  tetap menolak POST yang mengirim YA. Jawaban YA tersimpan yang kemudian tidak lagi didukung
+  dokumen (mis. karena waktu berjalan) ditandai di halaman legalitas dan detail.
+- Butir 3–8 tidak pernah diisi dari Identitas; NPWP/dokter/jenis hanya tampil sebagai referensi.
+- Legalitas tidak mengubah status kredensial (DRAFT → IN_PROGRESS tetap milik Identitas).
+
+**Keamanan & privasi.** Semua view wajib admin (middleware). URL dokumen bersarang di bawah
+kredensial dan dokumen dicari dengan `pk` **dan** `kredensial` (lain → 404); nilai kredensial di
+body POST tidak dibaca. Storage `PenyimpananDokumenPrivat` tidak punya URL publik; unduh lewat
+`documents:unduh` (`Cache-Control: no-store`, `nosniff`, content-type dari tipe hasil deteksi).
+OCR hanya Tesseract lokal via subprocess (timeout, gambar sementara langsung dihapus); tidak ada
+layanan cloud. Log hanya berisi metadata (id, status, metode, jumlah karakter, durasi).
+
+**Integrasi Tahap SDM.** SIP kelak dikaitkan ke dokter hasil OCR daftar dokter lewat FK nullable
+baru (mis. `Dokumen.dokter`) — cukup satu `AddField`. `VerifikasiDokumen.nama_dokter` dapat menjadi
+kunci pencocokan awal. Daftar dokter belum dibuat.
+
+## 14. Keputusan yang perlu dikonfirmasi
 
 1. **Aturan tepat 6 dokter umum** (dan 0 dokter umum) — belum ada business rule.
 2. **Verifikasi cakupan rumah sakit:** kapan seluruh 189 faskes selesai diverifikasi, dan apakah
@@ -344,3 +458,13 @@ atau kolom sensitif lain dari dataset klaim; data uji seluruhnya fiktif.
 4. **Revisi kredensial:** kapan UI membuat versi baru (mis. 2026 versi 2) dibangun, dan siapa yang
    boleh membuka kembali kredensial yang sudah melewati `IN_PROGRESS`?
 5. **Faskes dengan beberapa kode** (bagian 6): tetap sebagai faskes terpisah (keputusan saat ini).
+6. ~~Izin/SIP tanpa tanggal berakhir~~ — **diputuskan**: tidak dapat menjadi dasar Ya sampai admin
+   mengonfirmasi tanggal berakhir yang dapat dipastikan; durasi hanya ditampilkan sebagai informasi
+   (tanggal dasar + durasi terdeteksi), tidak pernah dihitung menjadi tanggal (bagian 13).
+7. ~~Konvensi perhitungan durasi (N tahun − 1 hari)~~ — **dihapus**: sistem tidak menghitung tanggal
+   berakhir; admin menentukannya dari dokumen.
+8. **Isian wajib saat konfirmasi**: nomor (izin & SIP), nama dokter (SIP), tanggal berakhir (izin & SIP).
+9. ~~Redaksi butir 7~~ — **diputuskan**: UI memakai ejaan "fisioterapi"; template PDF resmi (yang
+   tertulis "fisoterapi") tidak diubah dan tetap byte-identical.
+10. **Batas teknis**: ukuran file maks. 10 MB (`DOKUMEN_UKURAN_MAKS_MB`), OCR maks. 5 halaman awal
+    (`OCR_MAKS_HALAMAN`), PDF terenkripsi diterima tetapi diisi manual.

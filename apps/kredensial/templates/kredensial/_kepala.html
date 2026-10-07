@@ -34,7 +34,7 @@
           <span class="step__isi"{% if l.aktif %} aria-current="step"{% endif %}{% if not l.tersedia %} aria-disabled="true"{% endif %}>
         {% endif %}
           <span class="step__nomor">{{ l.nomor }}</span>
-          <span class="step__label">{{ l.label }}</span>
+          <span class="step__label">{{ l.label }}{% if l.selesai %} <span class="step__cek" aria-hidden="true">&#10003;</span>{% endif %}</span>
           {% if l.keterangan %}<span class="step__ket">{{ l.keterangan }}</span>{% endif %}
         {% if l.tersedia and not l.aktif %}</a>{% else %}</span>{% endif %}
       </li>

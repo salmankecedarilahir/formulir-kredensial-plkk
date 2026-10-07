@@ -147,6 +147,11 @@ class Kredensial(TimeStampedModel):
         return self.status in self.STATUS_IDENTITAS_BISA_DIEDIT
 
     @property
+    def formulir_bisa_diedit(self):
+        """Isian formulir (identitas, legalitas, dokumen) hanya dapat diubah selama tahap pengisian."""
+        return self.status in self.STATUS_IDENTITAS_BISA_DIEDIT
+
+    @property
     def identitas_lengkap(self):
         """True bila seluruh isian wajib Identitas PLKK dan Identitas Pemilik terisi."""
         plkk = getattr(self, "identitas_plkk", None)
@@ -258,3 +263,98 @@ class IdentitasPemilik(_IdentitasBase):
 
     def __str__(self):
         return f"Identitas Pemilik - {self.kredensial}"
+
+
+class JawabanLegalitas(models.TextChoices):
+    """Jawaban butir Aspek Legalitas.
+
+    BELUM_DIJAWAB sengaja menjadi nilai tersendiri (bukan Boolean) agar draft
+    dapat membedakan "belum dijawab" dari "Tidak".
+    """
+
+    BELUM_DIJAWAB = "BELUM_DIJAWAB", "Belum dijawab"
+    YA = "YA", "Ya"
+    TIDAK = "TIDAK", "Tidak"
+
+
+def _field_jawaban(teks):
+    return models.CharField(
+        teks, max_length=15, choices=JawabanLegalitas.choices, default=JawabanLegalitas.BELUM_DIJAWAB
+    )
+
+
+# Nama field 8 butir Aspek Legalitas, urut sesuai formulir resmi.
+ITEM_LEGALITAS = (
+    "izin_operasional",
+    "surat_izin_praktik",
+    "npwp",
+    "peserta_bpjs_ketenagakerjaan",
+    "dokter_penanggung_jawab_bpjs_ketenagakerjaan",
+    "jenis_rumah_sakit_umum_atau_khusus",
+    "layanan_rehabilitasi_medik_dasar",
+    "tenaga_fisioterapis_atau_terapis_okupasi",
+)
+
+
+class AspekLegalitas(TimeStampedModel):
+    """Bagian "A. Aspek Legalitas" pada formulir resmi: tepat 8 butir Ya/Tidak.
+
+    Redaksi butir = verbose_name field (urutan resmi di `ITEM`). Keputusan setiap
+    butir dipilih admin; tidak ada yang diisi otomatis dari Identitas. Aturan yang
+    mengaitkan butir 1 (Izin Operasional) dan 2 (SIP) dengan dokumen terverifikasi
+    ada di `apps/kredensial/legalitas.py`, bukan di model/template.
+    """
+
+    ITEM = ITEM_LEGALITAS
+
+    kredensial = models.OneToOneField(
+        Kredensial, verbose_name="kredensial", on_delete=models.CASCADE, related_name="aspek_legalitas"
+    )
+    izin_operasional = _field_jawaban("Surat Izin Operasional")
+    surat_izin_praktik = _field_jawaban("Surat Izin Praktik (SIP)")
+    npwp = _field_jawaban("Nomor Pokok Wajib Pajak (NPWP)")
+    peserta_bpjs_ketenagakerjaan = _field_jawaban("Pekerja terdaftar sebagai Peserta BPJS Ketenagakerjaan")
+    dokter_penanggung_jawab_bpjs_ketenagakerjaan = _field_jawaban(
+        "Memiliki dokter yang menjadi penanggung jawab pelayanan BPJS Ketenagakerjaan"
+    )
+    jenis_rumah_sakit_umum_atau_khusus = _field_jawaban("Merupakan jenis rumah sakit umum atau rumah sakit khusus")
+    layanan_rehabilitasi_medik_dasar = _field_jawaban(
+        "Mampu memberikan layanan rehabilitasi medik dasar (layanan fisioterapi atau layanan okupasi terapi)"
+    )
+    tenaga_fisioterapis_atau_terapis_okupasi = _field_jawaban(
+        "Memiliki tenaga kesehatan berupa fisioterapis atau terapis okupasi"
+    )
+    diperbarui_oleh = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="terakhir diperbarui oleh",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+
+    class Meta:
+        verbose_name = "aspek legalitas"
+        verbose_name_plural = "aspek legalitas"
+        # Nama constraint memakai nomor butir agar tetap pendek (batas identifier PostgreSQL 63).
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(**{f"{nama}__in": JawabanLegalitas.values}),
+                name=f"aspeklegalitas_butir{nomor}_valid",
+            )
+            for nomor, nama in enumerate(ITEM_LEGALITAS, start=1)
+        ]
+
+    def __str__(self):
+        return f"Aspek Legalitas - {self.kredensial}"
+
+    @classmethod
+    def label_item(cls, nama):
+        return cls._meta.get_field(nama).verbose_name
+
+    def jawaban(self):
+        """{nama field: nilai} untuk 8 butir, urut sesuai formulir."""
+        return {nama: getattr(self, nama) for nama in self.ITEM}
+
+    def belum_dijawab(self):
+        return [nama for nama, nilai in self.jawaban().items() if nilai == JawabanLegalitas.BELUM_DIJAWAB]

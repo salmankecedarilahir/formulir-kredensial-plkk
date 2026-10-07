@@ -7,7 +7,7 @@ from django.conf import settings
 from django.test import SimpleTestCase, override_settings
 from pypdf import PdfReader
 
-from .checks import check_template_pdf_resmi, sha256_file
+from apps.documents.checks import check_template_pdf_resmi, sha256_file
 
 
 class TemplatePdfResmiCheckTests(SimpleTestCase):

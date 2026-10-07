@@ -3,11 +3,12 @@
 Website lokal (Django) untuk digitalisasi **Formulir Kredensial PLKK Rumah Sakit**.
 MVP hanya digunakan oleh **admin** dan dijalankan di **localhost** melalui browser.
 
-> **Status: Tahap 2 — Identitas PLKK + Identitas Pemilik.** Sudah ada: login admin, dashboard,
-> master wilayah & faskes (189 faskes DKI Jakarta dari dataset asli) dengan klasifikasi cakupan
-> rumah sakit, command import Excel, validasi template PDF resmi, "Buat Kredensial Baru",
-> halaman Identitas (Simpan Draft / Simpan & Lanjutkan), snapshot faskes, dan versi kredensial.
-> Belum ada: aspek legalitas/SDM/sarana/lainnya, OCR, scoring, export PDF, upload PDF bertanda
+> **Status: Tahap 3 — Aspek Legalitas + workflow dokumen + arsitektur OCR lokal.** Sudah ada:
+> login admin, dashboard, master wilayah & faskes dengan klasifikasi cakupan rumah sakit, command
+> import Excel, validasi template PDF resmi, "Buat Kredensial Baru", halaman Identitas, snapshot
+> faskes, versi kredensial, **halaman Aspek Legalitas (8 butir), upload dokumen Izin Operasional &
+> SIP, ekstraksi teks/OCR lokal, koreksi & konfirmasi admin, aturan izin kedaluwarsa**.
+> Belum ada: SDM/daftar dokter, sarana, aspek lainnya, scoring, export PDF, upload PDF bertanda
 > tangan. Rancangan dan keputusan ada di [docs/ARSITEKTUR.md](docs/ARSITEKTUR.md).
 
 ---
@@ -33,7 +34,7 @@ Kedua file berikut **tidak** dibuat oleh aplikasi. Letakkan sendiri dengan nama 
 
 ## 2. Instalasi (Windows PowerShell)
 
-Prasyarat: Python 3.12+.
+Prasyarat: Python 3.12+. Opsional untuk OCR dokumen scan/foto: Tesseract OCR (lihat bagian 3d).
 
 ```powershell
 cd C:\Games\formulir_kredensial
@@ -42,6 +43,10 @@ python -m venv .venv
 .\.venv\Scripts\python.exe manage.py migrate
 .\.venv\Scripts\python.exe manage.py createsuperuser
 ```
+
+> Setelah menarik perubahan Tahap 3 pada instalasi lama: jalankan lagi `pip install -r requirements.txt`
+> (paket baru: Pillow, pypdfium2) dan `manage.py migrate` (tabel Aspek Legalitas & dokumen; kredensial
+> lama otomatis mendapat baris legalitas kosong "Belum dijawab").
 
 > Opsional: aktifkan venv dengan `.\.venv\Scripts\Activate.ps1` agar cukup mengetik `python ...`.
 > Jika PowerShell menolak menjalankan script, gunakan `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
@@ -58,24 +63,82 @@ Hanya akun **staff/admin** yang dapat login. Admin Django tersedia di <http://12
 
 ---
 
-## 3a. Alur penggunaan (Tahap 2)
+## 3a. Alur penggunaan (Tahap 2–3)
 
 ```
 Dashboard → Buat Kredensial Baru → pilih Wilayah → pilih Faskes → Kode Faskes otomatis → Periode
   → Buat Draft → halaman Identitas (/kredensial/<id>/identitas/)
   → isi Identitas PLKK dan Identitas Pemilik → Simpan Draft  atau  Simpan & Lanjutkan
+  → halaman Aspek Legalitas (/kredensial/<id>/legalitas/) → Simpan Draft  atau  Simpan & Lanjutkan
 ```
 
 - **Simpan Draft**: menyimpan tanpa harus lengkap; tetap di halaman Identitas; status tetap `DRAFT`.
   Tombol ini juga yang aktif bila menekan Enter di kolom teks.
 - **Simpan & Lanjutkan**: memvalidasi isian wajib (tanda `*`); bila lolos, status menjadi
-  `IN_PROGRESS` dan Anda kembali ke ringkasan kredensial dengan pesan "Identitas berhasil
-  disimpan. Tahap Legalitas belum tersedia." Status tidak pernah `COMPLETED` dari alur ini.
+  `IN_PROGRESS` dan Anda diarahkan ke halaman Aspek Legalitas ("Identitas berhasil disimpan.
+  Lanjutkan pengisian Aspek Legalitas."). Status tidak pernah `COMPLETED` dari alur ini.
 - Nama faskes pada Identitas PLKK otomatis dari faskes yang dipilih dan tidak dapat diubah;
   Kode Faskes tampil di bagian atas halaman sebagai metadata kredensial.
 - Untuk faskes + periode yang sama, kredensial tidak dibuat dua kali (revisi/versi belum tersedia).
-- Langkah Legalitas, SDM, Sarana & Prasarana, Aspek Lainnya, dan Review tampil sebagai
-  "Belum tersedia".
+- Langkah SDM, Sarana & Prasarana, Aspek Lainnya, dan Review tampil sebagai "Belum tersedia".
+  Langkah yang lengkap diberi tanda ✓.
+
+## 3c. Aspek Legalitas & dokumen (Tahap 3)
+
+Halaman `/kredensial/<id>/legalitas/` berisi 8 butir resmi, masing-masing **Ya / Tidak**
+(tidak memilih = "Belum dijawab"). Butir 3–8 dipilih manual; data Identitas (NPWP, dokter
+penanggung jawab, jenis RS) hanya ditampilkan sebagai referensi, tidak mengisi jawaban otomatis.
+
+Butir 1 (Surat Izin Operasional) dan 2 (SIP) memiliki dokumen:
+
+1. **Upload** PDF/JPG/JPEG/PNG (maks. 10 MB; file kosong, format lain, atau isi yang tidak cocok
+   dengan ekstensinya ditolak). Upload ulang tidak menghapus file lama (tampil di "Histori").
+2. **Ekstraksi otomatis di komputer ini**: PDF digital dibaca teksnya; PDF hasil scan dan foto
+   di-OCR dengan Tesseract lokal. Bila OCR gagal/belum terpasang: *"OCR gagal. Silakan isi data
+   dokumen secara manual."* — file tetap tersimpan.
+3. **Hasil sementara** (nomor, tanggal terbit/mulai/berakhir, nama dokter untuk SIP) tampil
+   dalam kolom yang dapat dikoreksi. Hasil OCR **bukan** data final.
+   - Bila dokumen hanya mencantumkan durasi (mis. "berlaku 5 tahun") dan tanggal dasarnya jelas
+     (tanggal mulai berlaku, atau "sejak tanggal ditetapkan" + tanggal terbit), tampil dua
+     informasi terpisah: **Tanggal dasar terdeteksi** dan **Durasi terdeteksi**, berstatus
+     *BELUM TERVERIFIKASI*. **Sistem tidak menghitung tanggal berakhir** dan tidak mengisinya;
+     admin memeriksa dokumen asli lalu mengisi dan mengonfirmasi tanggal berakhir sendiri.
+   - Bila tanggal berakhir tertulis eksplisit, parser mengisinya sebagai kandidat (tetap perlu konfirmasi).
+   - Bila tanggal dasar tidak jelas, tidak ada informasi turunan: isi tanggal berakhir secara manual.
+4. **Konfirmasi hasil dokumen** oleh admin → dokumen `VERIFIED`. **Tanggal berakhir wajib** untuk
+   Izin Operasional dan SIP; dokumen yang masa berlakunya belum dapat dipastikan tidak dapat
+   dikonfirmasi dan tetap "Perlu review" (tidak ada anggapan "berlaku tanpa batas waktu").
+   Teks mentah OCR dan informasi durasi tetap disimpan apa adanya; field yang dikoreksi tercatat.
+   Hanya tanggal berakhir final yang dikonfirmasi admin yang dipakai untuk menilai kedaluwarsa.
+
+Aturan jawaban:
+
+- **Simpan Draft**: boleh belum dijawab / belum upload / belum dikonfirmasi; file invalid tetap ditolak.
+  Jawaban Ya pada butir 1/2 yang belum didukung dokumen terverifikasi disimpan sebagai jawaban
+  **sementara (draft)**: ditandai "SEMENTARA, belum lolos legalitas", tidak membuat langkah Legalitas
+  lengkap, dan ditolak oleh Simpan & Lanjutkan.
+- **Simpan & Lanjutkan**: 8 butir wajib dijawab. Ya pada butir 1 wajib didukung Izin Operasional
+  current yang sudah dikonfirmasi dengan tanggal berakhir ≥ hari ini; Ya pada butir 2 wajib
+  didukung minimal satu SIP current yang dikonfirmasi dengan tanggal berakhir ≥ hari ini. Hasil
+  OCR atau informasi durasi yang belum dikonfirmasi tidak pernah cukup. Bila lolos, kembali ke
+  ringkasan: "Data Legalitas berhasil disimpan. Tahap SDM belum tersedia." (status kredensial tidak berubah).
+- **Izin kedaluwarsa** (tanggal berakhir terverifikasi < hari ini), atau **semua SIP sudah
+  terverifikasi kedaluwarsa**: opsi Ya dinonaktifkan dan ditolak server (juga saat Simpan Draft). Tanggal berakhir = hari ini masih berlaku sampai akhir hari.
+
+## 3d. OCR lokal (Tesseract) — opsional
+
+Tidak ada layanan cloud/API pihak ketiga; dokumen tidak pernah dikirim ke luar komputer ini.
+Tanpa Tesseract, PDF digital tetap terbaca dan dokumen scan/foto diisi manual.
+
+1. Pasang **Tesseract OCR** untuk Windows (installer yang umum dipakai adalah build dari UB Mannheim;
+   periksa sumber resmi di dokumentasi Tesseract) dan pilih juga data bahasa **Indonesian** (`ind`).
+   Bila data bahasa tidak tersedia di installer, salin `ind.traineddata` ke folder `tessdata`.
+2. Bila `tesseract` tidak ada di PATH, isi path lengkapnya di `.env`:
+   `OCR_TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe`
+3. Periksa: `tesseract --version` dan `tesseract --list-langs` (harus memuat `ind` dan `eng`).
+   Bahasa dapat diubah lewat `OCR_TESSERACT_BAHASA` (default `ind+eng`).
+4. Dokumen yang gagal sebelum Tesseract terpasang dapat diproses lagi dengan tombol
+   **Jalankan ulang ekstraksi/OCR** (selama belum dikonfirmasi).
 
 ## 3b. Klasifikasi cakupan rumah sakit (perlu diverifikasi admin)
 
@@ -143,12 +206,16 @@ Ganti nilai di settings **hanya** bila ada template resmi versi baru.
 ```powershell
 .\.venv\Scripts\python.exe manage.py check
 .\.venv\Scripts\python.exe manage.py test                              # semua (±4 menit)
-.\.venv\Scripts\python.exe manage.py test --exclude-tag dataset_asli   # cepat (±45 detik)
+.\.venv\Scripts\python.exe manage.py test --exclude-tag dataset_asli   # cepat
+.\.venv\Scripts\python.exe manage.py test --tag ocr_engine             # integrasi Tesseract asli
 ```
 
 Sebagian besar test memakai file Excel sintetis di folder temporary. Test bertag
 `dataset_asli` membaca dataset asli, dan satu test di `apps/documents` membaca PDF resmi;
-keduanya hanya membaca dan otomatis dilewati bila file tidak tersedia.
+keduanya hanya membaca dan otomatis dilewati bila file tidak tersedia. Test dokumen memakai
+PDF/JPG/PNG **sintetis** yang dibuat saat test berjalan, storage di folder temporary, dan
+ekstraktor palsu (tidak bergantung pada OCR engine). Test bertag `ocr_engine` memakai Tesseract
+asli dan otomatis dilewati bila belum terpasang.
 
 ---
 
@@ -161,10 +228,14 @@ apps/
   accounts/             custom User, login/logout, middleware wajib admin
   faskes/               Wilayah, Faskes (+ klasifikasi cakupan RS), API dropdown, import_faskes,
                         pembaca XLSX streaming (xlsx_stream.py)
-  kredensial/           Kredensial (snapshot, versi), IdentitasPLKK, IdentitasPemilik, services,
-                        stepper, dashboard, buat kredensial baru, halaman identitas
-  documents/            system check template PDF resmi (upload/export: tahap berikutnya)
-  ocr/                  kerangka (tahap berikutnya)
+  kredensial/           Kredensial (snapshot, versi), IdentitasPLKK, IdentitasPemilik, AspekLegalitas,
+                        services, aturan legalitas (legalitas.py), stepper, dashboard, halaman
+                        identitas & legalitas
+  documents/            Dokumen, HasilEkstraksi (mentah), VerifikasiDokumen (terverifikasi), validasi
+                        upload, storage privat, workflow, view upload/konfirmasi/unduh, system check
+                        template PDF resmi
+  ocr/                  engine ekstraksi lokal tanpa database: text layer PDF, Tesseract CLI,
+                        render PDF scan, parser field
   scoring/              kerangka (tahap berikutnya)
 data/
   raw/                  dataset asli (manual, tidak masuk Git)
@@ -189,6 +260,8 @@ lalu jalankan `migrate`. Tidak ada perubahan kode yang diperlukan.
 ## 9. Keamanan
 
 - `data/raw/`, `storage/`, `*.sqlite3`, `.env`, dan virtualenv tidak masuk Git.
-- Folder `storage/` **tidak** disajikan sebagai URL publik; unduhan dokumen nantinya melalui
-  view yang wajib login admin.
+- Folder `storage/` **tidak** disajikan sebagai URL publik; dokumen hanya dapat dibuka melalui
+  view unduh yang wajib login admin dan memeriksa kepemilikan kredensial. Nama file di disk
+  berupa UUID (nama file asli hanya metadata tampilan). Folder dibuat otomatis saat upload pertama.
+- OCR berjalan lokal; teks dokumen tidak ditulis ke log.
 - Semua halaman wajib login sebagai admin (kecuali halaman login).

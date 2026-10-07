@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Legalitas - {{ kredensial.nama_faskes_snapshot }}{% endblock %}
+
+{% block content %}
+{% include "kredensial/_kepala.html" %}
+
+{% if form.non_field_errors %}
+  <div class="alert alert--error" role="alert">{% for error in form.non_field_errors %}{{ error }} {% endfor %}</div>
+{% endif %}
+
+<section class="card">
+  <h2>A. Aspek Legalitas</h2>
+  <p class="field__help">
+    Pilih <strong>Ya</strong> atau <strong>Tidak</strong> untuk setiap butir. Butir 1 dan 2 hanya dapat dijawab Ya bila
+    dokumennya sudah diupload, <strong>dikonfirmasi admin</strong>, dan masih berlaku. Hasil OCR hanyalah hasil sementara
+    dan tidak pernah langsung menjadi data final. Butir 3&ndash;8 dipilih manual oleh admin.
+  </p>
+  <p class="field__help">Simpan jawaban (Simpan Draft) sebelum upload atau konfirmasi dokumen agar pilihan Ya/Tidak tidak hilang.</p>
+</section>
+
+{% for b in butir %}
+<section class="card butir{% if b.field.errors %} butir--error{% endif %}" id="butir-{{ b.nomor }}">
+  <div class="butir__kepala">
+    <h3 class="butir__judul"><span class="butir__nomor">{{ b.nomor }}</span> {{ b.field.label }}</h3>
+    <div class="radio-group" role="radiogroup" aria-label="{{ b.field.label }}">
+      {% for radio in b.field %}
+        <label class="radio{% if radio.data.attrs.disabled %} radio--nonaktif{% endif %}">{{ radio.tag }} <span>{{ radio.choice_label }}</span></label>
+      {% endfor %}
+    </div>
+  </div>
+  <p class="butir__tersimpan">Jawaban tersimpan: <strong>{{ b.tersimpan }}</strong>{% if b.sementara %} <span class="sementara">&mdash; SEMENTARA (draft), belum lolos legalitas</span>{% endif %}</p>
+  {% for error in b.field.errors %}<p class="field__error" role="alert">{{ error }}</p>{% endfor %}
+  {% if b.masalah and not b.field.errors %}
+    {% for pesan in b.masalah %}
+      {% if b.sementara %}
+        <div class="alert alert--warning">Jawaban Ya ini masih <strong>sementara (draft)</strong> dan <strong>belum lolos legalitas</strong>; Simpan &amp; Lanjutkan akan menolaknya. {{ pesan }}</div>
+      {% else %}
+        <div class="alert alert--warning">Jawaban Ya yang tersimpan tidak lagi didukung dokumen: {{ pesan }}</div>
+      {% endif %}
+    {% endfor %}
+  {% endif %}
+  {% if b.referensi %}
+    <p class="note">Referensi &mdash; {{ b.referensi.0 }}: <strong>{{ b.referensi.1 }}</strong>.
+      Hanya sebagai referensi; keputusan butir ini tetap dipilih manual.</p>
+  {% endif %}
+
+  {% if b.jenis_dokumen %}
+    <div class="dokumen-blok">
+      <h4>Dokumen {{ b.field.label }}</h4>
+      {% if b.evaluasi %}
+        <p class="dasar-ya {% if b.evaluasi.dasar_ya %}dasar-ya--ok{% elif b.evaluasi.ya_dilarang %}dasar-ya--larang{% endif %}">
+          {% if b.evaluasi.dasar_ya %}Dapat menjadi dasar jawaban Ya. {% else %}Belum dapat menjadi dasar jawaban Ya. {% endif %}{{ b.evaluasi.pesan }}
+        </p>
+      {% endif %}
+
+      {% for p in b.panel %}
+        {% include "kredensial/_dokumen_legalitas.html" with p=p %}
+      {% empty %}
+        <p class="muted">Belum ada dokumen.</p>
+      {% endfor %}
+
+      <form method="post" action="{{ b.url_upload }}" enctype="multipart/form-data" class="upload js-form-lain" novalidate>
+        {% csrf_token %}
+        <div class="field{% if b.form_upload.berkas.errors %} field--error{% endif %}">
+          <label for="{{ b.form_upload.berkas.id_for_label }}">
+            {% if b.jenis_dokumen == "SIP" %}{% if b.panel %}Tambah SIP (dokter lain){% else %}Upload SIP{% endif %}
+            {% elif b.panel %}Upload ulang Surat Izin Operasional (menggantikan dokumen aktif; file lama tetap disimpan)
+            {% else %}Upload Surat Izin Operasional{% endif %}
+          </label>
+          {{ b.form_upload.berkas }}
+          <p class="field__help">PDF, JPG, JPEG, atau PNG. Teks diekstraksi di komputer ini (tanpa layanan cloud).</p>
+          {% for error in b.form_upload.berkas.errors %}<p class="field__error" role="alert">{{ error }}</p>{% endfor %}
+        </div>
+        <button type="submit" class="btn btn--ghost btn--sm js-sibuk">Upload</button>
+      </form>
+
+      {% if b.histori %}
+        <details class="histori">
+          <summary>Histori dokumen sebelumnya ({{ b.histori|length }})</summary>
+          <ul>
+            {% for h in b.histori %}
+              <li>
+                <a href="{% url 'documents:unduh' kredensial.pk h.pk %}" target="_blank" rel="noopener">{{ h.nama_file_asli }}</a>
+                <span class="muted">&middot; diupload {{ h.diupload_pada|date:"d M Y H:i" }}{% if h.diupload_oleh %} oleh {{ h.diupload_oleh.get_username }}{% endif %}
+                  &middot; digantikan {{ h.diganti_pada|date:"d M Y H:i" }} &middot; {{ h.get_status_verifikasi_display }}</span>
+              </li>
+            {% endfor %}
+          </ul>
+        </details>
+      {% endif %}
+    </div>
+  {% endif %}
+</section>
+{% endfor %}
+
+<form method="post" id="{{ ID_FORM_LEGALITAS }}" novalidate>
+  {% csrf_token %}
+  <p class="field__help"><strong>Simpan Draft</strong> boleh dengan butir yang belum dijawab dan dokumen yang belum
+    dikonfirmasi. <strong>Simpan &amp; Lanjutkan</strong> mewajibkan 8 butir dijawab dan dokumen pendukung jawaban Ya
+    sudah terverifikasi serta masih berlaku.</p>
+  <div class="form-actions form-actions--split">
+    <a class="btn btn--ghost" href="{% url 'kredensial:detail' kredensial.pk %}">Kembali ke ringkasan</a>
+    <div class="form-actions__kanan">
+      <button type="submit" name="aksi" value="{{ AKSI_DRAFT }}" class="btn btn--ghost">Simpan Draft</button>
+      <button type="submit" name="aksi" value="{{ AKSI_LANJUT }}" class="btn btn--primary">Simpan &amp; Lanjutkan</button>
+    </div>
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/legalitas.js' %}" defer></script>
+{% endblock %}

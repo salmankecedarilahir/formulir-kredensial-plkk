@@ -4,11 +4,14 @@ from django.utils import timezone
 
 from apps.faskes.models import Faskes, Wilayah, nama_faskes_ganda
 
+from . import legalitas
 from .models import (
     PERIODE_MAX,
     PERIODE_MIN,
+    AspekLegalitas,
     IdentitasPemilik,
     IdentitasPLKK,
+    JawabanLegalitas,
     JenisRumahSakit,
     Kredensial,
     StatusKepemilikan,
@@ -168,3 +171,76 @@ class IdentitasPemilikForm(_IdentitasForm):
             "nomor_telepon": forms.TextInput(attrs={"type": "tel", "autocomplete": "off"}),
             "email": forms.EmailInput(attrs={"autocomplete": "off"}),
         }
+
+
+ID_FORM_LEGALITAS = "form-legalitas"
+
+
+class JawabanRadioSelect(forms.RadioSelect):
+    """Radio Ya/Tidak yang dapat menonaktifkan opsi tertentu (mis. Ya untuk izin kedaluwarsa).
+
+    Opsi nonaktif tidak pernah tampil terpilih. Ini hanya bantuan tampilan: backend
+    (form.clean dan legalitas.simpan_legalitas) tetap menolak nilai tersebut.
+    """
+
+    def __init__(self, *args, opsi_nonaktif=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.opsi_nonaktif = set(opsi_nonaktif)
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex, attrs)
+        if value in self.opsi_nonaktif:
+            option["attrs"]["disabled"] = True
+            option["attrs"].pop("checked", None)
+            option["selected"] = False
+        return option
+
+
+class AspekLegalitasForm(forms.Form):
+    """8 butir Aspek Legalitas (Ya/Tidak). Tidak memilih = BELUM_DIJAWAB.
+
+    - Simpan Draft (`lengkap=False`): boleh belum dijawab; YA untuk izin kedaluwarsa tetap ditolak.
+    - Simpan & Lanjutkan (`lengkap=True`): 8 butir wajib dan aturan dokumen butir 1-2 berlaku.
+    Aturan ada di `apps/kredensial/legalitas.py`; form hanya memetakan errornya ke butir terkait.
+    Input radio memakai atribut HTML `form=` agar dapat diletakkan di kartu butir bersama
+    form upload/konfirmasi dokumen tanpa form bersarang.
+    """
+
+    prefix = "legalitas"
+    use_required_attribute = False
+
+    def __init__(self, data=None, *, kredensial, aspek, lengkap=False, evaluasi, tanggal_acuan=None, **kwargs):
+        super().__init__(data, **kwargs)
+        self.kredensial = kredensial
+        self.lengkap = lengkap
+        self.evaluasi = evaluasi
+        self.tanggal_acuan = tanggal_acuan
+        pilihan = [(JawabanLegalitas.YA, JawabanLegalitas.YA.label), (JawabanLegalitas.TIDAK, JawabanLegalitas.TIDAK.label)]
+        for nama in AspekLegalitas.ITEM:
+            tersimpan = getattr(aspek, nama)
+            hasil = evaluasi.get(nama)
+            self.fields[nama] = forms.ChoiceField(
+                label=AspekLegalitas.label_item(nama),
+                choices=pilihan,
+                required=lengkap,
+                initial=None if tersimpan == JawabanLegalitas.BELUM_DIJAWAB else tersimpan,
+                widget=JawabanRadioSelect(
+                    attrs={"form": ID_FORM_LEGALITAS},
+                    opsi_nonaktif={JawabanLegalitas.YA} if hasil and hasil.ya_dilarang else (),
+                ),
+                error_messages={"required": legalitas.PESAN_WAJIB, "invalid_choice": "Pilihan tidak valid."},
+            )
+
+    def jawaban(self):
+        return {nama: self.cleaned_data.get(nama) or JawabanLegalitas.BELUM_DIJAWAB for nama in AspekLegalitas.ITEM}
+
+    def clean(self):
+        cleaned = super().clean()
+        if any(nama in self.errors for nama in AspekLegalitas.ITEM):
+            return cleaned
+        errors = legalitas.validasi_jawaban(
+            self.jawaban(), self.kredensial, lengkap=self.lengkap, tanggal_acuan=self.tanggal_acuan, evaluasi=self.evaluasi
+        )
+        for nama, pesan in errors.items():
+            self.add_error(nama if nama in self.fields else None, pesan)
+        return cleaned

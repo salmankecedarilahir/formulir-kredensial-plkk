@@ -37,5 +37,34 @@
   </dl>
 </section>
 
+<section class="card">
+  <div class="card__head">
+    <h2>Aspek Legalitas</h2>
+    {% if kredensial.formulir_bisa_diedit %}
+      <a class="btn btn--primary btn--sm" href="{% url 'kredensial:legalitas' kredensial.pk %}">
+        {% if langkah.1.selesai %}Ubah Legalitas{% else %}Isi Legalitas{% endif %}
+      </a>
+    {% endif %}
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>No</th><th>Butir</th><th>Jawaban</th><th>Keterangan dokumen</th></tr></thead>
+      <tbody>
+        {% for b in legalitas %}
+          <tr>
+            <td>{{ b.nomor }}</td>
+            <td>{{ b.label }}</td>
+            <td>{% if b.dijawab %}<strong>{{ b.jawaban }}</strong>{% if b.sementara %} <span class="sementara">(sementara, belum lolos legalitas)</span>{% endif %}{% else %}<span class="muted">{{ b.jawaban }}</span>{% endif %}</td>
+            <td>
+              {% if b.evaluasi %}{{ b.evaluasi.pesan }}{% else %}<span class="muted">-</span>{% endif %}
+              {% if b.masalah %}{% for pesan in b.masalah %}<p class="field__error">{% if b.sementara %}Jawaban Ya masih sementara (draft), belum didukung dokumen terverifikasi{% else %}Jawaban Ya tidak lagi didukung dokumen{% endif %}: {{ pesan }}</p>{% endfor %}{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
 <a class="btn btn--ghost" href="{% url 'kredensial:dashboard' %}">Kembali ke Dashboard</a>
 {% endblock %}
