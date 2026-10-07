@@ -6,17 +6,20 @@ final. Prinsipnya tidak menebak:
 - tanggal hanya diambil bila didahului kata kunci yang jelas (mis. "berlaku
   sampai dengan"); tanggal tanpa konteks diabaikan;
 - bila satu field punya beberapa kandidat berbeda -> dikosongkan dan diberi catatan;
-- masa berlaku relatif ("berlaku selama 5 tahun") TIDAK dihitung menjadi tanggal;
+- masa berlaku relatif ("berlaku 5 tahun") TIDAK pernah mengisi field tanggal_berakhir.
+  Bila tanggal dasarnya jelas, parser hanya menghasilkan SARAN terpisah (kunci "saran");
+  bila tanggal dasar tidak jelas, tidak ada perhitungan sama sekali;
 - tanggal numerik dibaca hari-bulan-tahun (format Indonesia), tidak pernah bulan-hari.
 
-Keluaran: dict berisi semua field (nilai None bila tidak ditemukan), tanggal dalam
-format ISO "YYYY-MM-DD", ditambah "catatan" (list string).
+Keluaran: dict berisi semua field (nilai None bila tidak ditemukan; tanggal dalam
+format ISO "YYYY-MM-DD") = nilai yang benar-benar tertulis di dokumen, ditambah
+"saran" (dict, hasil perhitungan; bukan nilai dokumen) dan "catatan" (list string).
 """
 
 import re
-from datetime import date
+from datetime import date, timedelta
 
-VERSI_PARSER = "v1"
+VERSI_PARSER = "v2"
 
 BULAN = {
     "januari": 1, "jan": 1,
@@ -63,7 +66,8 @@ KATA_KUNCI_TANGGAL = {
     "tanggal_mulai_berlaku": [
         r"berlaku\s+(?:mulai|sejak|dari|terhitung)(?:\s+(?:tanggal|tgl\.?))?",
         r"mulai\s+berlaku(?:\s+(?:tanggal|tgl\.?))?",
-        r"terhitung\s+mulai(?:\s+(?:tanggal|tgl\.?))?",
+        r"terhitung\s+(?:mulai|sejak)(?:\s+(?:tanggal|tgl\.?))?",
+        r"sejak\s+(?:tanggal|tgl\.?)",
         r"\btmt\.?",
     ],
     "tanggal_terbit": [
@@ -189,14 +193,122 @@ def _cari_nomor(teks, label_khusus, catatan):
     return _pilih_satu(umum, "nomor", catatan)
 
 
+# ---------------------------------------------------------------------------
+# Masa berlaku berupa durasi ("berlaku 5 tahun") -> SARAN tanggal berakhir
+# ---------------------------------------------------------------------------
+
+ANGKA_KATA = {
+    "satu": 1, "dua": 2, "tiga": 3, "empat": 4, "lima": 5,
+    "enam": 6, "tujuh": 7, "delapan": 8, "sembilan": 9, "sepuluh": 10,
+}  # fmt: skip
+_KATA_ANGKA = "|".join(ANGKA_KATA)
+# Isi durasi hanya boleh angka/kata angka/kurung, mis. "5", "5 (lima)", "lima (5)".
+RE_DURASI = re.compile(
+    rf"(?:masa\s+)?berlaku(?:nya)?\s+(?:selama\s+|untuk\s+(?:jangka\s+waktu\s+)?)?"
+    rf"(?P<isi>(?:\d{{1,2}}|\b(?:{_KATA_ANGKA})\b|[()\s])+?)\s*tahun\b",
+    re.IGNORECASE,
+)
+# Penanda bahwa durasi dihitung dari tanggal penetapan/penerbitan dokumen.
+RE_DASAR_TERBIT = re.compile(
+    r"sejak\s+(?:tanggal\s+)?(?:di(?:tetapkan|terbitkan|keluarkan)|penetapan|penerbitan)", re.IGNORECASE
+)
+DURASI_MAKS_TAHUN = 30
+
+
+def _nilai_durasi(isi):
+    nilai = {int(d) for d in re.findall(r"\d{1,2}", isi)}
+    nilai |= {ANGKA_KATA[k.lower()] for k in re.findall(rf"\b(?:{_KATA_ANGKA})\b", isi, re.IGNORECASE)}
+    if len(nilai) != 1:  # tidak ada angka, atau angka dan kata tidak sama ("5 (enam)")
+        return None
+    tahun = nilai.pop()
+    return tahun if 1 <= tahun <= DURASI_MAKS_TAHUN else None
+
+
+def cari_durasi_tahun(teks):
+    """List (durasi_tahun, match) untuk setiap frasa "berlaku N tahun" yang terbaca jelas."""
+    hasil = []
+    for m in RE_DURASI.finditer(teks or ""):
+        tahun = _nilai_durasi(m.group("isi"))
+        if tahun is not None:
+            hasil.append((tahun, m))
+    return hasil
+
+
+def tambah_tahun_kurang_sehari(tanggal, tahun):
+    """tanggal + N tahun - 1 hari (29 Feb pada tahun bukan kabisat -> 28 Feb).
+
+    Konvensi konservatif: tidak pernah menghasilkan tanggal yang lebih lama daripada
+    tafsiran "tanggal + N tahun". Tetap hanya saran; admin menentukan tanggal final.
+    """
+    try:
+        akhir = tanggal.replace(year=tanggal.year + tahun)
+    except ValueError:
+        akhir = date(tanggal.year + tahun, 3, 1)
+    return akhir - timedelta(days=1)
+
+
+LABEL_DASAR = {"tanggal_mulai_berlaku": "tanggal mulai berlaku", "tanggal_terbit": "tanggal terbit/penetapan"}
+
+
+def _saran_tanggal_berakhir(teks, tanggal, catatan):
+    """SARAN tanggal berakhir dari durasi + tanggal dasar yang jelas. Tidak mengubah field dokumen.
+
+    Tanggal dasar dianggap jelas bila: (a) tanggal mulai berlaku ditemukan tanpa ambigu, atau
+    (b) frasa durasi menyebut dihitung "sejak tanggal ditetapkan/diterbitkan" dan tanggal terbit
+    ditemukan tanpa ambigu. Selain itu tidak ada perhitungan.
+    """
+    if tanggal.get("tanggal_berakhir"):
+        return {}  # tanggal berakhir tertulis eksplisit di dokumen: tidak perlu saran
+    durasi = cari_durasi_tahun(teks)
+    if not durasi:
+        return {}
+    nilai_durasi = {tahun for tahun, _ in durasi}
+    if len(nilai_durasi) > 1:
+        catatan.append("Ditemukan beberapa durasi masa berlaku yang berbeda; tanggal berakhir tidak dihitung.")
+        return {}
+    tahun = nilai_durasi.pop()
+
+    dasar = None
+    if tanggal.get("tanggal_mulai_berlaku"):
+        dasar = "tanggal_mulai_berlaku"
+    elif tanggal.get("tanggal_terbit") and any(
+        RE_DASAR_TERBIT.search(teks[m.end() : m.end() + 80]) for _, m in durasi
+    ):
+        dasar = "tanggal_terbit"
+    if dasar is None:
+        catatan.append(
+            f"Masa berlaku tertulis sebagai durasi {tahun} tahun, tetapi tanggal dasarnya tidak jelas; "
+            "tanggal berakhir tidak dihitung. Isi tanggal berakhir secara manual berdasarkan dokumen."
+        )
+        return {}
+
+    tanggal_dasar = date.fromisoformat(tanggal[dasar])
+    nilai = tambah_tahun_kurang_sehari(tanggal_dasar, tahun)
+    catatan.append(
+        f"Masa berlaku tertulis sebagai durasi {tahun} tahun; tersedia SARAN tanggal berakhir hasil "
+        "perhitungan yang wajib diperiksa dan dikonfirmasi admin."
+    )
+    return {
+        "tanggal_berakhir": {
+            "nilai": nilai.isoformat(),
+            "dasar": dasar,
+            "tanggal_dasar": tanggal_dasar.isoformat(),
+            "durasi_tahun": tahun,
+            "keterangan": (
+                f"{LABEL_DASAR[dasar].capitalize()} {tanggal_dasar:%d-%m-%Y} + {tahun} tahun - 1 hari "
+                f"= {nilai:%d-%m-%Y}"
+            ),
+        }
+    }
+
+
 def parse_izin_operasional(teks):
     catatan = []
     hasil = {"nomor": _cari_nomor(teks, r"nomor\s+izin(?:\s+operasional)?|no\.?\s+izin", catatan)}
     hasil.update(
         _tanggal_per_field(teks, ("tanggal_terbit", "tanggal_mulai_berlaku", "tanggal_berakhir"), catatan)
     )
-    if hasil["tanggal_berakhir"] is None and re.search(r"berlaku\s+selama\s+\d+|berlaku\s+selama\s+\(?\w+\)?\s+tahun", teks or "", re.IGNORECASE):
-        catatan.append("Masa berlaku tertulis sebagai durasi; tanggal berakhir tidak dihitung otomatis.")
+    hasil["saran"] = _saran_tanggal_berakhir(teks or "", hasil, catatan)
     hasil["catatan"] = catatan
     return hasil
 
@@ -214,7 +326,10 @@ def parse_sip(teks):
         "nama_dokter": _pilih_satu(nama, "nama dokter", catatan),
         "nomor": _cari_nomor(teks, r"nomor\s+sip|no\.?\s+sip|nomor\s+surat\s+izin\s+praktik", catatan),
     }
-    hasil.update(_tanggal_per_field(teks, ("tanggal_terbit", "tanggal_berakhir"), catatan))
+    tanggal = _tanggal_per_field(teks, ("tanggal_terbit", "tanggal_mulai_berlaku", "tanggal_berakhir"), catatan)
+    # SIP tidak memiliki field "mulai berlaku"; tanggal itu hanya dipakai sebagai dasar saran.
+    hasil.update(tanggal_terbit=tanggal["tanggal_terbit"], tanggal_berakhir=tanggal["tanggal_berakhir"])
+    hasil["saran"] = _saran_tanggal_berakhir(teks or "", tanggal, catatan)
     hasil["catatan"] = catatan
     return hasil
 

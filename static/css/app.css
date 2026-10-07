@@ -178,7 +178,8 @@ a.step__isi:hover { border-color: var(--primary); }
 .info--kecil { font-size: .88rem; margin-bottom: .6rem; }
 .info--kecil dd { font-weight: 400; }
 .konfirmasi { border-top: 1px solid var(--border); padding-top: .75rem; margin-top: .5rem; }
-.field--checkbox .radio { font-weight: 400; }
+.saran { background: var(--warning-bg); border: 1px dashed var(--warning-border); border-radius: 6px; padding: .6rem .8rem; margin: .5rem 0 .75rem; font-size: .9rem; }
+.saran .btn { margin-top: .5rem; }
 .upload { margin-top: .5rem; }
 .upload--inline { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 .upload--inline label { font-weight: 600; font-size: .9rem; }

@@ -16,7 +16,7 @@
     <dt>Status verifikasi</dt>
     <dd>{{ d.get_status_verifikasi_display }}{% if p.verifikasi %} <span class="muted">oleh {{ p.verifikasi.diverifikasi_oleh.get_username|default:"-" }}, {{ p.verifikasi.diverifikasi_pada|date:"d M Y H:i" }}</span>{% endif %}</dd>
     <dt>Masa berlaku</dt>
-    <dd>{{ p.berlaku.label }}{% if p.verifikasi.tanggal_berakhir %} <span class="muted">(berlaku sampai {{ p.verifikasi.tanggal_berakhir|date:"d-m-Y" }})</span>{% elif p.verifikasi.tanpa_tanggal_berakhir %} <span class="muted">(dokumen tidak mencantumkan tanggal berakhir)</span>{% endif %}</dd>
+    <dd>{{ p.berlaku.label }}{% if p.verifikasi.tanggal_berakhir %} <span class="muted">(berlaku sampai {{ p.verifikasi.tanggal_berakhir|date:"d-m-Y" }})</span>{% endif %}</dd>
   </dl>
 
   {% if p.ekstraksi_gagal %}
@@ -31,6 +31,9 @@
   {% if p.verifikasi.berbeda_dari_ekstraksi %}
     <p class="field__help">Dikoreksi admin dari hasil OCR: {{ p.field_dikoreksi|join:", " }}. Hasil OCR asli tetap tersimpan.</p>
   {% endif %}
+  {% if p.konfirmasi_dari_saran %}
+    <p class="field__help">Tanggal berakhir dikonfirmasi admin sama dengan saran perhitungan ({{ p.verifikasi.nilai_saran.tanggal_berakhir.keterangan }}).</p>
+  {% endif %}
 
   <form method="post" action="{% url 'documents:konfirmasi' kredensial.pk d.pk %}" class="konfirmasi js-form-lain" novalidate>
     {% csrf_token %}
@@ -38,18 +41,23 @@
       {% if p.verifikasi %}Data terverifikasi. Bila perlu dikoreksi, ubah lalu tekan Perbarui konfirmasi (riwayat konfirmasi tetap tersimpan).
       {% else %}<strong>Hasil ekstraksi sementara &mdash; belum menjadi data final.</strong> Periksa terhadap dokumen asli, koreksi bila perlu, lalu konfirmasi.{% endif %}
     </p>
+    {% if p.saran and not p.verifikasi %}
+      <div class="saran" role="note" id="saran-{{ d.pk }}">
+        <strong>Saran tanggal berakhir (hasil perhitungan, BELUM terverifikasi): {{ p.saran.tanggal|date:"d-m-Y" }}</strong><br>
+        <span class="muted">{{ p.saran.keterangan }}. Dokumen hanya mencantumkan durasi masa berlaku; periksa dokumen asli.
+          Saran ini tidak dipakai sebelum Anda mengisi tanggal berakhir dan menekan konfirmasi.</span>
+        <button type="button" class="btn btn--ghost btn--sm js-pakai-saran"
+                data-target="id_dok{{ d.pk }}-tanggal_berakhir" data-nilai="{{ p.saran.nilai }}">Isi kolom tanggal berakhir dengan saran ini</button>
+      </div>
+    {% endif %}
     {% if p.form_konfirmasi.non_field_errors %}
       <div class="alert alert--error" role="alert">{% for error in p.form_konfirmasi.non_field_errors %}{{ error }} {% endfor %}</div>
     {% endif %}
     <div class="form-grid">
       {% for field in p.form_konfirmasi %}
-        <div class="field{% if field.errors %} field--error{% endif %}{% if field.widget_type == 'checkbox' %} field--full field--checkbox{% endif %}">
-          {% if field.widget_type == "checkbox" %}
-            <label class="radio">{{ field }} <span>{{ field.label }}</span></label>
-          {% else %}
-            <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.wajib %} <span class="wajib" title="Wajib diisi sebelum konfirmasi">*</span>{% endif %}</label>
-            {{ field }}
-          {% endif %}
+        <div class="field{% if field.errors %} field--error{% endif %}">
+          <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.wajib %} <span class="wajib" title="Wajib diisi sebelum konfirmasi">*</span>{% endif %}</label>
+          {{ field }}
           {% for error in field.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
         </div>
       {% endfor %}

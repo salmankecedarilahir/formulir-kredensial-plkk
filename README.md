@@ -98,15 +98,24 @@ Butir 1 (Surat Izin Operasional) dan 2 (SIP) memiliki dokumen:
    dokumen secara manual."* — file tetap tersimpan.
 3. **Hasil sementara** (nomor, tanggal terbit/mulai/berakhir, nama dokter untuk SIP) tampil
    dalam kolom yang dapat dikoreksi. Hasil OCR **bukan** data final.
-4. **Konfirmasi hasil dokumen** oleh admin → dokumen `VERIFIED`. Teks mentah OCR tetap disimpan
-   apa adanya; field yang dikoreksi tercatat.
+   - Bila dokumen hanya mencantumkan durasi (mis. "berlaku 5 tahun") dan tanggal dasarnya jelas
+     (tanggal mulai berlaku, atau "sejak tanggal ditetapkan" + tanggal terbit), tampil
+     **saran tanggal berakhir** hasil perhitungan (tanggal dasar + N tahun − 1 hari) yang ditandai
+     *belum terverifikasi*. Saran tidak diisikan otomatis; admin memeriksa dokumen lalu mengisi
+     tanggal final (tersedia tombol untuk menyalin saran ke kolom).
+   - Bila tanggal dasar tidak jelas, tidak ada perhitungan: isi tanggal berakhir secara manual.
+4. **Konfirmasi hasil dokumen** oleh admin → dokumen `VERIFIED`. **Tanggal berakhir wajib** untuk
+   Izin Operasional dan SIP; dokumen yang masa berlakunya belum dapat dipastikan tidak dapat
+   dikonfirmasi dan tetap "Perlu review" (tidak ada anggapan "berlaku tanpa batas waktu").
+   Teks mentah OCR dan saran perhitungan tetap disimpan apa adanya; field yang dikoreksi tercatat.
 
 Aturan jawaban:
 
 - **Simpan Draft**: boleh belum dijawab / belum upload / belum dikonfirmasi; file invalid tetap ditolak.
 - **Simpan & Lanjutkan**: 8 butir wajib dijawab. Ya pada butir 1 wajib didukung Izin Operasional
   current yang sudah dikonfirmasi dengan tanggal berakhir ≥ hari ini; Ya pada butir 2 wajib
-  didukung minimal satu SIP current yang dikonfirmasi dan masih berlaku. Bila lolos, kembali ke
+  didukung minimal satu SIP current yang dikonfirmasi dengan tanggal berakhir ≥ hari ini. Hasil
+  OCR atau saran perhitungan yang belum dikonfirmasi tidak pernah cukup. Bila lolos, kembali ke
   ringkasan: "Data Legalitas berhasil disimpan. Tahap SDM belum tersedia." (status kredensial tidak berubah).
 - **Izin kedaluwarsa** (tanggal berakhir terverifikasi < hari ini): opsi Ya dinonaktifkan dan
   ditolak server (juga saat Simpan Draft). Tanggal berakhir = hari ini masih berlaku sampai akhir hari.

@@ -18,6 +18,18 @@
     berubah = false;
   });
 
+  // Saran tanggal berakhir (hasil perhitungan durasi) hanya diisikan ke kolom bila admin
+  // menekan tombolnya; tetap harus dikonfirmasi dengan tombol Konfirmasi.
+  document.querySelectorAll("button.js-pakai-saran").forEach(function (tombol) {
+    tombol.addEventListener("click", function () {
+      var input = document.getElementById(tombol.dataset.target);
+      if (input) {
+        input.value = tombol.dataset.nilai;
+        input.focus();
+      }
+    });
+  });
+
   document.querySelectorAll("form.js-form-lain").forEach(function (form) {
     form.addEventListener("submit", function (event) {
       if (

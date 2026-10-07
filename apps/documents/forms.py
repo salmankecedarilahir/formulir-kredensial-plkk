@@ -1,5 +1,4 @@
 from django import forms
-from django.core.exceptions import ValidationError
 
 from apps.ocr.parsers import TAHUN_MAKS, TAHUN_MIN
 
@@ -38,9 +37,11 @@ def _field_tanggal(nama):
 class KonfirmasiDokumenForm(forms.Form):
     """Field hasil ekstraksi yang dapat dikoreksi admin sebelum dikonfirmasi (VERIFIED).
 
-    Izin Operasional: nomor + tanggal berakhir wajib (tanggal berakhir adalah field kritis).
-    SIP: nama dokter + nomor wajib; masa berlaku wajib dipastikan, yaitu tanggal berakhir
-    diisi ATAU admin menyatakan dokumen tidak mencantumkan tanggal berakhir.
+    Izin Operasional: nomor + tanggal berakhir wajib. SIP: nama dokter + nomor + tanggal
+    berakhir wajib. Tanggal berakhir adalah field kritis: tanpa tanggal yang dapat
+    dipastikan dari dokumen, dokumen tidak dapat dikonfirmasi dan tetap NEEDS_REVIEW
+    (tidak ada pilihan "berlaku tanpa batas waktu"). Saran hasil perhitungan durasi
+    tidak diisikan otomatis; admin harus memasukkan tanggal final sendiri.
     """
 
     use_required_attribute = False
@@ -50,17 +51,14 @@ class KonfirmasiDokumenForm(forms.Form):
     tanggal_terbit = _field_tanggal("tanggal_terbit")
     tanggal_mulai_berlaku = _field_tanggal("tanggal_mulai_berlaku")
     tanggal_berakhir = _field_tanggal("tanggal_berakhir")
-    tanpa_tanggal_berakhir = forms.BooleanField(
-        label="Dokumen tidak mencantumkan tanggal berakhir (sudah diperiksa manual)", required=False
-    )
 
     FIELD_PER_JENIS = {
         JenisDokumen.IZIN_OPERASIONAL: ("nomor", "tanggal_terbit", "tanggal_mulai_berlaku", "tanggal_berakhir"),
-        JenisDokumen.SIP: ("nama_dokter", "nomor", "tanggal_terbit", "tanggal_berakhir", "tanpa_tanggal_berakhir"),
+        JenisDokumen.SIP: ("nama_dokter", "nomor", "tanggal_terbit", "tanggal_berakhir"),
     }
     WAJIB_PER_JENIS = {
         JenisDokumen.IZIN_OPERASIONAL: ("nomor", "tanggal_berakhir"),
-        JenisDokumen.SIP: ("nama_dokter", "nomor"),
+        JenisDokumen.SIP: ("nama_dokter", "nomor", "tanggal_berakhir"),
     }
 
     def __init__(self, *args, jenis, **kwargs):
@@ -73,11 +71,12 @@ class KonfirmasiDokumenForm(forms.Form):
             self.fields[nama].required = True
             self.fields[nama].wajib = True
             self.fields[nama].error_messages["required"] = "Wajib diisi sebelum konfirmasi."
-        if jenis == JenisDokumen.IZIN_OPERASIONAL:
-            self.fields["nomor"].label = "Nomor izin"
-            self.fields["tanggal_berakhir"].label = "Tanggal berakhir / berlaku sampai"
-        else:
-            self.fields["nomor"].label = "Nomor SIP"
+        self.fields["tanggal_berakhir"].label = "Tanggal berakhir / berlaku sampai"
+        self.fields["tanggal_berakhir"].error_messages["required"] = (
+            "Wajib diisi sebelum konfirmasi. Bila tanggal berakhir belum dapat dipastikan dari dokumen, "
+            "jangan konfirmasi: dokumen tetap perlu review dan tidak dapat menjadi dasar jawaban Ya."
+        )
+        self.fields["nomor"].label = "Nomor izin" if jenis == JenisDokumen.IZIN_OPERASIONAL else "Nomor SIP"
 
     def clean(self):
         cleaned = super().clean()
@@ -95,16 +94,4 @@ class KonfirmasiDokumenForm(forms.Form):
             self.add_error("tanggal_mulai_berlaku", "Tanggal mulai berlaku tidak boleh setelah tanggal berakhir.")
         if berakhir and terbit and terbit > berakhir:
             self.add_error("tanggal_terbit", "Tanggal terbit tidak boleh setelah tanggal berakhir.")
-        if self.jenis == JenisDokumen.SIP:
-            tanpa = cleaned.get("tanpa_tanggal_berakhir")
-            if berakhir and tanpa:
-                self.add_error(
-                    "tanpa_tanggal_berakhir", "Kosongkan tanggal berakhir bila dokumen tidak mencantumkannya."
-                )
-            elif not berakhir and not tanpa and "tanggal_berakhir" not in self.errors:
-                raise ValidationError(
-                    "Masa berlaku SIP belum dipastikan: isi tanggal berakhir, atau centang bahwa dokumen "
-                    "tidak mencantumkan tanggal berakhir setelah diperiksa manual.",
-                    code="masa_berlaku",
-                )
         return cleaned

@@ -1,3 +1,5 @@
+from datetime import date
+
 from django.contrib import messages
 from django.db import transaction
 from django.db.models import Count
@@ -8,7 +10,7 @@ from django.views.generic import FormView, TemplateView
 
 from apps.documents.forms import KonfirmasiDokumenForm, UploadDokumenForm
 from apps.documents.models import Dokumen, JenisDokumen, StatusEkstraksi, VerifikasiDokumen
-from apps.documents.services import PESAN_OCR_GAGAL, nilai_awal_koreksi
+from apps.documents.services import PESAN_OCR_GAGAL, nilai_awal_koreksi, saran_ekstraksi
 from apps.faskes.models import Faskes, ScopeRumahSakit, Wilayah
 
 from . import legalitas, services
@@ -214,6 +216,25 @@ def _referensi_identitas(kredensial):
     }
 
 
+def _saran_tanggal_berakhir(dokumen):
+    """Saran tanggal berakhir hasil perhitungan durasi (bukan nilai dokumen, bukan VERIFIED)."""
+    saran = saran_ekstraksi(dokumen.ekstraksi_berhasil_terakhir).get("tanggal_berakhir")
+    if not isinstance(saran, dict) or not saran.get("nilai"):
+        return None
+    try:
+        tanggal = date.fromisoformat(saran["nilai"])
+    except (TypeError, ValueError):
+        return None
+    return {**saran, "tanggal": tanggal}
+
+
+def _konfirmasi_sama_dengan_saran(verifikasi):
+    if verifikasi is None or verifikasi.tanggal_berakhir is None:
+        return False
+    saran = (verifikasi.nilai_saran or {}).get("tanggal_berakhir") or {}
+    return saran.get("nilai") == verifikasi.tanggal_berakhir.isoformat()
+
+
 def _panel_dokumen(dokumen, form_konfirmasi, form_upload):
     hasil = dokumen.ekstraksi_terakhir
     verifikasi = dokumen.verifikasi_terakhir
@@ -227,6 +248,8 @@ def _panel_dokumen(dokumen, form_konfirmasi, form_upload):
         if hasil and hasil.status == StatusEkstraksi.BERHASIL
         else [],
         "verifikasi": verifikasi,
+        "saran": _saran_tanggal_berakhir(dokumen),
+        "konfirmasi_dari_saran": _konfirmasi_sama_dengan_saran(verifikasi),
         "field_dikoreksi": [
             VerifikasiDokumen._meta.get_field(nama).verbose_name for nama in (verifikasi.field_dikoreksi if verifikasi else [])
         ],

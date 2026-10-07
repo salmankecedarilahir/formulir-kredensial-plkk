@@ -204,13 +204,27 @@ def proses_ekstraksi(dokumen, ekstraktor=None, *, paksa_ocr=False):
     return hasil
 
 
+def saran_ekstraksi(hasil):
+    """Saran hasil perhitungan parser (mis. tanggal berakhir dari tanggal dasar + durasi).
+
+    Disimpan di HasilEkstraksi.field_terparsing["saran"] (immutable), terpisah dari nilai
+    yang benar-benar tertulis di dokumen. Saran tidak pernah diisikan ke form maupun dipakai
+    aturan; admin harus mengetik/mengonfirmasi tanggal final sendiri.
+    """
+    if hasil is None or hasil.status != StatusEkstraksi.BERHASIL:
+        return {}
+    saran = hasil.field_terparsing.get("saran")
+    return saran if isinstance(saran, dict) else {}
+
+
 def nilai_awal_koreksi(dokumen):
-    """Nilai awal form koreksi: data terverifikasi terakhir, atau usulan parser OCR."""
+    """Nilai awal form koreksi: data terverifikasi terakhir, atau nilai yang ditemukan parser OCR.
+
+    Saran hasil perhitungan (durasi) sengaja TIDAK dipakai sebagai nilai awal.
+    """
     data = dokumen.verifikasi_terakhir
     if data is not None:
-        nilai = {field: getattr(data, field) for field in FIELD_DATA[dokumen.jenis]}
-        nilai["tanpa_tanggal_berakhir"] = data.tanpa_tanggal_berakhir
-        return nilai
+        return {field: getattr(data, field) for field in FIELD_DATA[dokumen.jenis]}
     hasil = dokumen.ekstraksi_berhasil_terakhir
     if hasil is None:
         return {}
@@ -238,25 +252,28 @@ def konfirmasi_dokumen(dokumen, data, *, oleh):
     """Simpan data hasil koreksi admin sebagai VERIFIED DATA (baris VerifikasiDokumen baru).
 
     `data` = cleaned_data form koreksi. Hasil ekstraksi mentah tidak diubah;
-    field yang berbeda dari usulan OCR dicatat di `field_dikoreksi`.
+    field yang berbeda dari usulan OCR dicatat di `field_dikoreksi`, dan saran
+    perhitungan yang tampil saat itu disalin ke `nilai_saran` (audit).
+    Tanggal berakhir wajib (Izin Operasional dan SIP): tanpa tanggal yang dapat
+    dipastikan, dokumen tetap NEEDS_REVIEW.
     """
     _pastikan_bisa_diedit(dokumen.kredensial)
     if not dokumen.is_current:
         raise DokumenError("Dokumen ini sudah digantikan; hanya dokumen aktif yang dapat dikonfirmasi.")
 
     field_data = FIELD_DATA[dokumen.jenis]
+    # Hanya field data jenis ini yang dibaca; kunci lain (mis. "tanpa_tanggal_berakhir") diabaikan.
     nilai = {field: data.get(field) for field in field_data}
-    tanpa_tanggal = bool(data.get("tanpa_tanggal_berakhir")) and dokumen.jenis == JenisDokumen.SIP
     # Penjaga aturan inti (form sudah memvalidasi; ini lapis kedua).
     if not _normal(nilai.get("nomor")):
         raise DokumenError("Nomor dokumen wajib diisi.")
-    if dokumen.jenis == JenisDokumen.IZIN_OPERASIONAL and nilai.get("tanggal_berakhir") is None:
-        raise DokumenError("Tanggal berakhir / berlaku sampai wajib diisi sebelum konfirmasi.")
-    if dokumen.jenis == JenisDokumen.SIP:
-        if not _normal(nilai.get("nama_dokter")):
-            raise DokumenError("Nama dokter wajib diisi.")
-        if (nilai.get("tanggal_berakhir") is None) == (not tanpa_tanggal):
-            raise DokumenError("Masa berlaku SIP harus dipastikan: isi tanggal berakhir atau nyatakan tidak tercantum.")
+    if not isinstance(nilai.get("tanggal_berakhir"), date):
+        raise DokumenError(
+            "Tanggal berakhir / berlaku sampai wajib diisi sebelum konfirmasi. Dokumen yang masa "
+            "berlakunya belum dapat dipastikan tetap perlu review."
+        )
+    if dokumen.jenis == JenisDokumen.SIP and not _normal(nilai.get("nama_dokter")):
+        raise DokumenError("Nama dokter wajib diisi.")
 
     hasil = dokumen.ekstraksi_berhasil_terakhir
     nilai_ocr = {field: (hasil.field_terparsing.get(field) if hasil else None) for field in field_data}
@@ -271,8 +288,8 @@ def konfirmasi_dokumen(dokumen, data, *, oleh):
             tanggal_terbit=nilai.get("tanggal_terbit"),
             tanggal_mulai_berlaku=nilai.get("tanggal_mulai_berlaku"),
             tanggal_berakhir=nilai.get("tanggal_berakhir"),
-            tanpa_tanggal_berakhir=tanpa_tanggal,
             nilai_ekstraksi=nilai_ocr,
+            nilai_saran=saran_ekstraksi(hasil),
             field_dikoreksi=dikoreksi,
             berbeda_dari_ekstraksi=bool(dikoreksi),
             diverifikasi_oleh=oleh,

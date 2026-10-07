@@ -4,7 +4,15 @@ from datetime import date
 
 from django.test import SimpleTestCase
 
-from apps.ocr.parsers import cari_tanggal, parse, parse_izin_operasional, parse_sip, parse_tanggal
+from apps.ocr.parsers import (
+    cari_durasi_tahun,
+    cari_tanggal,
+    parse,
+    parse_izin_operasional,
+    parse_sip,
+    parse_tanggal,
+    tambah_tahun_kurang_sehari,
+)
 
 
 class ParseTanggalTests(SimpleTestCase):
@@ -83,7 +91,7 @@ class ParserIzinOperasionalTests(SimpleTestCase):
         hasil = parse_izin_operasional("")
         self.assertEqual(
             {k: v for k, v in hasil.items() if k != "catatan"},
-            {"nomor": None, "tanggal_terbit": None, "tanggal_mulai_berlaku": None, "tanggal_berakhir": None},
+            {"nomor": None, "tanggal_terbit": None, "tanggal_mulai_berlaku": None, "tanggal_berakhir": None, "saran": {}},
         )
 
 
@@ -111,5 +119,88 @@ class ParserSipTests(SimpleTestCase):
 
     def test_parse_berdasarkan_jenis(self):
         nama, hasil = parse("SIP", "Nomor : 1/SIP/2024")
-        self.assertEqual(nama, "sip/v1")
+        self.assertEqual(nama, "sip/v2")
         self.assertEqual(hasil["nomor"], "1/SIP/2024")
+
+
+class ParserDurasiTests(SimpleTestCase):
+    """"Berlaku N tahun": field tanggal_berakhir TIDAK pernah diisi; saran hanya bila tanggal dasar jelas."""
+
+    def test_durasi_tanpa_tanggal_dasar_tidak_dihitung(self):
+        for teks in (
+            "Nomor : 1/IO/2023\nIzin ini berlaku 5 tahun.",
+            # Ada tanggal terbit, tetapi durasi tidak menyebut dihitung sejak penetapan.
+            "Nomor : 1/IO/2023\nberlaku selama 5 (lima) tahun\nDitetapkan di Kota Contoh pada tanggal 15 Januari 2023",
+        ):
+            with self.subTest(teks=teks):
+                hasil = parse_izin_operasional(teks)
+                self.assertIsNone(hasil["tanggal_berakhir"])
+                self.assertEqual(hasil["saran"], {})
+                self.assertIn("tanggal dasarnya tidak jelas", hasil["catatan"][-1])
+
+    def test_durasi_dengan_tanggal_mulai_berlaku_menghasilkan_saran_terpisah(self):
+        hasil = parse_izin_operasional(
+            "Nomor : 1/IO/2023\nIzin berlaku mulai tanggal 1 Februari 2023.\nIzin ini berlaku selama 5 (lima) tahun."
+        )
+
+        self.assertIsNone(hasil["tanggal_berakhir"])  # nilai dokumen tetap kosong
+        self.assertEqual(hasil["tanggal_mulai_berlaku"], "2023-02-01")
+        self.assertEqual(
+            hasil["saran"]["tanggal_berakhir"],
+            {
+                "nilai": "2028-01-31",
+                "dasar": "tanggal_mulai_berlaku",
+                "tanggal_dasar": "2023-02-01",
+                "durasi_tahun": 5,
+                "keterangan": "Tanggal mulai berlaku 01-02-2023 + 5 tahun - 1 hari = 31-01-2028",
+            },
+        )
+        self.assertIn("SARAN", hasil["catatan"][-1])
+
+    def test_durasi_sejak_tanggal_ditetapkan_memakai_tanggal_terbit(self):
+        hasil = parse_izin_operasional(
+            "Nomor : 1/IO/2023\nIzin ini berlaku selama 5 (lima) tahun sejak tanggal ditetapkan.\n"
+            "Ditetapkan di Kota Contoh\npada tanggal 15 Januari 2023"
+        )
+        saran = hasil["saran"]["tanggal_berakhir"]
+        self.assertEqual((saran["dasar"], saran["nilai"]), ("tanggal_terbit", "2028-01-14"))
+        self.assertIsNone(hasil["tanggal_berakhir"])
+
+    def test_durasi_ambigu_tidak_dihitung(self):
+        for teks in (
+            "Nomor : 1/IO/2023\nberlaku selama 5 (enam) tahun terhitung sejak tanggal 1 Maret 2024",
+            "Nomor : 1/IO/2023\nberlaku 5 tahun terhitung mulai 1 Januari 2024\nberlaku 3 tahun",
+        ):
+            with self.subTest(teks=teks):
+                hasil = parse_izin_operasional(teks)
+                self.assertEqual(hasil["saran"], {})
+                self.assertIsNone(hasil["tanggal_berakhir"])
+
+    def test_tanggal_berakhir_eksplisit_tidak_diganti_saran(self):
+        hasil = parse_izin_operasional(
+            "Nomor : 1/IO/2023\nberlaku selama 5 tahun terhitung mulai 1 Januari 2024 "
+            "sampai dengan tanggal 31 Desember 2028"
+        )
+        self.assertEqual(hasil["tanggal_berakhir"], "2028-12-31")
+        self.assertEqual(hasil["saran"], {})
+
+    def test_tanggal_kabisat_dan_kata_bilangan(self):
+        hasil = parse_izin_operasional("Nomor : 1/IO/2024\nberlaku selama lima tahun terhitung sejak tanggal 29 Februari 2024")
+        self.assertEqual(hasil["saran"]["tanggal_berakhir"]["nilai"], "2029-02-28")
+
+    def test_frasa_bukan_durasi_tidak_dianggap_durasi(self):
+        self.assertEqual(cari_durasi_tahun("berlaku sampai dengan 31 Desember tahun 2028"), [])
+        self.assertEqual(cari_durasi_tahun("Undang-Undang Nomor 44 Tahun 2009"), [])
+        self.assertEqual([t for t, _ in cari_durasi_tahun("masa berlaku 3 (tiga) tahun")], [3])
+
+    def test_saran_untuk_sip(self):
+        hasil = parse_sip("Nomor SIP : 1/SIP/2024\nNama : dr. Uji\nSIP ini berlaku 5 (lima) tahun terhitung mulai tanggal 1 Juli 2024")
+
+        self.assertIsNone(hasil["tanggal_berakhir"])
+        self.assertNotIn("tanggal_mulai_berlaku", hasil)  # bukan field SIP; hanya dasar saran
+        self.assertEqual(hasil["saran"]["tanggal_berakhir"]["nilai"], "2029-06-30")
+
+    def test_tambah_tahun_kurang_sehari(self):
+        self.assertEqual(tambah_tahun_kurang_sehari(date(2023, 2, 1), 5), date(2028, 1, 31))
+        self.assertEqual(tambah_tahun_kurang_sehari(date(2024, 2, 29), 1), date(2025, 2, 28))
+        self.assertEqual(tambah_tahun_kurang_sehari(date(2024, 1, 1), 1), date(2024, 12, 31))

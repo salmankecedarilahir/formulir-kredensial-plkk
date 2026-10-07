@@ -11,7 +11,17 @@ from apps.documents.models import Dokumen, HasilEkstraksi, JenisDokumen, StatusP
 from apps.documents.services import PESAN_OCR_GAGAL
 from apps.kredensial.models import Kredensial, StatusKredensial
 
-from .fixtures import DokumenTestMixin, EkstraktorPalsu, gambar, pdf_teks, teks_sip, unggah, unggah_pdf
+from .fixtures import (
+    TEKS_DURASI_DENGAN_DASAR,
+    TEKS_DURASI_TANPA_DASAR,
+    DokumenTestMixin,
+    EkstraktorPalsu,
+    gambar,
+    pdf_teks,
+    teks_sip,
+    unggah,
+    unggah_pdf,
+)
 
 
 def pesan(response):
@@ -219,17 +229,57 @@ class KonfirmasiViewTests(DokumenViewTestBase):
         self.assertIn("KEDALUWARSA", pesan_terakhir(response))
         self.assertContains(response, "Kedaluwarsa")
 
-    def test_sip_wajib_tanggal_atau_pernyataan_tanpa_tanggal(self):
+    def test_sip_tanpa_tanggal_berakhir_ditolak_termasuk_post_manipulasi(self):
         self.ekstraktor.teks = "Nomor : 1/SIP/2024\nNama : dr. Uji"
         self.upload("sip")
         sip = self.dokumen_terakhir(JenisDokumen.SIP)
 
-        response = self.konfirmasi(sip, {"nama_dokter": "dr. Uji", "nomor": "1/SIP/2024"})
-        self.assertContains(response, "Masa berlaku SIP belum dipastikan")
+        halaman = self.client.get(self.url_legalitas)
+        self.assertNotContains(halaman, "tidak mencantumkan tanggal berakhir")
+        self.assertNotContains(halaman, f'name="dok{sip.pk}-tanpa_tanggal_berakhir"')
+
+        for data in (
+            {"nama_dokter": "dr. Uji", "nomor": "1/SIP/2024"},
+            {"nama_dokter": "dr. Uji", "nomor": "1/SIP/2024", "tanpa_tanggal_berakhir": "on"},  # field lama dikirim manual
+        ):
+            with self.subTest(data=data):
+                response = self.konfirmasi(sip, data)
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "Wajib diisi sebelum konfirmasi.")
+        sip.refresh_from_db()
+        self.assertEqual(sip.status_verifikasi, StatusVerifikasi.NEEDS_REVIEW)
         self.assertFalse(VerifikasiDokumen.objects.filter(dokumen=sip).exists())
 
-        self.konfirmasi(sip, {"nama_dokter": "dr. Uji", "nomor": "1/SIP/2024", "tanpa_tanggal_berakhir": "on"})
-        self.assertTrue(VerifikasiDokumen.objects.get(dokumen=sip).tanpa_tanggal_berakhir)
+
+class SaranDurasiViewTests(DokumenViewTestBase):
+    def test_saran_ditampilkan_terpisah_dan_tidak_mengisi_form_otomatis(self):
+        self.ekstraktor.teks = TEKS_DURASI_DENGAN_DASAR
+        response = self.upload(follow=True)
+        dokumen = self.dokumen_terakhir()
+
+        self.assertContains(response, "Saran tanggal berakhir (hasil perhitungan, BELUM terverifikasi): 31-01-2028")
+        self.assertContains(response, "Tanggal mulai berlaku 01-02-2023 + 5 tahun - 1 hari = 31-01-2028")
+        self.assertContains(response, f'data-target="id_dok{dokumen.pk}-tanggal_berakhir" data-nilai="2028-01-31"')
+        # Kolom tanggal berakhir kosong: admin harus mengisi/mengonfirmasi sendiri.
+        self.assertContains(response, f'<input type="date" name="dok{dokumen.pk}-tanggal_berakhir" id=')
+        self.assertNotContains(response, f'name="dok{dokumen.pk}-tanggal_berakhir" value=')
+        self.assertContains(response, "Perlu review admin")
+        self.assertEqual(dokumen.status_verifikasi, StatusVerifikasi.NEEDS_REVIEW)
+
+        response = self.konfirmasi(dokumen, {"nomor": "503/0002/IO/UJI/2023", "tanggal_berakhir": "2028-01-31"}, follow=True)
+
+        self.assertContains(response, "Tanggal berakhir dikonfirmasi admin sama dengan saran perhitungan")
+        self.assertNotContains(response, "BELUM terverifikasi")
+        dokumen.refresh_from_db()
+        self.assertEqual(dokumen.status_verifikasi, StatusVerifikasi.VERIFIED)
+
+    def test_durasi_tanpa_tanggal_dasar_tanpa_saran_dan_perlu_isi_manual(self):
+        self.ekstraktor.teks = TEKS_DURASI_TANPA_DASAR
+        response = self.upload(follow=True)
+
+        self.assertContains(response, "tanggal dasarnya tidak jelas; tanggal berakhir tidak dihitung")
+        self.assertNotContains(response, "Saran tanggal berakhir")
+        self.assertContains(response, "Perlu review admin")
 
 
 class ManipulasiLintasKredensialTests(DokumenViewTestBase):

@@ -105,6 +105,21 @@ def teks_sip(nama="dr. Contoh Fiktif", berakhir=date(2029, 6, 30), nomor="446/00
     )
 
 
+# Masa berlaku hanya berupa durasi (FIKTIF).
+TEKS_DURASI_DENGAN_DASAR = (
+    "KEPUTUSAN KEPALA DINAS CONTOH (FIKTIF)\n"
+    "NOMOR : 503/0002/IO/UJI/2023\n"
+    "Izin berlaku mulai tanggal 1 Februari 2023.\n"
+    "Izin ini berlaku selama 5 (lima) tahun.\n"
+)  # saran: 01-02-2023 + 5 tahun - 1 hari = 31-01-2028
+SARAN_DURASI_DENGAN_DASAR = date(2028, 1, 31)
+TEKS_DURASI_TANPA_DASAR = (
+    "KEPUTUSAN KEPALA DINAS CONTOH (FIKTIF)\n"
+    "NOMOR : 503/0003/IO/UJI/2023\n"
+    "Izin ini berlaku 5 (lima) tahun.\n"
+)
+
+
 class EkstraktorPalsu:
     """Pengganti EkstraktorLokal: deterministik, tanpa OCR engine nyata."""
 

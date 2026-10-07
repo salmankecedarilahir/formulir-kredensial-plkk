@@ -3,7 +3,7 @@
 Dokumen sintetis, storage temporary, ekstraktor palsu, dan HARI_INI tetap (2026-10-07).
 """
 
-from datetime import timedelta
+from datetime import date, timedelta
 from unittest import mock
 
 from django.db import IntegrityError, transaction
@@ -11,8 +11,17 @@ from django.test import TestCase
 from django.urls import reverse
 
 from apps.documents import services as dokumen_services
-from apps.documents.models import JenisDokumen
-from apps.documents.tests.fixtures import HARI_INI, DokumenTestMixin, teks_sip, unggah_pdf
+from apps.documents.masa_berlaku import StatusBerlaku
+from apps.documents.models import JenisDokumen, StatusDokumen, StatusVerifikasi, VerifikasiDokumen
+from apps.documents.tests.fixtures import (
+    HARI_INI,
+    SARAN_DURASI_DENGAN_DASAR,
+    TEKS_DURASI_DENGAN_DASAR,
+    TEKS_DURASI_TANPA_DASAR,
+    DokumenTestMixin,
+    teks_sip,
+    unggah_pdf,
+)
 from apps.kredensial import legalitas
 from apps.kredensial.models import AspekLegalitas, JawabanLegalitas, Kredensial, StatusKredensial
 
@@ -39,13 +48,13 @@ class LegalitasTestBase(DokumenTestMixin, TestCase):
         self.url_detail = reverse("kredensial:detail", args=[self.kredensial.pk])
 
     # --- dokumen -----------------------------------------------------------
-    def dokumen(self, jenis=JenisDokumen.IZIN_OPERASIONAL, *, berakhir=None, verifikasi=True, tanpa_tanggal=False, teks=None):
+    def dokumen(self, jenis=JenisDokumen.IZIN_OPERASIONAL, *, berakhir=None, verifikasi=True, teks=None):
         """Upload + ekstraksi (palsu) + opsional konfirmasi admin dengan tanggal berakhir `berakhir`."""
         self.ekstraktor.teks = teks or (teks_sip() if jenis == JenisDokumen.SIP else self.ekstraktor.teks)
         dok = dokumen_services.upload_dokumen(kredensial=self.kredensial, jenis=jenis, berkas=unggah_pdf(), oleh=self.admin)
         dokumen_services.proses_ekstraksi(dok)
         if verifikasi:
-            data = {"nomor": "1/UJI/2025", "tanggal_berakhir": berakhir, "tanpa_tanggal_berakhir": tanpa_tanggal}
+            data = {"nomor": "1/UJI/2025", "tanggal_berakhir": berakhir}
             if jenis == JenisDokumen.SIP:
                 data["nama_dokter"] = "dr. Contoh Fiktif"
             dokumen_services.konfirmasi_dokumen(dok, data, oleh=self.admin)
@@ -179,9 +188,29 @@ class AturanLegalitasTests(LegalitasTestBase):
         self.dokumen(JenisDokumen.SIP, berakhir=HARI_INI)
         self.assertEqual(self.valid(surat_izin_praktik=YA), {})
 
-    def test_sip_tanpa_tanggal_berakhir_harus_dinyatakan_admin(self):
-        self.dokumen(JenisDokumen.SIP, tanpa_tanggal=True)
-        self.assertEqual(self.valid(surat_izin_praktik=YA), {})
+    def test_sip_tanpa_tanggal_berakhir_tidak_dapat_menjadi_dasar_ya(self):
+        sip = self.dokumen(JenisDokumen.SIP, verifikasi=False, teks="Nomor SIP : 1/SIP/2024\nNama : dr. Uji")
+        self.assertIsNone(sip.ekstraksi_terakhir.field_terparsing["tanggal_berakhir"])
+        with self.assertRaises(dokumen_services.DokumenError):  # admin tidak dapat konfirmasi tanpa tanggal
+            dokumen_services.konfirmasi_dokumen(
+                sip, {"nama_dokter": "dr. Uji", "nomor": "1/SIP/2024", "tanggal_berakhir": None}, oleh=self.admin
+            )
+
+        errors = self.valid(surat_izin_praktik=YA)
+
+        self.assertIn("surat_izin_praktik", errors)
+        self.assertIn("Belum ada SIP yang dikonfirmasi admin", errors["surat_izin_praktik"][0])
+
+    def test_data_lama_verified_tanpa_tanggal_tetap_tidak_dapat_menjadi_dasar_ya(self):
+        # Mensimulasikan data sebelum revisi (konfirmasi SIP tanpa tanggal berakhir).
+        sip = self.dokumen(JenisDokumen.SIP, verifikasi=False)
+        VerifikasiDokumen.objects.create(dokumen=sip, nomor="1/SIP", nama_dokter="dr. Uji", tanggal_berakhir=None)
+        sip.status_verifikasi = StatusVerifikasi.VERIFIED
+        sip.save()
+
+        self.assertEqual(sip.status_berlaku(), StatusBerlaku.BELUM_DIPASTIKAN)
+        self.assertEqual(sip.status_dokumen(), StatusDokumen.NEEDS_REVIEW)
+        self.assertIn("surat_izin_praktik", self.valid(surat_izin_praktik=YA))
 
     def test_status_kedaluwarsa_dihitung_terhadap_tanggal_hari_ini(self):
         self.dokumen(berakhir=HARI_INI)
@@ -362,6 +391,19 @@ class ManipulasiPostLegalitasTests(LegalitasTestBase):
         self.assertRedirects(self.kirim("simpan_lanjut", self.jawaban(izin_operasional=TIDAK)), self.url_detail)
         self.assertEqual(self.aspek().izin_operasional, TIDAK)
 
+    def test_post_ya_untuk_sip_tanpa_tanggal_berakhir_ditolak_backend(self):
+        self.dokumen(JenisDokumen.SIP, verifikasi=False, teks="Nomor SIP : 1/SIP/2024\nNama : dr. Uji")
+        payload = self.jawaban(surat_izin_praktik=YA)
+
+        response = self.kirim("simpan_lanjut", payload)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(list(response.context["form"].errors), ["surat_izin_praktik"])
+        self.assertEqual(self.aspek().surat_izin_praktik, BELUM)
+        with self.assertRaises(legalitas.LegalitasTidakValid):  # lapis service, tanpa form/UI
+            legalitas.simpan_legalitas(self.kredensial, payload, oleh=self.admin, lengkap=True)
+        self.assertEqual(self.aspek().surat_izin_praktik, BELUM)
+
     def test_field_tambahan_tidak_dapat_mengubah_kredensial_lain_atau_status(self):
         lain = self.buat_kredensial(faskes=self.buat_faskes("K002", "RS Beta"))
         payload = {
@@ -379,6 +421,52 @@ class ManipulasiPostLegalitasTests(LegalitasTestBase):
         self.assertEqual(AspekLegalitas.objects.get(kredensial=lain).npwp, BELUM)
         self.assertEqual(Kredensial.objects.get(pk=self.kredensial.pk).status, StatusKredensial.DRAFT)
         self.assertEqual(self.aspek().diperbarui_oleh, self.admin)
+
+
+class SaranDurasiLegalitasTests(LegalitasTestBase):
+    """Saran tanggal berakhir dari durasi tidak pernah menjadi dasar YA sebelum dikonfirmasi admin."""
+
+    def test_saran_belum_dikonfirmasi_tidak_dapat_menjadi_dasar_ya(self):
+        izin = self.dokumen(verifikasi=False, teks=TEKS_DURASI_DENGAN_DASAR)
+        self.assertEqual(izin.ekstraksi_terakhir.field_terparsing["saran"]["tanggal_berakhir"]["nilai"], "2028-01-31")
+
+        response = self.kirim("simpan_lanjut", self.jawaban(izin_operasional=YA))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("belum dikonfirmasi", response.context["form"].errors["izin_operasional"][0])
+        self.assertEqual(self.aspek().izin_operasional, BELUM)
+
+    def test_durasi_tanpa_tanggal_dasar_tidak_dapat_menjadi_dasar_ya(self):
+        self.dokumen(verifikasi=False, teks=TEKS_DURASI_TANPA_DASAR)
+        response = self.kirim("simpan_lanjut", self.jawaban(izin_operasional=YA))
+        self.assertIn("izin_operasional", response.context["form"].errors)
+
+    def test_setelah_admin_mengonfirmasi_tanggal_final_yang_masih_berlaku_ya_dapat_digunakan(self):
+        izin = self.dokumen(verifikasi=False, teks=TEKS_DURASI_DENGAN_DASAR)
+        dokumen_services.konfirmasi_dokumen(
+            izin, {"nomor": "503/0002/IO/UJI/2023", "tanggal_berakhir": SARAN_DURASI_DENGAN_DASAR}, oleh=self.admin
+        )
+
+        self.assertRedirects(self.kirim("simpan_lanjut", self.jawaban(izin_operasional=YA)), self.url_detail)
+        self.assertEqual(self.aspek().izin_operasional, YA)
+
+    def test_tanggal_final_yang_sudah_lewat_tetap_kedaluwarsa(self):
+        izin = self.dokumen(verifikasi=False, teks=TEKS_DURASI_DENGAN_DASAR)
+        dokumen_services.konfirmasi_dokumen(
+            izin, {"nomor": "503/0002/IO/UJI/2023", "tanggal_berakhir": HARI_INI - timedelta(days=1)}, oleh=self.admin
+        )
+        response = self.kirim("simpan_draft", self.jawaban(izin_operasional=YA))
+        self.assertIn("kedaluwarsa", response.context["form"].errors["izin_operasional"][0])
+
+    def test_saran_sip_belum_dikonfirmasi_tidak_dapat_menjadi_dasar_ya(self):
+        teks = "Nomor SIP : 1/SIP/2024\nNama : dr. Uji\nSIP ini berlaku 5 (lima) tahun terhitung mulai tanggal 1 Juli 2024"
+        sip = self.dokumen(JenisDokumen.SIP, verifikasi=False, teks=teks)
+        self.assertIn("surat_izin_praktik", legalitas.validasi_jawaban(self.jawaban(surat_izin_praktik=YA), self.kredensial, lengkap=True))
+
+        dokumen_services.konfirmasi_dokumen(
+            sip, {"nama_dokter": "dr. Uji", "nomor": "1/SIP/2024", "tanggal_berakhir": date(2029, 6, 30)}, oleh=self.admin
+        )
+        self.assertEqual(legalitas.validasi_jawaban(self.jawaban(surat_izin_praktik=YA), self.kredensial, lengkap=True), {})
 
 
 class DetailLegalitasTests(LegalitasTestBase):

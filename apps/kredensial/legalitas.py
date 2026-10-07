@@ -6,6 +6,10 @@ tanggal hari ini. Upload file saja, atau hasil OCR yang belum dikonfirmasi,
 tidak pernah cukup. Butir 3-8 murni keputusan admin (tidak diisi otomatis dari
 Identitas).
 
+Dokumen tanpa tanggal berakhir yang dapat dipastikan tidak pernah dianggap
+berlaku (tidak ada "berlaku tanpa batas waktu"); saran tanggal hasil perhitungan
+durasi juga tidak pernah dipakai sebelum dikonfirmasi admin.
+
 Aturan khusus Izin Operasional (berlaku juga untuk Simpan Draft): bila tanggal
 berakhir yang sudah diverifikasi < hari ini, izin EXPIRED dan jawaban YA
 ditolak (UI menonaktifkan YA, backend tetap menolak POST yang mengirim YA).
@@ -91,7 +95,11 @@ def evaluasi_sip(kredensial, *, tanggal_acuan=None, dokumen=None):
         return EvaluasiDokumen(False, "Belum ada SIP yang dikonfirmasi admin (hasil OCR belum diverifikasi).", dokumen=daftar)
     if all(s == StatusBerlaku.EXPIRED for _, s in status) and len(status) == len(daftar):
         return EvaluasiDokumen(False, "Semua SIP yang terverifikasi sudah kedaluwarsa.", dokumen=daftar)
-    return EvaluasiDokumen(False, "Belum ada SIP yang terverifikasi dan masih berlaku.", dokumen=daftar)
+    return EvaluasiDokumen(
+        False,
+        "Belum ada SIP yang terverifikasi dengan tanggal berakhir yang dapat dipastikan dan masih berlaku.",
+        dokumen=daftar,
+    )
 
 
 def evaluasi_dokumen(kredensial, *, tanggal_acuan=None):

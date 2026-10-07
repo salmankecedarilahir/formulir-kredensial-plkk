@@ -3,6 +3,8 @@
 Semua file sintetis, storage temporary, ekstraktor palsu, tanggal hari ini tetap (HARI_INI).
 """
 
+import importlib
+import json
 import os
 from datetime import date, timedelta
 from pathlib import Path
@@ -27,7 +29,18 @@ from apps.documents.models import (
 from apps.kredensial.models import Kredensial, StatusKredensial
 from apps.ocr.pipeline import EkstraktorLokal
 
-from .fixtures import HARI_INI, DokumenTestMixin, EkstraktorPalsu, gambar, teks_izin, teks_sip, unggah, unggah_pdf
+from .fixtures import (
+    HARI_INI,
+    SARAN_DURASI_DENGAN_DASAR,
+    TEKS_DURASI_DENGAN_DASAR,
+    TEKS_DURASI_TANPA_DASAR,
+    DokumenTestMixin,
+    EkstraktorPalsu,
+    gambar,
+    teks_izin,
+    unggah,
+    unggah_pdf,
+)
 
 IZIN = JenisDokumen.IZIN_OPERASIONAL
 SIP = JenisDokumen.SIP
@@ -72,16 +85,13 @@ class MasaBerlakuTests(TestCase):
             with self.subTest(berakhir=berakhir):
                 self.assertEqual(status_berlaku(berakhir, terverifikasi=True, tanggal_acuan=acuan), harapan)
 
-    def test_belum_terverifikasi_atau_tanpa_tanggal_tidak_ditebak(self):
+    def test_belum_terverifikasi_atau_tanpa_tanggal_tidak_pernah_dianggap_berlaku(self):
         acuan = date(2026, 10, 7)
         self.assertEqual(
             status_berlaku(date(2030, 1, 1), terverifikasi=False, tanggal_acuan=acuan), StatusBerlaku.BELUM_DIPASTIKAN
         )
+        # Tanpa tanggal berakhir != "berlaku tanpa batas waktu".
         self.assertEqual(status_berlaku(None, terverifikasi=True, tanggal_acuan=acuan), StatusBerlaku.BELUM_DIPASTIKAN)
-        self.assertEqual(
-            status_berlaku(None, tanpa_tanggal_berakhir=True, terverifikasi=True, tanggal_acuan=acuan),
-            StatusBerlaku.BERLAKU,
-        )
 
 
 class UploadTests(WorkflowTestBase):
@@ -197,7 +207,7 @@ class EkstraksiTests(WorkflowTestBase):
         self.assertEqual(hasil.metode, MetodeEkstraksi.TEXT_LAYER_PDF)
         self.assertEqual(hasil.teks_mentah, teks_izin())
         self.assertEqual(hasil.field_terparsing["tanggal_berakhir"], "2030-12-31")
-        self.assertEqual(hasil.parser, "izin_operasional/v1")
+        self.assertEqual(hasil.parser, "izin_operasional/v2")
         self.assertEqual(self.ekstraktor.panggilan, [(str(self.path_file(dokumen)), "PDF")])
         # Hasil OCR belum menjadi dasar keputusan.
         self.assertEqual(dokumen.status_berlaku(), StatusBerlaku.BELUM_DIPASTIKAN)
@@ -360,24 +370,32 @@ class KonfirmasiTests(WorkflowTestBase):
         self.dokumen.refresh_from_db()
         self.assertEqual(self.dokumen.status_verifikasi, StatusVerifikasi.NEEDS_REVIEW)
 
-    def test_sip_masa_berlaku_wajib_dipastikan(self):
-        self.ekstraktor = EkstraktorPalsu(teks=teks_sip())
+    def test_sip_tanpa_tanggal_berakhir_tidak_dapat_dikonfirmasi_dan_tetap_needs_review(self):
+        self.ekstraktor = EkstraktorPalsu(teks="Nomor SIP : 446/1/SIP/2024\nNama : dr. Contoh Fiktif")
         sip = self.upload(SIP)
         services.proses_ekstraksi(sip)
         dasar = {"nama_dokter": "dr. Contoh Fiktif", "nomor": "446/1/SIP/2024", "tanggal_terbit": None}
 
-        with self.assertRaises(services.DokumenError):
-            services.konfirmasi_dokumen(sip, {**dasar, "tanggal_berakhir": None}, oleh=self.admin)
-        with self.assertRaises(services.DokumenError):
-            services.konfirmasi_dokumen(
-                sip, {**dasar, "tanggal_berakhir": date(2030, 1, 1), "tanpa_tanggal_berakhir": True}, oleh=self.admin
-            )
-        verifikasi = services.konfirmasi_dokumen(
-            sip, {**dasar, "tanggal_berakhir": None, "tanpa_tanggal_berakhir": True}, oleh=self.admin
-        )
+        for data in (
+            {**dasar, "tanggal_berakhir": None},
+            # Kunci lama "tanpa tanggal berakhir" tidak lagi berarti berlaku: diabaikan.
+            {**dasar, "tanggal_berakhir": None, "tanpa_tanggal_berakhir": True},
+            {**dasar, "tanggal_berakhir": "2030-01-01"},  # bukan date hasil validasi form
+        ):
+            with self.subTest(data=data):
+                with self.assertRaises(services.DokumenError):
+                    services.konfirmasi_dokumen(sip, data, oleh=self.admin)
+
         sip.refresh_from_db()
-        self.assertTrue(verifikasi.tanpa_tanggal_berakhir)
-        self.assertEqual(sip.status_berlaku(), StatusBerlaku.BERLAKU)
+        self.assertEqual(sip.status_verifikasi, StatusVerifikasi.NEEDS_REVIEW)
+        self.assertEqual(sip.status_dokumen(), StatusDokumen.NEEDS_REVIEW)
+        self.assertEqual(sip.status_berlaku(), StatusBerlaku.BELUM_DIPASTIKAN)
+        self.assertFalse(VerifikasiDokumen.objects.filter(dokumen=sip).exists())
+        self.assertFalse(hasattr(VerifikasiDokumen(), "tanpa_tanggal_berakhir"))
+
+        services.konfirmasi_dokumen(sip, {**dasar, "tanggal_berakhir": date(2030, 1, 1)}, oleh=self.admin)
+        sip.refresh_from_db()
+        self.assertEqual((sip.status_dokumen(), sip.status_berlaku()), (StatusDokumen.VERIFIED, StatusBerlaku.BERLAKU))
 
     def test_nilai_awal_form_dari_ocr_lalu_dari_data_terverifikasi(self):
         awal = services.nilai_awal_koreksi(self.dokumen)
@@ -391,3 +409,94 @@ class KonfirmasiTests(WorkflowTestBase):
         self.dokumen.refresh_from_db()
         with self.assertRaises(services.DokumenError):
             services.konfirmasi_dokumen(self.dokumen, self.data_izin(), oleh=self.admin)
+
+
+class SaranDurasiTests(WorkflowTestBase):
+    """Dokumen yang hanya mencantumkan durasi ("berlaku 5 tahun")."""
+
+    def ekstrak(self, teks):
+        self.ekstraktor = EkstraktorPalsu(teks=teks)
+        dokumen = self.upload()
+        hasil = services.proses_ekstraksi(dokumen)
+        dokumen.refresh_from_db()
+        return dokumen, hasil
+
+    def test_durasi_tanpa_tanggal_dasar_tetap_needs_review_tanpa_perhitungan(self):
+        dokumen, hasil = self.ekstrak(TEKS_DURASI_TANPA_DASAR)
+
+        self.assertIsNone(hasil.field_terparsing["tanggal_berakhir"])
+        self.assertEqual(hasil.field_terparsing["saran"], {})
+        self.assertEqual(services.saran_ekstraksi(hasil), {})
+        self.assertEqual(dokumen.status_verifikasi, StatusVerifikasi.NEEDS_REVIEW)
+        self.assertEqual(dokumen.status_dokumen(), StatusDokumen.NEEDS_REVIEW)
+        self.assertEqual(dokumen.status_berlaku(), StatusBerlaku.BELUM_DIPASTIKAN)
+        self.assertIsNone(services.nilai_awal_koreksi(dokumen)["tanggal_berakhir"])
+        with self.assertRaises(services.DokumenError):  # admin wajib menentukan tanggal sendiri
+            services.konfirmasi_dokumen(dokumen, self.data_izin(tanggal_berakhir=None), oleh=self.admin)
+
+    def test_durasi_dengan_tanggal_dasar_menghasilkan_saran_yang_belum_verified(self):
+        dokumen, hasil = self.ekstrak(TEKS_DURASI_DENGAN_DASAR)
+
+        saran = services.saran_ekstraksi(hasil)["tanggal_berakhir"]
+        self.assertEqual(saran["nilai"], SARAN_DURASI_DENGAN_DASAR.isoformat())
+        self.assertIsNone(hasil.field_terparsing["tanggal_berakhir"])  # nilai OCR tetap kosong
+        self.assertEqual(dokumen.status_verifikasi, StatusVerifikasi.NEEDS_REVIEW)
+        self.assertEqual(dokumen.status_berlaku(), StatusBerlaku.BELUM_DIPASTIKAN)
+        self.assertFalse(dokumen.verifikasi.exists())
+        # Saran tidak diisikan ke form koreksi.
+        self.assertIsNone(services.nilai_awal_koreksi(dokumen)["tanggal_berakhir"])
+
+    def test_konfirmasi_tanggal_final_memisahkan_ocr_saran_dan_verified_tanpa_mengubah_raw(self):
+        dokumen, hasil = self.ekstrak(TEKS_DURASI_DENGAN_DASAR)
+        raw_sebelum = (hasil.teks_mentah, json.dumps(hasil.field_terparsing, sort_keys=True), hasil.parser)
+
+        verifikasi = services.konfirmasi_dokumen(
+            dokumen,
+            self.data_izin(nomor="503/0002/IO/UJI/2023", tanggal_terbit=None, tanggal_mulai_berlaku=date(2023, 2, 1),
+                           tanggal_berakhir=SARAN_DURASI_DENGAN_DASAR),
+            oleh=self.admin,
+        )  # fmt: skip
+
+        hasil.refresh_from_db()
+        self.assertEqual((hasil.teks_mentah, json.dumps(hasil.field_terparsing, sort_keys=True), hasil.parser), raw_sebelum)
+        self.assertEqual(HasilEkstraksi.objects.filter(dokumen=dokumen).count(), 1)
+        # Tiga lapis nilai terpisah: OCR (kosong), saran (perhitungan), final (admin).
+        self.assertIsNone(verifikasi.nilai_ekstraksi["tanggal_berakhir"])
+        self.assertEqual(verifikasi.nilai_saran["tanggal_berakhir"]["nilai"], "2028-01-31")
+        self.assertEqual(verifikasi.tanggal_berakhir, SARAN_DURASI_DENGAN_DASAR)
+        self.assertIn("tanggal_berakhir", verifikasi.field_dikoreksi)
+        dokumen.refresh_from_db()
+        self.assertEqual(dokumen.status_verifikasi, StatusVerifikasi.VERIFIED)
+        self.assertEqual(dokumen.status_berlaku(), StatusBerlaku.BERLAKU)
+
+    def test_admin_boleh_menetapkan_tanggal_berbeda_dari_saran(self):
+        dokumen, _ = self.ekstrak(TEKS_DURASI_DENGAN_DASAR)
+        verifikasi = services.konfirmasi_dokumen(
+            dokumen, self.data_izin(tanggal_berakhir=date(2028, 2, 1)), oleh=self.admin
+        )
+        self.assertEqual(verifikasi.tanggal_berakhir, date(2028, 2, 1))
+        self.assertEqual(verifikasi.nilai_saran["tanggal_berakhir"]["nilai"], "2028-01-31")
+
+
+class MigrasiDataLamaTests(WorkflowTestBase):
+    """documents.0002: dokumen VERIFIED tanpa tanggal berakhir (aturan lama) kembali NEEDS_REVIEW."""
+
+    def test_verified_tanpa_tanggal_dikembalikan_ke_needs_review_tanpa_menghapus_audit(self):
+        from django.apps import apps as registry
+
+        migrasi = importlib.import_module("apps.documents.migrations.0002_verifikasi_tanpa_tanggal_perlu_review")
+        lama = self.upload(SIP)
+        VerifikasiDokumen.objects.create(dokumen=lama, nomor="1/SIP", nama_dokter="dr. Uji", tanggal_berakhir=None)
+        Dokumen.objects.filter(pk=lama.pk).update(status_verifikasi=StatusVerifikasi.VERIFIED)
+        baik = self.upload(SIP)
+        services.konfirmasi_dokumen(
+            baik, {"nama_dokter": "dr. Uji", "nomor": "2/SIP", "tanggal_berakhir": date(2030, 1, 1)}, oleh=self.admin
+        )
+
+        migrasi.kembalikan_verifikasi_tanpa_tanggal(registry, None)
+
+        lama.refresh_from_db()
+        baik.refresh_from_db()
+        self.assertEqual(lama.status_verifikasi, StatusVerifikasi.NEEDS_REVIEW)
+        self.assertEqual(baik.status_verifikasi, StatusVerifikasi.VERIFIED)
+        self.assertEqual(VerifikasiDokumen.objects.filter(dokumen=lama).count(), 1)  # jejak audit tetap

@@ -103,10 +103,9 @@ HasilEkstraksi (documents_hasilekstraksi)          N—1 Dokumen (CASCADE), APPE
 
 VerifikasiDokumen (documents_verifikasidokumen)    N—1 Dokumen (CASCADE), APPEND-ONLY
   hasil_ekstraksi_id → HasilEkstraksi (PROTECT, null), nomor, nama_dokter, tanggal_terbit,
-  tanggal_mulai_berlaku, tanggal_berakhir, tanpa_tanggal_berakhir, nilai_ekstraksi (JSON),
+  tanggal_mulai_berlaku, tanggal_berakhir, nilai_ekstraksi (JSON), nilai_saran (JSON),
   field_dikoreksi (JSON), berbeda_dari_ekstraksi, diverifikasi_oleh_id → User (SET NULL),
   diverifikasi_pada
-  CHECK NOT (tanpa_tanggal_berakhir AND tanggal_berakhir IS NOT NULL)
   CHECK tanggal_mulai_berlaku <= tanggal_berakhir (bila keduanya ada)
 
 User (accounts_user) — turunan AbstractUser
@@ -391,6 +390,21 @@ Status gabungan untuk tampilan: UPLOADED, PROCESSING, NEEDS_REVIEW, FAILED, VERI
 EXPIRED **tidak disimpan** agar tidak basi: dokumen yang hari ini berlaku otomatis menjadi
 kedaluwarsa esok hari tanpa job terjadwal.
 
+**Tiga lapis nilai (OCR → saran → verified).**
+
+| Lapis | Disimpan di | Dipakai aturan? |
+|---|---|---|
+| Nilai yang tertulis di dokumen (hasil parser) | `HasilEkstraksi.field_terparsing[<field>]` | tidak |
+| Saran hasil perhitungan, mis. tanggal dasar + "berlaku N tahun" − 1 hari | `HasilEkstraksi.field_terparsing["saran"]` (salinan saat konfirmasi: `VerifikasiDokumen.nilai_saran`) | tidak |
+| Nilai final yang diisi/dikonfirmasi admin | field `VerifikasiDokumen` | **ya** |
+
+Saran hanya dibuat bila tanggal dasarnya jelas: tanggal mulai berlaku ditemukan tanpa ambigu, atau
+frasa durasi menyebut "sejak tanggal ditetapkan/diterbitkan" dan tanggal terbit ditemukan. Durasi
+yang ambigu ("5 (enam) tahun", dua durasi berbeda) atau tanggal dasar yang tidak jelas → tidak ada
+perhitungan. Saran tidak diisikan ke form; admin menyalinnya secara eksplisit (tombol) atau
+mengetik tanggal lain, lalu konfirmasi. Konvensi "− 1 hari" dipilih karena konservatif (tidak
+pernah lebih lama daripada tafsiran "+ N tahun"); tetap wajib diperiksa terhadap dokumen asli.
+
 **Raw vs verified.** `HasilEkstraksi` dan `VerifikasiDokumen` append-only (`save()` menolak update;
 admin read-only). Konfirmasi menyimpan `nilai_ekstraksi` (salinan usulan OCR yang dibandingkan),
 `field_dikoreksi`, `berbeda_dari_ekstraksi`, `diverifikasi_oleh`, `diverifikasi_pada`. Upload
@@ -401,10 +415,14 @@ tercatat di `Dokumen.diupload_oleh/diupload_pada`.
 - Simpan Draft: semua boleh kosong/belum terverifikasi, **kecuali** butir 1 = YA ketika Izin
   Operasional current terverifikasi dan `tanggal_berakhir < hari ini` → ditolak.
 - Simpan & Lanjutkan: 8 butir wajib; butir 1 = YA butuh izin current VERIFIED dengan tanggal
-  berakhir ≥ hari ini; butir 2 = YA butuh ≥ 1 SIP current VERIFIED yang masih berlaku (tanggal
-  berakhir ≥ hari ini, atau admin menyatakan SIP tidak mencantumkan tanggal berakhir).
-- Tanggal berakhir == hari ini = masih berlaku. Tanggal tidak ditemukan = tidak ditebak; izin
-  tidak dapat dikonfirmasi tanpa tanggal berakhir.
+  berakhir ≥ hari ini; butir 2 = YA butuh ≥ 1 SIP current VERIFIED dengan tanggal berakhir
+  ≥ hari ini. Form, service konfirmasi, dan `simpan_legalitas` masing-masing menolak kondisi lain.
+- Tanggal berakhir < hari ini = EXPIRED; == hari ini = masih berlaku sampai akhir hari;
+  > hari ini = berlaku.
+- **Tanpa tanggal berakhir yang dapat dipastikan = tidak pernah berlaku** (Izin maupun SIP).
+  Dokumen tidak dapat dikonfirmasi tanpa tanggal berakhir dan tetap NEEDS_REVIEW; tidak ada opsi
+  "berlaku tanpa batas waktu". Data lama (Tahap 3 awal) yang VERIFIED tanpa tanggal dikembalikan
+  ke NEEDS_REVIEW oleh migrasi `documents.0002` (baris verifikasi lama tetap disimpan).
 - Frontend menonaktifkan opsi Ya untuk izin kedaluwarsa; backend (form + `simpan_legalitas`)
   tetap menolak POST yang mengirim YA. Jawaban YA tersimpan yang kemudian tidak lagi didukung
   dokumen (mis. karena waktu berjalan) ditandai di halaman legalitas dan detail.
@@ -431,13 +449,12 @@ kunci pencocokan awal. Daftar dokter belum dibuat.
 4. **Revisi kredensial:** kapan UI membuat versi baru (mis. 2026 versi 2) dibangun, dan siapa yang
    boleh membuka kembali kredensial yang sudah melewati `IN_PROGRESS`?
 5. **Faskes dengan beberapa kode** (bagian 6): tetap sebagai faskes terpisah (keputusan saat ini).
-6. **Izin Operasional tanpa tanggal berakhir** (mis. hanya "berlaku selama 5 tahun" atau tidak
-   mencantumkan masa berlaku): saat ini tidak dapat dikonfirmasi tanpa tanggal berakhir, sehingga
-   tidak dapat menjadi dasar Ya. Perlu aturan bisnis bila kasus ini ada.
-7. **SIP tanpa tanggal berakhir**: saat ini admin boleh menyatakan "dokumen tidak mencantumkan
-   tanggal berakhir" dan SIP dianggap berlaku. Perlu dikonfirmasi apakah ini sesuai regulasi.
-8. **Isian wajib saat konfirmasi**: nomor (izin & SIP), nama dokter (SIP), tanggal berakhir (izin).
-9. **Redaksi butir 7**: template PDF resmi tertulis "layanan *fisoterapi*" (salah ketik); aplikasi
-   memakai "fisioterapi" sesuai instruksi. Tidak berpengaruh pada overlay (teks sudah ada di template).
+6. ~~Izin/SIP tanpa tanggal berakhir~~ — **diputuskan**: tidak dapat menjadi dasar Ya sampai admin
+   mengonfirmasi tanggal berakhir yang dapat dipastikan; durasi hanya menghasilkan saran (bagian 13).
+7. **Konvensi saran durasi**: tanggal dasar + N tahun − 1 hari. Perlu dicek terhadap praktik
+   penulisan dokumen asli; admin tetap dapat mengisi tanggal lain.
+8. **Isian wajib saat konfirmasi**: nomor (izin & SIP), nama dokter (SIP), tanggal berakhir (izin & SIP).
+9. ~~Redaksi butir 7~~ — **diputuskan**: UI memakai ejaan "fisioterapi"; template PDF resmi (yang
+   tertulis "fisoterapi") tidak diubah dan tetap byte-identical.
 10. **Batas teknis**: ukuran file maks. 10 MB (`DOKUMEN_UKURAN_MAKS_MB`), OCR maks. 5 halaman awal
     (`OCR_MAKS_HALAMAN`), PDF terenkripsi diterima tetapi diisi manual.

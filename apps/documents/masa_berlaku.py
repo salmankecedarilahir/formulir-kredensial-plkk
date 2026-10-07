@@ -22,20 +22,17 @@ class StatusBerlaku(models.TextChoices):
     BELUM_DIPASTIKAN = "BELUM_DIPASTIKAN", "Masa berlaku belum dipastikan"
 
 
-def status_berlaku(tanggal_berakhir, *, tanpa_tanggal_berakhir=False, terverifikasi, tanggal_acuan=None):
+def status_berlaku(tanggal_berakhir, *, terverifikasi, tanggal_acuan=None):
     """Status masa berlaku dari data TERVERIFIKASI.
 
-    - belum terverifikasi                 -> BELUM_DIPASTIKAN (hasil OCR tidak dipakai)
+    - belum terverifikasi                 -> BELUM_DIPASTIKAN (hasil OCR/saran tidak dipakai)
+    - tanpa tanggal berakhir              -> BELUM_DIPASTIKAN (tidak pernah dianggap
+                                             "berlaku tanpa batas waktu")
     - tanggal_berakhir <  hari ini        -> EXPIRED
     - tanggal_berakhir == hari ini        -> BERLAKU (berlaku sampai akhir hari)
     - tanggal_berakhir >  hari ini        -> BERLAKU
-    - tanpa tanggal, dinyatakan admin bahwa dokumen tidak mencantumkan tanggal
-      berakhir                            -> BERLAKU
-    - tanpa tanggal, belum dinyatakan     -> BELUM_DIPASTIKAN (tidak ditebak)
     """
-    if not terverifikasi:
+    if not terverifikasi or tanggal_berakhir is None:
         return StatusBerlaku.BELUM_DIPASTIKAN
-    if tanggal_berakhir is None:
-        return StatusBerlaku.BERLAKU if tanpa_tanggal_berakhir else StatusBerlaku.BELUM_DIPASTIKAN
     acuan = tanggal_acuan or hari_ini()
     return StatusBerlaku.EXPIRED if tanggal_berakhir < acuan else StatusBerlaku.BERLAKU

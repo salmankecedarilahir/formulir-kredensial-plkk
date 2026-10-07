@@ -203,19 +203,21 @@ class Dokumen(TimeStampedModel):
         data = self.verifikasi_terakhir
         if data is None:
             return StatusBerlaku.BELUM_DIPASTIKAN
-        return status_berlaku(
-            data.tanggal_berakhir,
-            tanpa_tanggal_berakhir=data.tanpa_tanggal_berakhir,
-            terverifikasi=True,
-            tanggal_acuan=tanggal_acuan,
-        )
+        return status_berlaku(data.tanggal_berakhir, terverifikasi=True, tanggal_acuan=tanggal_acuan)
 
     def status_dokumen(self, tanggal_acuan=None):
-        """Status gabungan: UPLOADED / PROCESSING / NEEDS_REVIEW / FAILED / VERIFIED / EXPIRED."""
+        """Status gabungan: UPLOADED / PROCESSING / NEEDS_REVIEW / FAILED / VERIFIED / EXPIRED.
+
+        Dokumen terverifikasi yang masa berlakunya belum dapat dipastikan (tanpa tanggal
+        berakhir; hanya mungkin pada data lama) tetap NEEDS_REVIEW.
+        """
         if self.terverifikasi:
-            if self.status_berlaku(tanggal_acuan) == StatusBerlaku.EXPIRED:
+            berlaku = self.status_berlaku(tanggal_acuan)
+            if berlaku == StatusBerlaku.EXPIRED:
                 return StatusDokumen.EXPIRED
-            return StatusDokumen.VERIFIED
+            if berlaku == StatusBerlaku.BERLAKU:
+                return StatusDokumen.VERIFIED
+            return StatusDokumen.NEEDS_REVIEW
         if self.status_proses == StatusProses.UPLOADED:
             return StatusDokumen.UPLOADED
         if self.status_proses == StatusProses.PROCESSING:
@@ -274,9 +276,17 @@ class HasilEkstraksi(_AppendOnlyModel):
 class VerifikasiDokumen(_AppendOnlyModel):
     """Data dokumen yang sudah dikoreksi dan dikonfirmasi admin (VERIFIED DATA).
 
-    Satu baris per konfirmasi; yang berlaku adalah baris terakhir. `nilai_ekstraksi`
-    adalah salinan field hasil parser yang dibandingkan saat konfirmasi, dan
-    `field_dikoreksi` mencatat field yang nilainya berbeda dari hasil OCR.
+    Satu baris per konfirmasi; yang berlaku adalah baris terakhir. Tiga lapis nilai
+    dipisah jelas:
+
+      nilai_ekstraksi  salinan nilai yang ditemukan parser di teks OCR (pembanding)
+      nilai_saran      salinan SARAN hasil perhitungan (mis. tanggal dasar + durasi
+                       "berlaku 5 tahun"); tidak pernah dipakai sebagai keputusan
+      field model      nilai FINAL yang diketik/dikonfirmasi admin
+
+    `field_dikoreksi` mencatat field yang nilainya berbeda dari hasil OCR. Tanggal
+    berakhir wajib diisi admin (Izin Operasional maupun SIP): dokumen tanpa tanggal
+    berakhir yang dapat dipastikan tidak pernah dianggap berlaku.
 
     Integrasi Tahap SDM (belum dibuat): SIP kelak dikaitkan ke dokter hasil OCR
     daftar dokter melalui FK nullable baru (mis. `Dokumen.dokter`); `nama_dokter`
@@ -297,12 +307,8 @@ class VerifikasiDokumen(_AppendOnlyModel):
     tanggal_terbit = models.DateField("tanggal terbit", null=True, blank=True)
     tanggal_mulai_berlaku = models.DateField("tanggal mulai berlaku", null=True, blank=True)
     tanggal_berakhir = models.DateField("tanggal berakhir / berlaku sampai", null=True, blank=True)
-    tanpa_tanggal_berakhir = models.BooleanField(
-        "dokumen tidak mencantumkan tanggal berakhir",
-        default=False,
-        help_text="Dinyatakan admin setelah memeriksa dokumen (hanya untuk SIP).",
-    )
     nilai_ekstraksi = models.JSONField("nilai hasil OCR saat konfirmasi", default=dict, blank=True)
+    nilai_saran = models.JSONField("saran perhitungan saat konfirmasi", default=dict, blank=True)
     field_dikoreksi = models.JSONField("field yang dikoreksi admin", default=list, blank=True)
     berbeda_dari_ekstraksi = models.BooleanField("berbeda dari hasil OCR", default=False)
     diverifikasi_oleh = models.ForeignKey(
@@ -320,10 +326,6 @@ class VerifikasiDokumen(_AppendOnlyModel):
         verbose_name = "verifikasi dokumen"
         verbose_name_plural = "verifikasi dokumen"
         constraints = [
-            models.CheckConstraint(
-                condition=~models.Q(tanpa_tanggal_berakhir=True, tanggal_berakhir__isnull=False),
-                name="verifikasi_tanpa_tanggal_konsisten",
-            ),
             models.CheckConstraint(
                 condition=models.Q(tanggal_mulai_berlaku__isnull=True)
                 | models.Q(tanggal_berakhir__isnull=True)
