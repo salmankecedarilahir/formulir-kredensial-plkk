@@ -11,7 +11,8 @@ import subprocess
 from pathlib import Path
 from unittest import mock, skipUnless
 
-from django.test import SimpleTestCase, tag
+from django.conf import settings
+from django.test import SimpleTestCase, override_settings, tag
 
 from apps.documents.models import MetodeEkstraksi, TipeFile
 from apps.documents.tests.fixtures import gambar, pdf_tanpa_teks, pdf_teks
@@ -200,6 +201,7 @@ class PipelineTests(SimpleTestCase):
                 hasil = EkstraktorLokal(engine_ocr=engine).ekstrak(path, tipe)
                 self.assertEqual((hasil.metode, hasil.teks, hasil.engine), (pipeline.METODE_OCR_LOKAL, "TEKS OCR FIKTIF", "palsu 1.0"))
 
+    @override_settings(OCR_TESSERACT_CMD="")  # simulasikan: tidak ada di PATH DAN OCR_TESSERACT_CMD kosong
     def test_default_tanpa_tesseract_gagal_rapi(self):
         path = self.tulis("g.png", gambar("PNG"))
         with mock.patch("apps.ocr.engines.shutil.which", return_value=None):
@@ -212,8 +214,15 @@ class PipelineTests(SimpleTestCase):
             PdfTextLayer().ekstrak(path, 5)
 
 
+def tesseract_tersedia():
+    """Tesseract dianggap tersedia bila ada di PATH atau OCR_TESSERACT_CMD menunjuk executable yang valid."""
+    return bool(shutil.which("tesseract")) or (
+        bool(settings.OCR_TESSERACT_CMD) and Path(settings.OCR_TESSERACT_CMD).is_file()
+    )
+
+
 @tag("ocr_engine")
-@skipUnless(shutil.which("tesseract"), "Tesseract tidak terpasang (test integrasi OCR dilewati)")
+@skipUnless(tesseract_tersedia(), "Tesseract tidak terpasang (test integrasi OCR dilewati)")
 class TesseractAsliTests(SimpleTestCase):
     """Integrasi dengan Tesseract lokal sungguhan (dijalankan di localhost bila sudah dipasang)."""
 
@@ -229,7 +238,7 @@ class TesseractAsliTests(SimpleTestCase):
         buffer = io.BytesIO()
         img.save(buffer, format="PNG")
 
-        engine = TesseractCli(bahasa="eng")
+        engine = TesseractCli(perintah=settings.OCR_TESSERACT_CMD, bahasa="eng")
         engine.periksa()
         hasil = engine.baca_gambar(img)
 
