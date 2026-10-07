@@ -22,6 +22,8 @@ format ISO "YYYY-MM-DD") = nilai yang benar-benar tertulis di dokumen, ditambah
 import re
 from datetime import date
 
+from . import parser_daftar_dokter
+
 VERSI_PARSER = "v3"
 
 BULAN = {
@@ -320,9 +322,12 @@ def parse_sip(teks):
 PARSER = {
     "IZIN_OPERASIONAL": parse_izin_operasional,
     "SIP": parse_sip,
+    # Daftar dokter aktif (Tahap 4): kandidat dokter per baris, lihat parser_daftar_dokter.
+    "DAFTAR_DOKTER_AKTIF": parser_daftar_dokter.parse_daftar_dokter,
 }
+VERSI_PER_JENIS = {"DAFTAR_DOKTER_AKTIF": parser_daftar_dokter.VERSI_PARSER}
 
 
 def parse(jenis, teks):
     """Jalankan parser untuk jenis dokumen. Kembalikan (nama_parser, hasil)."""
-    return f"{jenis.lower()}/{VERSI_PARSER}", PARSER[jenis](teks or "")
+    return f"{jenis.lower()}/{VERSI_PER_JENIS.get(jenis, VERSI_PARSER)}", PARSER[jenis](teks or "")

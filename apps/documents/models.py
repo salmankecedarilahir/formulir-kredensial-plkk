@@ -27,12 +27,18 @@ from .storage import penyimpanan_dokumen
 class JenisDokumen(models.TextChoices):
     IZIN_OPERASIONAL = "IZIN_OPERASIONAL", "Surat Izin Operasional"
     SIP = "SIP", "Surat Izin Praktik (SIP)"
+    # Tahap 4 (Aspek SDM): satu kredensial boleh memiliki beberapa file daftar dokter current.
+    DAFTAR_DOKTER_AKTIF = "DAFTAR_DOKTER_AKTIF", "Daftar Dokter Aktif"
 
+
+# Jenis dokumen yang dikelola halaman Aspek Legalitas (upload/koreksi/konfirmasi field).
+JENIS_LEGALITAS = (JenisDokumen.IZIN_OPERASIONAL, JenisDokumen.SIP)
 
 # Subfolder storage per jenis (sesuai struktur storage/ di README).
 SUBFOLDER_JENIS = {
     JenisDokumen.IZIN_OPERASIONAL: "legalitas/izin_operasional",
     JenisDokumen.SIP: "legalitas/sip",
+    JenisDokumen.DAFTAR_DOKTER_AKTIF: "daftar_dokter",
 }
 
 
@@ -89,7 +95,8 @@ class StatusEkstraksi(models.TextChoices):
     GAGAL = "GAGAL", "Gagal"
 
 
-# Field data per jenis dokumen (nama sama pada keluaran parser dan VerifikasiDokumen).
+# Field data per jenis dokumen legalitas (nama sama pada keluaran parser dan VerifikasiDokumen).
+# Daftar dokter tidak memakai VerifikasiDokumen: verifikasinya bertahap di apps/sdm.
 FIELD_DATA = {
     JenisDokumen.IZIN_OPERASIONAL: ("nomor", "tanggal_terbit", "tanggal_mulai_berlaku", "tanggal_berakhir"),
     JenisDokumen.SIP: ("nama_dokter", "nomor", "tanggal_terbit", "tanggal_berakhir"),

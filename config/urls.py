@@ -17,5 +17,6 @@ urlpatterns = [
     path("accounts/", include("apps.accounts.urls")),
     path("faskes/", include("apps.faskes.urls")),
     path("kredensial/<int:pk>/legalitas/dokumen/", include("apps.documents.urls")),
+    path("kredensial/<int:pk>/sdm/", include("apps.sdm.urls")),
     path("", include("apps.kredensial.urls")),
 ]

@@ -1,0 +1,391 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}SDM - {{ kredensial.nama_faskes_snapshot }}{% endblock %}
+
+{% block content %}
+{% include "kredensial/_kepala.html" %}
+
+{% if form.non_field_errors %}
+  <div class="alert alert--error" role="alert">{% for error in form.non_field_errors %}{{ error }} {% endfor %}</div>
+{% endif %}
+
+<section class="card">
+  <h2>Aspek Sumber Daya Manusia <span class="muted">(bagian B formulir resmi)</span></h2>
+  <p class="field__help">
+    Jumlah dokter umum dan dokter spesialis <strong>tidak diinput langsung</strong>: keduanya dihitung dari
+    <strong>Daftar Dokter Aktif FINAL</strong> yang sudah melalui ekstraksi/OCR, Verifikasi Tahap 1, dan Verifikasi Tahap 2.
+    Butir lain (tenaga kesehatan non-dokter, tenaga lainnya, sertifikasi) dipilih manual oleh admin.
+  </p>
+</section>
+
+{# ===================== A. DAFTAR DOKTER AKTIF ===================== #}
+<section class="card" id="daftar-dokter">
+  <div class="card__head">
+    <h2>A. Daftar Dokter Aktif</h2>
+    <span class="badge badge-daftar badge-daftar--{{ status_daftar|lower }}">{{ status_daftar.label }}</span>
+  </div>
+
+  <ol class="alur" aria-label="Alur daftar dokter">
+    {% for label, selesai in alur %}
+      <li class="alur__langkah{% if selesai %} alur__langkah--selesai{% endif %}">{% if selesai %}&#10003; {% endif %}{{ label }}</li>
+    {% endfor %}
+  </ol>
+
+  {# ---------- Dokumen ---------- #}
+  <div class="dokumen-blok">
+    <h3 class="sub-judul">Dokumen daftar dokter</h3>
+    {% for p in dokumen %}
+      {% with d=p.dokumen %}
+      <article class="dokumen" id="dokumen-{{ d.pk }}">
+        <div class="dokumen__kepala">
+          <a class="dokumen__nama" href="{% url 'documents:unduh' kredensial.pk d.pk %}" target="_blank" rel="noopener">{{ d.nama_file_asli }}</a>
+          <span class="badge badge-proses--{{ d.status_proses|lower }}">{{ d.get_status_proses_display }}</span>
+        </div>
+        <dl class="info info--grid info--kecil">
+          <dt>Waktu upload</dt>
+          <dd>{{ d.diupload_pada|date:"d M Y H:i" }}{% if d.diupload_oleh %} <span class="muted">oleh {{ d.diupload_oleh.get_username }}</span>{% endif %}</dd>
+          <dt>File</dt><dd>{{ d.get_tipe_file_display }} &middot; {{ d.ukuran_byte|filesizeformat }}{% if p.halaman_total %} &middot; {{ p.halaman_total }} halaman{% endif %}</dd>
+          <dt>Metode ekstraksi</dt>
+          <dd>{% if p.ekstraksi %}{{ p.ekstraksi.get_metode_display }}{% if p.ekstraksi.engine %} <span class="muted">({{ p.ekstraksi.engine }})</span>{% endif %}{% if p.ekstraksi.confidence is not None %} <span class="muted">&middot; confidence {{ p.ekstraksi.confidence|floatformat:1 }}</span>{% endif %}{% else %}-{% endif %}</dd>
+          <dt>Kandidat dokter</dt><dd>{{ p.jumlah_kandidat }}</dd>
+        </dl>
+        {% if p.halaman_terpotong %}
+          <div class="alert alert--warning">Hanya {{ p.ekstraksi.jumlah_halaman }} dari {{ p.halaman_total }} halaman yang dibaca.
+            Dokter pada halaman berikutnya harus ditambahkan manual (atau unggah sisa halaman sebagai file terpisah).</div>
+        {% endif %}
+        {% if p.gagal %}
+          <div class="alert alert--warning" role="status"><strong>{{ PESAN_OCR_GAGAL }}</strong> Tambahkan dokter secara manual.
+            {% if p.ekstraksi.pesan %}<br><span class="muted">Alasan: {{ p.ekstraksi.pesan }}</span>{% endif %}</div>
+        {% endif %}
+        {% for catatan in p.catatan_parser %}<p class="note">{{ catatan }}</p>{% endfor %}
+
+        {% if tahap_1_terbuka %}
+          <div class="dokumen__aksi">
+            {% if p.bisa_proses %}
+              <form method="post" action="{% url 'sdm:proses' kredensial.pk d.pk %}" class="js-form-lain">
+                {% csrf_token %}
+                <button type="submit" class="btn btn--ghost btn--sm js-sibuk">Jalankan ulang ekstraksi/OCR</button>
+              </form>
+              {% if d.tipe_file == "PDF" %}
+                <form method="post" action="{% url 'sdm:proses' kredensial.pk d.pk %}" class="js-form-lain">
+                  {% csrf_token %}
+                  <input type="hidden" name="paksa_ocr" value="1">
+                  <button type="submit" class="btn btn--ghost btn--sm js-sibuk">Paksa OCR (abaikan teks digital PDF)</button>
+                </form>
+              {% endif %}
+            {% endif %}
+            <form method="post" action="{% url 'sdm:keluarkan' kredensial.pk d.pk %}" class="js-form-lain js-konfirmasi"
+                  data-konfirmasi="Keluarkan dokumen ini dari daftar? Kandidat dari dokumen ini ditandai dihapus. File tetap disimpan sebagai histori.">
+              {% csrf_token %}
+              <button type="submit" class="btn btn--ghost btn--sm">Keluarkan dari daftar</button>
+            </form>
+          </div>
+        {% endif %}
+        {% if p.ekstraksi.teks_mentah %}
+          <details class="mentah">
+            <summary>Teks mentah hasil ekstraksi (tidak pernah diubah)</summary>
+            <pre>{{ p.ekstraksi.teks_mentah }}</pre>
+          </details>
+        {% endif %}
+      </article>
+      {% endwith %}
+    {% empty %}
+      <p class="muted">Belum ada dokumen daftar dokter.</p>
+    {% endfor %}
+
+    {% if tahap_1_terbuka %}
+      <form method="post" action="{% url 'sdm:upload' kredensial.pk %}" enctype="multipart/form-data" class="upload js-form-lain" novalidate>
+        {% csrf_token %}
+        <div class="field{% if form_upload.berkas.errors %} field--error{% endif %}">
+          <label for="{{ form_upload.berkas.id_for_label }}">{% if dokumen %}Tambah file daftar dokter (mis. halaman/berkas lain){% else %}Upload daftar dokter aktif{% endif %}</label>
+          {{ form_upload.berkas }}
+          <p class="field__help">PDF (boleh beberapa halaman), JPG, JPEG, atau PNG; boleh lebih dari satu file. Teks diekstraksi di komputer ini (tanpa layanan cloud).</p>
+          {% for error in form_upload.berkas.errors %}<p class="field__error" role="alert">{{ error }}</p>{% endfor %}
+        </div>
+        <button type="submit" class="btn btn--ghost btn--sm js-sibuk">Upload</button>
+      </form>
+    {% endif %}
+
+    {% if histori_dokumen %}
+      <details class="histori">
+        <summary>Dokumen yang dikeluarkan dari daftar ({{ histori_dokumen|length }})</summary>
+        <ul>
+          {% for h in histori_dokumen %}
+            <li><a href="{% url 'documents:unduh' kredensial.pk h.pk %}" target="_blank" rel="noopener">{{ h.nama_file_asli }}</a>
+              <span class="muted">&middot; diupload {{ h.diupload_pada|date:"d M Y H:i" }} &middot; dikeluarkan {{ h.diganti_pada|date:"d M Y H:i" }}</span></li>
+          {% endfor %}
+        </ul>
+      </details>
+    {% endif %}
+  </div>
+
+  {# ---------- Verifikasi Tahap 1 / status ---------- #}
+  <div class="dokumen-blok" id="kandidat">
+    {% if status_daftar == StatusDaftarDokter.TAHAP_1 %}
+      <h3 class="sub-judul">Verifikasi Tahap 1 &mdash; kandidat dokter</h3>
+      <p class="field__help">Hasil OCR hanyalah <strong>usulan</strong>, belum daftar final. Periksa setiap baris terhadap dokumen asli:
+        perbaiki nama, kategori, dan spesialisasi; hapus baris yang bukan dokter; tambahkan dokter yang tidak terbaca.
+        Teks mentah OCR tidak ikut berubah.</p>
+      <p class="ringkas">Sementara: Dokter umum <strong>{{ ringkasan_kerja.dokter_umum }}</strong> &middot;
+        Dokter spesialis <strong>{{ ringkasan_kerja.dokter_spesialis }}</strong> &middot;
+        Dokter lainnya <strong>{{ ringkasan_kerja.dokter_lainnya }}</strong> &middot;
+        Belum terklasifikasi <strong>{{ ringkasan_kerja.belum_terklasifikasi }}</strong> &middot;
+        Total aktif <strong>{{ ringkasan_kerja.total }}</strong></p>
+
+      {% if duplikat %}
+        <div class="duplikat" id="duplikat">
+          <h4>Kemungkinan duplikat ({{ duplikat|length }})</h4>
+          <p class="field__help">Tidak ada yang digabung otomatis. Pilih data yang dipertahankan lalu <strong>Gabungkan</strong>,
+            atau <strong>Tetap pisah</strong> bila keduanya dokter yang berbeda.</p>
+          {% for d in duplikat %}
+            <form method="post" action="{% url 'sdm:gabung' kredensial.pk %}" class="duplikat__item js-form-lain">
+              {% csrf_token %}
+              <input type="hidden" name="a" value="{{ d.a.pk }}">
+              <input type="hidden" name="b" value="{{ d.b.pk }}">
+              <p class="duplikat__ket">Kemungkinan duplikat: {{ d.keterangan }}</p>
+              <div class="radio-group">
+                <label class="radio"><input type="radio" name="pertahankan" value="{{ d.a.pk }}" checked> <span>{{ d.a.nama }} <span class="muted">({% if d.a.dokumen %}{{ d.a.dokumen.nama_file_asli }}{% if d.a.nomor_baris %}, baris {{ d.a.nomor_baris }}{% endif %}{% else %}manual{% endif %})</span></span></label>
+                <label class="radio"><input type="radio" name="pertahankan" value="{{ d.b.pk }}"> <span>{{ d.b.nama }} <span class="muted">({% if d.b.dokumen %}{{ d.b.dokumen.nama_file_asli }}{% if d.b.nomor_baris %}, baris {{ d.b.nomor_baris }}{% endif %}{% else %}manual{% endif %})</span></span></label>
+              </div>
+              <div class="duplikat__aksi">
+                <button type="submit" class="btn btn--ghost btn--sm">Gabungkan</button>
+                <button type="submit" formaction="{% url 'sdm:pisah' kredensial.pk %}" class="btn btn--ghost btn--sm">Tetap pisah</button>
+              </div>
+            </form>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      <form method="post" action="{% url 'sdm:kandidat' kredensial.pk %}" id="{{ ID_FORM_KANDIDAT }}" novalidate>
+        {% csrf_token %}
+        <div class="table-wrap">
+          <table class="table table--kandidat">
+            <thead><tr><th>No</th><th>Nama dokter</th><th>Kategori</th><th>Spesialisasi</th><th>Aktif</th><th></th></tr></thead>
+            <tbody>
+              {% for b in baris_kandidat %}
+                <tr id="kandidat-{{ b.k.pk }}" class="{% if b.duplikat %}baris--duplikat{% endif %}{% if b.form.errors %} baris--error{% endif %}">
+                  <td>{{ forloop.counter }}<br><span class="kecil muted">{% if b.k.sumber == "MANUAL" %}manual{% else %}OCR{% if b.k.nomor_baris %}, baris {{ b.k.nomor_baris }}{% endif %}{% endif %}</span></td>
+                  <td>
+                    {{ b.form.nama }}
+                    {% for error in b.form.nama.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+                    {% if b.k.sumber == "OCR" and b.k.nama != b.k.nama_ocr %}<p class="kecil muted">OCR: {{ b.k.nama_ocr }}</p>{% endif %}
+                    {% for catatan in b.k.catatan_parser %}<p class="kecil catatan">{{ catatan }}</p>{% endfor %}
+                    {% if b.duplikat %}<span class="tag tag--warning">Kemungkinan duplikat</span>{% endif %}
+                    {% if b.k.diedit_manual %}<span class="tag">Diedit manual</span>{% endif %}
+                  </td>
+                  <td>{{ b.form.kategori }}{% for error in b.form.kategori.errors %}<p class="field__error">{{ error }}</p>{% endfor %}</td>
+                  <td>{{ b.form.spesialisasi }}{{ b.form.spesialisasi_lainnya }}
+                    {% for error in b.form.spesialisasi.errors %}<p class="field__error">{{ error }}</p>{% endfor %}</td>
+                  <td class="tengah">{{ b.form.status_aktif }}</td>
+                  <td><button type="submit" form="form-aksi-kandidat" formaction="{% url 'sdm:hapus' kredensial.pk b.k.pk %}"
+                              class="btn btn--ghost btn--sm js-aksi-kandidat" title="Tandai bukan dokter / salah baca">Hapus</button></td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="6" class="muted">Belum ada kandidat dokter. Upload daftar dokter atau tambahkan dokter secara manual.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        {% if masalah_tahap_1 %}
+          <div class="alert alert--warning" role="status">
+            <strong>Sebelum Konfirmasi Verifikasi Tahap 1:</strong>
+            <ul class="daftar-masalah">{% for m in masalah_tahap_1 %}<li>{{ m }}</li>{% endfor %}</ul>
+          </div>
+        {% endif %}
+        <div class="form-actions form-actions--split">
+          <span class="field__help">Perubahan tabel disimpan bersama tombol di samping.</span>
+          <div class="form-actions__kanan">
+            <button type="submit" name="aksi" value="{{ AKSI_SIMPAN_KANDIDAT }}" class="btn btn--ghost">Simpan perubahan kandidat</button>
+            <button type="submit" name="aksi" value="{{ AKSI_KONFIRMASI_TAHAP_1 }}" class="btn btn--primary">Konfirmasi Verifikasi Tahap 1</button>
+          </div>
+        </div>
+      </form>
+      <form method="post" id="form-aksi-kandidat" class="js-form-lain">{% csrf_token %}</form>
+
+      <details class="tambah"{% if form_tambah.errors %} open{% endif %}>
+        <summary>Tambah dokter yang tidak terbaca OCR</summary>
+        <form method="post" action="{% url 'sdm:tambah' kredensial.pk %}" class="js-form-lain" novalidate>
+          {% csrf_token %}
+          <div class="form-grid">
+            {% for field in form_tambah %}
+              <div class="field{% if field.errors %} field--error{% endif %}">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% for error in field.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+              </div>
+            {% endfor %}
+          </div>
+          <button type="submit" class="btn btn--ghost btn--sm">Tambah dokter</button>
+        </form>
+      </details>
+
+    {% elif status_daftar == StatusDaftarDokter.MENUNGGU_REVIEW %}
+      <h3 class="sub-judul">Verifikasi Tahap 1 selesai</h3>
+      <p>Dikonfirmasi {% if snapshot_tahap_1.diverifikasi_oleh %}oleh <strong>{{ snapshot_tahap_1.diverifikasi_oleh.get_username }}</strong> {% endif %}pada {{ snapshot_tahap_1.diverifikasi_pada|date:"d M Y H:i" }}.
+        Daftar belum final: periksa Review Final lalu tekan <strong>KONFIRMASI DAFTAR DOKTER FINAL</strong>.</p>
+      <div class="form-actions form-actions--kiri">
+        <a class="btn btn--primary" href="{% url 'sdm:review' kredensial.pk %}">Buka Review Final</a>
+        {% if kredensial.formulir_bisa_diedit %}
+          <form method="post" action="{% url 'sdm:kembali_tahap_1' kredensial.pk %}" class="js-form-lain">
+            {% csrf_token %}
+            <button type="submit" class="btn btn--ghost">Kembali ke Verifikasi Tahap 1</button>
+          </form>
+        {% endif %}
+      </div>
+    {% else %}
+      <h3 class="sub-judul">Daftar dokter FINAL</h3>
+      <p>Dikonfirmasi {% if daftar_final.diverifikasi_oleh %}oleh <strong>{{ daftar_final.diverifikasi_oleh.get_username }}</strong> {% endif %}pada {{ daftar_final.diverifikasi_pada|date:"d M Y H:i" }}.</p>
+      <div class="stats stats--kecil">
+        <div class="card stat"><span class="stat__label">Dokter Umum</span><span class="stat__value">{{ ringkasan_final.dokter_umum }}</span></div>
+        <div class="card stat"><span class="stat__label">Dokter Spesialis</span><span class="stat__value">{{ ringkasan_final.dokter_spesialis }}</span></div>
+        {% if ringkasan_final.dokter_lainnya %}<div class="card stat"><span class="stat__label">Dokter lainnya</span><span class="stat__value">{{ ringkasan_final.dokter_lainnya }}</span></div>{% endif %}
+        <div class="card stat"><span class="stat__label">Total Dokter Aktif</span><span class="stat__value">{{ ringkasan_final.total }}</span></div>
+      </div>
+      <div class="form-actions form-actions--kiri">
+        <a class="btn btn--ghost" href="{% url 'sdm:review' kredensial.pk %}">Lihat daftar dokter final</a>
+        {% if kredensial.formulir_bisa_diedit %}
+          <form method="post" action="{% url 'sdm:kembali_tahap_1' kredensial.pk %}" class="js-form-lain js-konfirmasi"
+                data-konfirmasi="Buka kembali Verifikasi Tahap 1? Daftar final saat ini tetap tersimpan sebagai histori, tetapi tidak lagi dipakai sampai dikonfirmasi ulang.">
+            {% csrf_token %}
+            <button type="submit" class="btn btn--ghost">Buka kembali Verifikasi Tahap 1</button>
+          </form>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    {% if kandidat_tidak_dipakai %}
+      <details class="histori">
+        <summary>Kandidat dihapus / digabung ({{ kandidat_tidak_dipakai|length }})</summary>
+        <ul>
+          {% for k in kandidat_tidak_dipakai %}
+            <li>{{ k.nama }} <span class="muted">&middot; {{ k.get_status_display }}{% if k.digabung_ke %} ke {{ k.digabung_ke.nama }}{% endif %}</span>
+              {% if tahap_1_terbuka %}<button type="submit" form="form-aksi-kandidat" formaction="{% url 'sdm:pulihkan' kredensial.pk k.pk %}" class="btn btn--ghost btn--sm">Pulihkan</button>{% endif %}</li>
+          {% endfor %}
+        </ul>
+      </details>
+    {% endif %}
+    {% if log %}
+      <details class="histori">
+        <summary>Riwayat daftar dokter (terbaru)</summary>
+        <ul>{% for l in log %}<li>{{ l.pada|date:"d M Y H:i" }} &middot; {{ l.get_aksi_display }}{% if l.kandidat %}: {{ l.kandidat.nama }}{% endif %}{% if l.oleh %} <span class="muted">oleh {{ l.oleh.get_username }}</span>{% endif %}</li>{% endfor %}</ul>
+      </details>
+    {% endif %}
+  </div>
+</section>
+
+{# ===================== B-D. Isian SDM (satu form) ===================== #}
+<form method="post" id="{{ ID_FORM_SDM }}" novalidate>
+  {% csrf_token %}
+
+  <section class="card" id="tenaga-kesehatan">
+    <h2>B. Tenaga Kesehatan</h2>
+    <div class="table-wrap">
+      <table class="table table--sdm">
+        <thead><tr><th>No</th><th>Kategori pemantauan</th><th>Jumlah / pilihan</th><th>Nilai</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>1</td>
+            <td>Jumlah dokter umum <p class="field__help">Dihitung dari daftar dokter final (1&ndash;5 = 1; lebih dari 6 = 2).</p></td>
+            <td>{% if ringkasan_final %}<strong>{{ ringkasan_final.dokter_umum }}</strong> dokter umum{% else %}<span class="muted">Menunggu daftar dokter final</span>{% endif %}</td>
+            <td>{% if nilai_umum.final %}<strong>{{ nilai_umum.nilai }}</strong>{% elif nilai_umum.status == STATUS_PERLU_KONFIRMASI %}<span class="perlu-konfirmasi">PERLU KONFIRMASI</span><p class="field__help">{{ nilai_umum.keterangan }}</p>{% else %}-{% endif %}</td>
+          </tr>
+          <tr>
+            <td>2</td>
+            <td colspan="3">Jumlah dokter spesialis <p class="field__help">Ada bila minimal satu dokter pada daftar final; jumlah sebenarnya ditampilkan.</p></td>
+          </tr>
+          {% for s in baris_spesialis %}
+            <tr class="baris-sub">
+              <td></td>
+              <td>{{ s.label }}</td>
+              <td>{% if s.jumlah is None %}<span class="muted">-</span>{% else %}{{ s.jumlah }} dokter &rarr; <strong>{{ s.keterangan }}</strong>{% endif %}</td>
+              <td>{% if s.nilai is None %}-{% else %}{{ s.nilai }}{% endif %}</td>
+            </tr>
+          {% endfor %}
+          {% if ringkasan_final.spesialis_lain %}
+            <tr class="baris-sub"><td></td><td colspan="3" class="muted">{{ ringkasan_final.spesialis_lain }} dokter dengan spesialisasi di luar 17 kategori resmi
+              ({% for label, jumlah in ringkasan_final.spesialisasi_lain.items %}{{ label }}: {{ jumlah }}{% if not forloop.last %}, {% endif %}{% endfor %})
+              tetap dihitung pada total dokter, tetapi tidak memengaruhi nilai kategori resmi.</td></tr>
+          {% endif %}
+          {% for nomor, field, butir in manual_tenaga_kesehatan %}
+            {% include "sdm/_baris_manual.html" %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" id="tenaga-lainnya">
+    <h2>C. Tenaga Lainnya</h2>
+    <div class="table-wrap">
+      <table class="table table--sdm">
+        <thead><tr><th>No</th><th>Kategori pemantauan</th><th>Pilihan</th><th>Nilai</th></tr></thead>
+        <tbody>{% for nomor, field, butir in manual_tenaga_lainnya %}{% include "sdm/_baris_manual.html" %}{% endfor %}</tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" id="sertifikasi">
+    <h2>D. Sertifikasi</h2>
+    <div class="table-wrap">
+      <table class="table table--sdm">
+        <thead><tr><th>No</th><th>Kategori pemantauan</th><th>Pilihan</th><th>Nilai</th></tr></thead>
+        <tbody>{% for nomor, field, butir in manual_sertifikasi %}{% include "sdm/_baris_manual.html" %}{% endfor %}</tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" id="ringkasan-nilai">
+    <h2>E. Ringkasan Nilai Aspek SDM</h2>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Kelompok</th><th>Nilai</th><th>Status</th></tr></thead>
+        <tbody>
+          {% for g in kelompok_nilai %}
+            <tr>
+              <td>{{ g.label }}</td>
+              <td>{% if g.nilai is None %}-{% else %}{{ g.nilai }}{% endif %} <span class="muted">/ maks. {{ g.maks }}</span></td>
+              <td>{% if g.status == STATUS_PERLU_KONFIRMASI %}<span class="perlu-konfirmasi">PERLU KONFIRMASI</span>{% else %}{% for kode, label in LABEL_STATUS.items %}{% if kode == g.status %}{{ label }}{% endif %}{% endfor %}{% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="nilai-aspek{% if hasil_nilai.final %} nilai-aspek--final{% endif %}">
+      <span>Nilai Aspek (a)</span>
+      {% if hasil_nilai.final %}
+        <strong class="nilai-aspek__angka">{{ hasil_nilai.nilai_aspek }}</strong>
+      {% elif hasil_nilai.status == STATUS_PERLU_KONFIRMASI %}
+        <strong class="perlu-konfirmasi">PERLU KONFIRMASI &mdash; belum dapat difinalisasi</strong>
+      {% else %}
+        <strong class="muted">Belum lengkap</strong>
+      {% endif %}
+    </div>
+    {% for pesan in hasil_nilai.pesan %}
+      <p class="{% if hasil_nilai.status == STATUS_PERLU_KONFIRMASI %}alert alert--warning{% else %}field__help{% endif %}">{{ pesan }}</p>
+    {% endfor %}
+    {% if aspek.nilai_aspek_a is not None %}
+      <p class="field__help">Tercatat saat Simpan &amp; Lanjutkan terakhir: <strong>{{ aspek.nilai_aspek_a }}</strong>
+        ({{ aspek.dinilai_pada|date:"d M Y H:i" }}{% if aspek.dinilai_oleh %} oleh {{ aspek.dinilai_oleh.get_username }}{% endif %}).</p>
+    {% endif %}
+    <p class="field__help">Ini subtotal bagian SDM saja. Pembobotan (a &times; 4), total nilai akhir, dan persentase
+      kredensial dihitung pada tahap penilaian keseluruhan (belum tersedia).</p>
+  </section>
+
+  <p class="field__help"><strong>Simpan Draft</strong> boleh belum lengkap (daftar dokter belum final, pilihan belum dijawab).
+    <strong>Simpan &amp; Lanjutkan</strong> mewajibkan daftar dokter FINAL, semua pilihan dijawab, dan jumlah dokter umum yang
+    sudah memiliki aturan nilai.</p>
+  <div class="form-actions form-actions--split">
+    <a class="btn btn--ghost" href="{% url 'kredensial:detail' kredensial.pk %}">Kembali ke ringkasan</a>
+    <div class="form-actions__kanan">
+      <button type="submit" name="aksi" value="{{ AKSI_DRAFT }}" class="btn btn--ghost">Simpan Draft</button>
+      <button type="submit" name="aksi" value="{{ AKSI_LANJUT }}" class="btn btn--primary">Simpan &amp; Lanjutkan</button>
+    </div>
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/sdm.js' %}" defer></script>
+{% endblock %}

@@ -4,7 +4,8 @@
     /kredensial/<pk>/legalitas/dokumen/<dok>/ganti/      upload ulang dokumen tertentu
     /kredensial/<pk>/legalitas/dokumen/<dok>/proses/     jalankan ulang ekstraksi/OCR lokal (opsional: paksa OCR)
     /kredensial/<pk>/legalitas/dokumen/<dok>/konfirmasi/ simpan koreksi admin -> VERIFIED
-    /kredensial/<pk>/legalitas/dokumen/<dok>/unduh/      baca file (wajib login admin)
+    /kredensial/<pk>/legalitas/dokumen/<dok>/unduh/      baca file (wajib login admin; semua jenis, termasuk
+                                                         daftar dokter dari halaman SDM)
 
 Kepemilikan selalu dari URL: dokumen dicari dengan pk DAN kredensial-nya, sehingga
 dokumen kredensial lain menghasilkan 404. Nilai `kredensial`/`dokumen` di body POST
@@ -23,14 +24,19 @@ from apps.kredensial.views import _ambil_kredensial, render_legalitas, tolak_bil
 from . import services
 from .forms import KonfirmasiDokumenForm, UploadDokumenForm
 from .masa_berlaku import StatusBerlaku
-from .models import Dokumen, JenisDokumen, StatusEkstraksi
+from .models import JENIS_LEGALITAS, Dokumen, JenisDokumen, StatusEkstraksi
 
 JENIS_DARI_SLUG = {"izin-operasional": JenisDokumen.IZIN_OPERASIONAL, "sip": JenisDokumen.SIP}
 PREFIX_UPLOAD = {JenisDokumen.IZIN_OPERASIONAL: "izin", JenisDokumen.SIP: "sip"}
 
 
-def _ambil_dokumen(kredensial, dok):
-    return get_object_or_404(Dokumen.objects.select_related("kredensial"), pk=dok, kredensial=kredensial)
+def _ambil_dokumen(kredensial, dok, *, jenis=JENIS_LEGALITAS):
+    """Dokumen milik kredensial di URL. Aksi legalitas hanya untuk Izin Operasional/SIP
+    (daftar dokter dikelola halaman SDM); unduh menerima semua jenis (`jenis=None`)."""
+    dokumen = Dokumen.objects.select_related("kredensial").filter(kredensial=kredensial)
+    if jenis is not None:
+        dokumen = dokumen.filter(jenis__in=jenis)
+    return get_object_or_404(dokumen, pk=dok)
 
 
 def _kembali(kredensial, dokumen=None):
@@ -145,7 +151,7 @@ class UnduhDokumenView(View):
 
     def get(self, request, pk, dok):
         kredensial = _ambil_kredensial(pk)
-        dokumen = _ambil_dokumen(kredensial, dok)
+        dokumen = _ambil_dokumen(kredensial, dok, jenis=None)
         try:
             berkas = dokumen.file.open("rb")
         except (FileNotFoundError, ValueError) as exc:

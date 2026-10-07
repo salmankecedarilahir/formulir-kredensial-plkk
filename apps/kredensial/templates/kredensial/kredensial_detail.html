@@ -66,5 +66,26 @@
   </div>
 </section>
 
+<section class="card">
+  <div class="card__head">
+    <h2>Aspek SDM</h2>
+    {% if kredensial.formulir_bisa_diedit %}
+      <a class="btn btn--primary btn--sm" href="{% url 'sdm:sdm' kredensial.pk %}">
+        {% if langkah.2.selesai %}Ubah SDM{% else %}Isi SDM{% endif %}
+      </a>
+    {% endif %}
+  </div>
+  <dl class="info">
+    <dt>Daftar dokter aktif</dt><dd>{{ aspek_sdm.status_daftar_dokter.label }}</dd>
+    {% if ringkasan_sdm %}
+      <dt>Dokter umum</dt><dd>{{ ringkasan_sdm.dokter_umum }}</dd>
+      <dt>Dokter spesialis</dt><dd>{{ ringkasan_sdm.dokter_spesialis }}</dd>
+      <dt>Total dokter aktif</dt><dd>{{ ringkasan_sdm.total }}</dd>
+    {% endif %}
+    <dt>Nilai Aspek (a)</dt>
+    <dd>{% if nilai_sdm.final %}{{ nilai_sdm.nilai_aspek }}{% elif nilai_sdm.status == "NEEDS_REVIEW" %}<span class="perlu-konfirmasi">PERLU KONFIRMASI</span> <span class="muted">{{ nilai_sdm.pesan|join:"; " }}</span>{% else %}<span class="muted">Belum lengkap</span>{% endif %}</dd>
+  </dl>
+</section>
+
 <a class="btn btn--ghost" href="{% url 'kredensial:dashboard' %}">Kembali ke Dashboard</a>
 {% endblock %}

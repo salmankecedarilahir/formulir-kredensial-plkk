@@ -61,6 +61,7 @@ INSTALLED_APPS = [
     "apps.documents",
     "apps.ocr",
     "apps.scoring",
+    "apps.sdm",
 ]
 
 MIDDLEWARE = [
@@ -210,6 +211,9 @@ OCR_TESSERACT_BAHASA = os.environ.get("OCR_TESSERACT_BAHASA", "ind+eng").strip()
 OCR_TIMEOUT_DETIK = int(os.environ.get("OCR_TIMEOUT_DETIK", "60"))
 # Hanya halaman awal yang diproses (izin/SIP biasanya 1-3 halaman).
 OCR_MAKS_HALAMAN = int(os.environ.get("OCR_MAKS_HALAMAN", "5"))
+# Daftar dokter aktif dapat multi-page. Halaman setelah batas ini tidak dibaca dan
+# halaman SDM menampilkan peringatan agar dokter di halaman tersebut ditambahkan manual.
+OCR_MAKS_HALAMAN_DAFTAR_DOKTER = int(os.environ.get("OCR_MAKS_HALAMAN_DAFTAR_DOKTER", "30"))
 OCR_DPI = 300
 # Text layer PDF dianggap usable bila memuat minimal sekian huruf/angka; bila tidak -> OCR.
 OCR_MIN_KARAKTER_TEKS_PDF = 30

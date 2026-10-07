@@ -13,6 +13,7 @@ from apps.documents.models import Dokumen, JenisDokumen, StatusEkstraksi, Verifi
 from apps.documents.services import PESAN_OCR_GAGAL, info_durasi_ekstraksi, nilai_awal_koreksi
 from apps.faskes.models import Faskes, ScopeRumahSakit, Wilayah
 from apps.ocr.parsers import LABEL_DASAR
+from apps.sdm import services as sdm_services
 
 from . import legalitas, services
 from .forms import ID_FORM_LEGALITAS, AspekLegalitasForm, IdentitasPemilikForm, IdentitasPLKKForm, KredensialBaruForm
@@ -79,7 +80,7 @@ def _ambil_kredensial(pk):
 
 
 class KredensialDetailView(View):
-    """Ringkasan kredensial: info faskes/periode/status, stepper, identitas dan legalitas tersimpan."""
+    """Ringkasan kredensial: info faskes/periode/status, stepper, identitas, legalitas, dan SDM tersimpan."""
 
     def get(self, request, pk):
         kredensial = _ambil_kredensial(pk)
@@ -87,6 +88,8 @@ class KredensialDetailView(View):
         aspek = getattr(kredensial, "aspek_legalitas", None) or AspekLegalitas(kredensial=kredensial)
         evaluasi = legalitas.evaluasi_dokumen(kredensial)
         masalah = legalitas.masalah_jawaban_tersimpan(kredensial, evaluasi=evaluasi)
+        aspek_sdm = sdm_services.aspek_sdm(kredensial)
+        ringkasan_sdm = sdm_services.ringkasan_final(aspek_sdm)
         context = {
             "kredensial": kredensial,
             "langkah": susun_langkah(kredensial),
@@ -104,6 +107,9 @@ class KredensialDetailView(View):
                 }
                 for nomor, nama in enumerate(AspekLegalitas.ITEM, start=1)
             ],
+            "aspek_sdm": aspek_sdm,
+            "ringkasan_sdm": ringkasan_sdm,
+            "nilai_sdm": sdm_services.evaluasi_sdm(kredensial, aspek=aspek_sdm, ringkasan=ringkasan_sdm),
         }
         return render(request, "kredensial/kredensial_detail.html", context)
 
@@ -189,7 +195,7 @@ class IdentitasView(View):
 # Aspek Legalitas (Tahap 3)
 # ---------------------------------------------------------------------------
 
-PESAN_LEGALITAS_LANJUT = "Data Legalitas berhasil disimpan. Tahap SDM belum tersedia."
+PESAN_LEGALITAS_LANJUT = "Data Legalitas berhasil disimpan. Lanjutkan pengisian Aspek SDM."
 
 
 def tolak_bila_formulir_terkunci(request, kredensial):
@@ -339,7 +345,7 @@ class LegalitasView(View):
                                YA untuk izin yang sudah kedaluwarsa tetap ditolak.
       - "Simpan & Lanjutkan" : 8 butir wajib dijawab; YA butir 1-2 wajib didukung dokumen
                                terverifikasi yang masih berlaku. Status kredensial tidak berubah;
-                               kembali ke detail (tahap SDM belum tersedia).
+                               lanjut ke halaman Aspek SDM.
     Upload, ekstraksi, dan konfirmasi dokumen ditangani view di apps/documents/views.py.
     """
 
@@ -378,7 +384,7 @@ class LegalitasView(View):
 
         if lanjut:
             messages.success(request, PESAN_LEGALITAS_LANJUT)
-            return redirect("kredensial:detail", pk=kredensial.pk)
+            return redirect("sdm:sdm", pk=kredensial.pk)
         messages.success(request, "Draft legalitas berhasil disimpan.")
         masalah = legalitas.masalah_jawaban_tersimpan(_ambil_kredensial(pk))  # data segar setelah disimpan
         sementara = [AspekLegalitas.label_item(nama) for nama in legalitas.JENIS_DOKUMEN_BUTIR if masalah.get(nama)]
