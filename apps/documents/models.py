@@ -4,7 +4,8 @@ Tiga lapis data yang sengaja dipisah:
 
   Dokumen            file + metadata upload + status proses & verifikasi + penanda current
   HasilEkstraksi     keluaran mesin (teks mentah, metode, confidence, field hasil parser);
-                     append-only, tidak pernah diubah walau admin mengoreksi
+                     append-only (save/update/bulk_update/delete ditolak oleh AppendOnlyQuerySet
+                     dan _AppendOnlyModel), tidak pernah diubah walau admin mengoreksi
   VerifikasiDokumen  data yang dikonfirmasi admin (VERIFIED DATA); append-only, setiap
                      konfirmasi ulang menjadi baris baru sehingga histori koreksi utuh
 
@@ -227,16 +228,62 @@ class Dokumen(TimeStampedModel):
         return StatusDokumen.NEEDS_REVIEW
 
 
+class AppendOnlyError(ValueError):
+    """Operasi ubah/hapus pada data jejak audit (append-only) ditolak."""
+
+
+def _tolak(model, aksi):
+    raise AppendOnlyError(
+        f"{model._meta.verbose_name} bersifat append-only: {aksi} tidak diizinkan. "
+        "Koreksi disimpan sebagai baris baru (mis. VerifikasiDokumen), riwayat tidak diubah atau dihapus."
+    )
+
+
+class AppendOnlyQuerySet(models.QuerySet):
+    """QuerySet yang menutup jalur ubah/hapus massal dari application layer.
+
+    Hanya membaca dan membuat baris baru (`create`, `get_or_create`, `bulk_create`)
+    yang diizinkan. `update`, `bulk_update`, upsert, dan `delete` ditolak.
+    Catatan: penghapusan berantai dari induknya (CASCADE saat Dokumen/Kredensial
+    dihapus) tidak melewati QuerySet.delete(); jalur itu tidak tersedia di UI/admin
+    (admin dokumen hanya-baca dan Django menolak menghapus kredensial yang memiliki dokumen).
+    """
+
+    def update(self, **kwargs):
+        _tolak(self.model, "update massal")
+
+    def bulk_update(self, objs, fields, batch_size=None):
+        _tolak(self.model, "bulk_update")
+
+    def update_or_create(self, defaults=None, create_defaults=None, **kwargs):
+        _tolak(self.model, "update_or_create")
+
+    def delete(self):
+        _tolak(self.model, "hapus")
+
+    def bulk_create(self, objs, *args, update_conflicts=False, **kwargs):
+        if update_conflicts:
+            _tolak(self.model, "bulk_create dengan update_conflicts (upsert)")
+        return super().bulk_create(objs, *args, update_conflicts=False, **kwargs)
+
+
 class _AppendOnlyModel(TimeStampedModel):
-    """Baris yang hanya boleh dibuat, tidak pernah diubah (jejak audit)."""
+    """Baris yang hanya boleh dibuat, tidak pernah diubah atau dihapus langsung (jejak audit)."""
+
+    objects = AppendOnlyQuerySet.as_manager()
 
     class Meta:
         abstract = True
 
-    def save(self, *args, **kwargs):
+    def save(self, *args, force_insert=False, **kwargs):
         if not self._state.adding:
-            raise ValueError(f"{self._meta.verbose_name} bersifat append-only dan tidak dapat diubah.")
-        super().save(*args, **kwargs)
+            _tolak(self, "ubah")
+        # Selalu INSERT: instance baru dengan pk milik baris yang sudah ada tidak boleh
+        # berubah menjadi UPDATE (menimpa baris lama); yang terjadi adalah IntegrityError.
+        super().save(*args, force_insert=True, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        _tolak(self, "hapus")
 
 
 class HasilEkstraksi(_AppendOnlyModel):

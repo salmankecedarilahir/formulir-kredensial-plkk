@@ -168,7 +168,9 @@ class UploadViewTests(DokumenViewTestBase):
         self.assertTrue((Path(self.media_root) / lama.file.name).is_file())
         self.assertContains(response, "Histori dokumen sebelumnya (1)")
         self.assertContains(response, "izin-2024.pdf")
-        self.assertEqual(self.client.get(self.url("unduh", lama.pk)).status_code, 200)  # histori tetap bisa dibuka
+        unduhan = self.client.get(self.url("unduh", lama.pk))
+        self.addCleanup(unduhan.close)  # tutup handle file (di Windows file terbuka tidak bisa dihapus)
+        self.assertEqual(unduhan.status_code, 200)  # histori tetap bisa dibuka
 
     def test_ganti_sip_tertentu(self):
         self.ekstraktor.teks = teks_sip()
@@ -399,4 +401,6 @@ class AksesDokumenTests(DokumenViewTestBase):
                 self.assertRedirects(self.client.post(url, data), url_detail)
         self.assertEqual(Dokumen.objects.count(), 1)
         self.assertFalse(VerifikasiDokumen.objects.exists())
-        self.assertEqual(self.client.get(self.url_unduh).status_code, 200)
+        unduhan = self.client.get(self.url_unduh)
+        self.addCleanup(unduhan.close)  # tutup handle file (di Windows file terbuka tidak bisa dihapus)
+        self.assertEqual(unduhan.status_code, 200)
