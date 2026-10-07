@@ -25,7 +25,7 @@ class StatusBerlaku(models.TextChoices):
 def status_berlaku(tanggal_berakhir, *, terverifikasi, tanggal_acuan=None):
     """Status masa berlaku dari data TERVERIFIKASI.
 
-    - belum terverifikasi                 -> BELUM_DIPASTIKAN (hasil OCR/saran tidak dipakai)
+    - belum terverifikasi                 -> BELUM_DIPASTIKAN (hasil OCR/informasi durasi tidak dipakai)
     - tanpa tanggal berakhir              -> BELUM_DIPASTIKAN (tidak pernah dianggap
                                              "berlaku tanpa batas waktu")
     - tanggal_berakhir <  hari ini        -> EXPIRED

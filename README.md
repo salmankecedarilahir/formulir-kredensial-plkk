@@ -99,26 +99,31 @@ Butir 1 (Surat Izin Operasional) dan 2 (SIP) memiliki dokumen:
 3. **Hasil sementara** (nomor, tanggal terbit/mulai/berakhir, nama dokter untuk SIP) tampil
    dalam kolom yang dapat dikoreksi. Hasil OCR **bukan** data final.
    - Bila dokumen hanya mencantumkan durasi (mis. "berlaku 5 tahun") dan tanggal dasarnya jelas
-     (tanggal mulai berlaku, atau "sejak tanggal ditetapkan" + tanggal terbit), tampil
-     **saran tanggal berakhir** hasil perhitungan (tanggal dasar + N tahun − 1 hari) yang ditandai
-     *belum terverifikasi*. Saran tidak diisikan otomatis; admin memeriksa dokumen lalu mengisi
-     tanggal final (tersedia tombol untuk menyalin saran ke kolom).
-   - Bila tanggal dasar tidak jelas, tidak ada perhitungan: isi tanggal berakhir secara manual.
+     (tanggal mulai berlaku, atau "sejak tanggal ditetapkan" + tanggal terbit), tampil dua
+     informasi terpisah: **Tanggal dasar terdeteksi** dan **Durasi terdeteksi**, berstatus
+     *BELUM TERVERIFIKASI*. **Sistem tidak menghitung tanggal berakhir** dan tidak mengisinya;
+     admin memeriksa dokumen asli lalu mengisi dan mengonfirmasi tanggal berakhir sendiri.
+   - Bila tanggal berakhir tertulis eksplisit, parser mengisinya sebagai kandidat (tetap perlu konfirmasi).
+   - Bila tanggal dasar tidak jelas, tidak ada informasi turunan: isi tanggal berakhir secara manual.
 4. **Konfirmasi hasil dokumen** oleh admin → dokumen `VERIFIED`. **Tanggal berakhir wajib** untuk
    Izin Operasional dan SIP; dokumen yang masa berlakunya belum dapat dipastikan tidak dapat
    dikonfirmasi dan tetap "Perlu review" (tidak ada anggapan "berlaku tanpa batas waktu").
-   Teks mentah OCR dan saran perhitungan tetap disimpan apa adanya; field yang dikoreksi tercatat.
+   Teks mentah OCR dan informasi durasi tetap disimpan apa adanya; field yang dikoreksi tercatat.
+   Hanya tanggal berakhir final yang dikonfirmasi admin yang dipakai untuk menilai kedaluwarsa.
 
 Aturan jawaban:
 
 - **Simpan Draft**: boleh belum dijawab / belum upload / belum dikonfirmasi; file invalid tetap ditolak.
+  Jawaban Ya pada butir 1/2 yang belum didukung dokumen terverifikasi disimpan sebagai jawaban
+  **sementara (draft)**: ditandai "SEMENTARA, belum lolos legalitas", tidak membuat langkah Legalitas
+  lengkap, dan ditolak oleh Simpan & Lanjutkan.
 - **Simpan & Lanjutkan**: 8 butir wajib dijawab. Ya pada butir 1 wajib didukung Izin Operasional
   current yang sudah dikonfirmasi dengan tanggal berakhir ≥ hari ini; Ya pada butir 2 wajib
   didukung minimal satu SIP current yang dikonfirmasi dengan tanggal berakhir ≥ hari ini. Hasil
-  OCR atau saran perhitungan yang belum dikonfirmasi tidak pernah cukup. Bila lolos, kembali ke
+  OCR atau informasi durasi yang belum dikonfirmasi tidak pernah cukup. Bila lolos, kembali ke
   ringkasan: "Data Legalitas berhasil disimpan. Tahap SDM belum tersedia." (status kredensial tidak berubah).
-- **Izin kedaluwarsa** (tanggal berakhir terverifikasi < hari ini): opsi Ya dinonaktifkan dan
-  ditolak server (juga saat Simpan Draft). Tanggal berakhir = hari ini masih berlaku sampai akhir hari.
+- **Izin kedaluwarsa** (tanggal berakhir terverifikasi < hari ini), atau **semua SIP sudah
+  terverifikasi kedaluwarsa**: opsi Ya dinonaktifkan dan ditolak server (juga saat Simpan Draft). Tanggal berakhir = hari ini masih berlaku sampai akhir hari.
 
 ## 3d. OCR lokal (Tesseract) — opsional
 

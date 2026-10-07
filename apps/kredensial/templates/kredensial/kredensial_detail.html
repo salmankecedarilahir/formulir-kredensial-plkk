@@ -54,10 +54,10 @@
           <tr>
             <td>{{ b.nomor }}</td>
             <td>{{ b.label }}</td>
-            <td>{% if b.dijawab %}<strong>{{ b.jawaban }}</strong>{% else %}<span class="muted">{{ b.jawaban }}</span>{% endif %}</td>
+            <td>{% if b.dijawab %}<strong>{{ b.jawaban }}</strong>{% if b.sementara %} <span class="sementara">(sementara, belum lolos legalitas)</span>{% endif %}{% else %}<span class="muted">{{ b.jawaban }}</span>{% endif %}</td>
             <td>
               {% if b.evaluasi %}{{ b.evaluasi.pesan }}{% else %}<span class="muted">-</span>{% endif %}
-              {% if b.masalah %}{% for pesan in b.masalah %}<p class="field__error">Jawaban Ya tidak lagi didukung dokumen: {{ pesan }}</p>{% endfor %}{% endif %}
+              {% if b.masalah %}{% for pesan in b.masalah %}<p class="field__error">{% if b.sementara %}Jawaban Ya masih sementara (draft), belum didukung dokumen terverifikasi{% else %}Jawaban Ya tidak lagi didukung dokumen{% endif %}: {{ pesan }}</p>{% endfor %}{% endif %}
             </td>
           </tr>
         {% endfor %}

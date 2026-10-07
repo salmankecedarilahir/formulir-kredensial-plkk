@@ -3,7 +3,7 @@
 Dokumen sintetis, storage temporary, ekstraktor palsu, dan HARI_INI tetap (2026-10-07).
 """
 
-from datetime import date, timedelta
+from datetime import timedelta
 from unittest import mock
 
 from django.db import IntegrityError, transaction
@@ -15,7 +15,6 @@ from apps.documents.masa_berlaku import StatusBerlaku
 from apps.documents.models import JenisDokumen, StatusDokumen, StatusVerifikasi, VerifikasiDokumen
 from apps.documents.tests.fixtures import (
     HARI_INI,
-    SARAN_DURASI_DENGAN_DASAR,
     TEKS_DURASI_DENGAN_DASAR,
     TEKS_DURASI_TANPA_DASAR,
     DokumenTestMixin,
@@ -179,7 +178,10 @@ class AturanLegalitasTests(LegalitasTestBase):
         self.dokumen(JenisDokumen.SIP, berakhir=HARI_INI - timedelta(days=1))
         errors = self.valid(surat_izin_praktik=YA)
         self.assertIn("kedaluwarsa", errors["surat_izin_praktik"][0])
-        self.assertEqual(self.valid(lengkap=False, surat_izin_praktik=YA), {})  # draft: hanya izin yang dilarang mutlak
+        # SIP yang sudah diketahui VERIFIED kedaluwarsa: YA ditolak juga pada Save Draft.
+        errors = self.valid(lengkap=False, surat_izin_praktik=YA)
+        self.assertIn("kedaluwarsa", errors["surat_izin_praktik"][0])
+        self.assertTrue(legalitas.evaluasi_sip(self.kredensial).ya_dilarang)
 
     def test_minimal_satu_sip_terverifikasi_dan_berlaku_cukup(self):
         self.dokumen(JenisDokumen.SIP, berakhir=HARI_INI - timedelta(days=30))
@@ -423,12 +425,15 @@ class ManipulasiPostLegalitasTests(LegalitasTestBase):
         self.assertEqual(self.aspek().diperbarui_oleh, self.admin)
 
 
-class SaranDurasiLegalitasTests(LegalitasTestBase):
-    """Saran tanggal berakhir dari durasi tidak pernah menjadi dasar YA sebelum dikonfirmasi admin."""
+class InfoDurasiLegalitasTests(LegalitasTestBase):
+    """Durasi + tanggal dasar yang terdeteksi hanya informasi: tidak pernah menjadi dasar YA sebelum admin
+    mengonfirmasi tanggal berakhir final."""
 
-    def test_saran_belum_dikonfirmasi_tidak_dapat_menjadi_dasar_ya(self):
+    def test_durasi_dan_tanggal_dasar_tanpa_konfirmasi_tidak_dapat_menjadi_dasar_ya_saat_finalisasi(self):
         izin = self.dokumen(verifikasi=False, teks=TEKS_DURASI_DENGAN_DASAR)
-        self.assertEqual(izin.ekstraksi_terakhir.field_terparsing["saran"]["tanggal_berakhir"]["nilai"], "2028-01-31")
+        info = izin.ekstraksi_terakhir.field_terparsing["info_durasi"]
+        self.assertEqual(info["durasi_terdeteksi"], {"nilai": 5, "satuan": "tahun"})
+        self.assertIsNone(izin.ekstraksi_terakhir.field_terparsing["tanggal_berakhir"])
 
         response = self.kirim("simpan_lanjut", self.jawaban(izin_operasional=YA))
 
@@ -436,7 +441,7 @@ class SaranDurasiLegalitasTests(LegalitasTestBase):
         self.assertIn("belum dikonfirmasi", response.context["form"].errors["izin_operasional"][0])
         self.assertEqual(self.aspek().izin_operasional, BELUM)
 
-    def test_durasi_tanpa_tanggal_dasar_tidak_dapat_menjadi_dasar_ya(self):
+    def test_durasi_tanpa_tanggal_dasar_tidak_dapat_menjadi_dasar_ya_saat_finalisasi(self):
         self.dokumen(verifikasi=False, teks=TEKS_DURASI_TANPA_DASAR)
         response = self.kirim("simpan_lanjut", self.jawaban(izin_operasional=YA))
         self.assertIn("izin_operasional", response.context["form"].errors)
@@ -444,13 +449,13 @@ class SaranDurasiLegalitasTests(LegalitasTestBase):
     def test_setelah_admin_mengonfirmasi_tanggal_final_yang_masih_berlaku_ya_dapat_digunakan(self):
         izin = self.dokumen(verifikasi=False, teks=TEKS_DURASI_DENGAN_DASAR)
         dokumen_services.konfirmasi_dokumen(
-            izin, {"nomor": "503/0002/IO/UJI/2023", "tanggal_berakhir": SARAN_DURASI_DENGAN_DASAR}, oleh=self.admin
+            izin, {"nomor": "503/0002/IO/UJI/2023", "tanggal_berakhir": HARI_INI + timedelta(days=30)}, oleh=self.admin
         )
 
         self.assertRedirects(self.kirim("simpan_lanjut", self.jawaban(izin_operasional=YA)), self.url_detail)
         self.assertEqual(self.aspek().izin_operasional, YA)
 
-    def test_tanggal_final_yang_sudah_lewat_tetap_kedaluwarsa(self):
+    def test_tanggal_final_yang_sudah_lewat_tetap_kedaluwarsa_bahkan_pada_draft(self):
         izin = self.dokumen(verifikasi=False, teks=TEKS_DURASI_DENGAN_DASAR)
         dokumen_services.konfirmasi_dokumen(
             izin, {"nomor": "503/0002/IO/UJI/2023", "tanggal_berakhir": HARI_INI - timedelta(days=1)}, oleh=self.admin
@@ -458,15 +463,94 @@ class SaranDurasiLegalitasTests(LegalitasTestBase):
         response = self.kirim("simpan_draft", self.jawaban(izin_operasional=YA))
         self.assertIn("kedaluwarsa", response.context["form"].errors["izin_operasional"][0])
 
-    def test_saran_sip_belum_dikonfirmasi_tidak_dapat_menjadi_dasar_ya(self):
+    def test_sip_durasi_belum_dikonfirmasi_tidak_dapat_menjadi_dasar_ya(self):
         teks = "Nomor SIP : 1/SIP/2024\nNama : dr. Uji\nSIP ini berlaku 5 (lima) tahun terhitung mulai tanggal 1 Juli 2024"
         sip = self.dokumen(JenisDokumen.SIP, verifikasi=False, teks=teks)
         self.assertIn("surat_izin_praktik", legalitas.validasi_jawaban(self.jawaban(surat_izin_praktik=YA), self.kredensial, lengkap=True))
 
         dokumen_services.konfirmasi_dokumen(
-            sip, {"nama_dokter": "dr. Uji", "nomor": "1/SIP/2024", "tanggal_berakhir": date(2029, 6, 30)}, oleh=self.admin
+            sip, {"nama_dokter": "dr. Uji", "nomor": "1/SIP/2024", "tanggal_berakhir": HARI_INI + timedelta(days=30)}, oleh=self.admin
         )
         self.assertEqual(legalitas.validasi_jawaban(self.jawaban(surat_izin_praktik=YA), self.kredensial, lengkap=True), {})
+
+
+class DraftYaSementaraTests(LegalitasTestBase):
+    """Draft YA tanpa dokumen terverifikasi: boleh disimpan, tetapi sementara dan belum lolos legalitas."""
+
+    def test_draft_ya_sip_unverified_yang_belum_diketahui_expired_boleh_disimpan(self):
+        self.dokumen(JenisDokumen.SIP, verifikasi=False)
+
+        response = self.kirim("simpan_draft", {"surat_izin_praktik": YA}, follow=True)
+
+        self.assertEqual(response.redirect_chain, [(self.url, 302)])
+        self.assertEqual(self.aspek().surat_izin_praktik, YA)
+        self.assertEqual(pesan(response)[0], PESAN_DRAFT)
+
+    def test_draft_ya_tanpa_dokumen_sama_sekali_boleh_disimpan_sebagai_sementara(self):
+        self.kirim("simpan_draft", {"izin_operasional": YA, "surat_izin_praktik": YA})
+        self.assertEqual((self.aspek().izin_operasional, self.aspek().surat_izin_praktik), (YA, YA))
+
+    def test_ui_menandai_draft_ya_sebagai_sementara_bukan_lolos(self):
+        self.dokumen(JenisDokumen.SIP, verifikasi=False)
+
+        response = self.kirim("simpan_draft", {"surat_izin_praktik": YA, "izin_operasional": YA}, follow=True)
+
+        peringatan = [m for m in response.context["messages"] if m.level_tag == "warning"]
+        self.assertEqual(len(peringatan), 1)
+        self.assertIn("SEMENTARA", peringatan[0].message)
+        self.assertIn("Surat Izin Operasional dan Surat Izin Praktik (SIP)", peringatan[0].message)
+        self.assertContains(response, "SEMENTARA (draft), belum lolos legalitas", count=2)
+        self.assertContains(response, "Simpan &amp; Lanjutkan akan menolaknya", count=2)
+        self.assertNotContains(response, "tidak lagi didukung dokumen")
+        self.assertFalse(response.context["langkah"][1]["selesai"])  # stepper: Legalitas belum lengkap
+        for b in response.context["butir"][:2]:
+            self.assertTrue(b["sementara"])
+        # YA tidak dinonaktifkan: belum diketahui kedaluwarsa.
+        self.assertNotContains(response, 'id="id_legalitas-surat_izin_praktik_0" disabled')
+
+        detail = self.client.get(self.url_detail)
+        self.assertContains(detail, "(sementara, belum lolos legalitas)", count=2)
+
+    def test_jawaban_ya_yang_didukung_dokumen_valid_tidak_ditandai_sementara(self):
+        self.sip_berlaku()
+        self.kirim("simpan_draft", {"surat_izin_praktik": YA})
+        response = self.client.get(self.url)
+        self.assertFalse(response.context["butir"][1]["sementara"])
+        self.assertNotContains(response, "SEMENTARA")
+
+    def test_simpan_dan_lanjutkan_menolak_draft_ya_yang_belum_punya_dokumen_valid(self):
+        self.dokumen(JenisDokumen.SIP, verifikasi=False)
+        self.kirim("simpan_draft", {"izin_operasional": YA, "surat_izin_praktik": YA})
+
+        response = self.kirim("simpan_lanjut", self.jawaban(izin_operasional=YA, surat_izin_praktik=YA))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(set(response.context["form"].errors), {"izin_operasional", "surat_izin_praktik"})
+        # Jawaban draft lama tidak berubah dan kredensial tidak maju.
+        self.assertEqual((self.aspek().izin_operasional, self.aspek().surat_izin_praktik), (YA, YA))
+        self.assertFalse(legalitas.legalitas_lengkap(self.kredensial))
+
+    def test_draft_ya_lalu_sip_diverifikasi_expired_ya_tidak_lagi_dapat_dipakai(self):
+        sip = self.dokumen(JenisDokumen.SIP, verifikasi=False)
+        self.kirim("simpan_draft", {"surat_izin_praktik": YA})
+        dokumen_services.konfirmasi_dokumen(
+            sip, {"nama_dokter": "dr. Uji", "nomor": "1/SIP", "tanggal_berakhir": HARI_INI - timedelta(days=1)}, oleh=self.admin
+        )
+
+        halaman = self.client.get(self.url)
+        self.assertContains(
+            halaman, 'name="legalitas-surat_izin_praktik" value="YA" form="form-legalitas" id="id_legalitas-surat_izin_praktik_0" disabled'
+        )
+        self.assertFalse(halaman.context["butir"][1]["sementara"])  # bukan sementara: sudah pasti tidak berlaku
+        self.assertContains(halaman, "tidak lagi didukung dokumen")
+        response = self.kirim("simpan_draft", {"surat_izin_praktik": YA})
+        self.assertIn("surat_izin_praktik", response.context["form"].errors)
+
+    def test_sip_campuran_expired_dan_belum_terverifikasi_tetap_boleh_draft(self):
+        self.dokumen(JenisDokumen.SIP, berakhir=HARI_INI - timedelta(days=1))
+        self.dokumen(JenisDokumen.SIP, verifikasi=False)  # belum diketahui: bisa masih berlaku
+        self.assertFalse(legalitas.evaluasi_sip(self.kredensial).ya_dilarang)
+        self.assertRedirects(self.kirim("simpan_draft", {"surat_izin_praktik": YA}), self.url)
 
 
 class DetailLegalitasTests(LegalitasTestBase):

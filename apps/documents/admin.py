@@ -105,7 +105,7 @@ class VerifikasiDokumenAdmin(_HanyaBacaAdmin):
         "tanggal_mulai_berlaku",
         "tanggal_berakhir",
         "nilai_ekstraksi",
-        "nilai_saran",
+        "nilai_info_durasi",
         "field_dikoreksi",
         "berbeda_dari_ekstraksi",
         "diverifikasi_oleh",

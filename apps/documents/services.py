@@ -204,23 +204,23 @@ def proses_ekstraksi(dokumen, ekstraktor=None, *, paksa_ocr=False):
     return hasil
 
 
-def saran_ekstraksi(hasil):
-    """Saran hasil perhitungan parser (mis. tanggal berakhir dari tanggal dasar + durasi).
+def info_durasi_ekstraksi(hasil):
+    """Informasi durasi masa berlaku yang terdeteksi parser: tanggal_dasar_terdeteksi + durasi_terdeteksi.
 
-    Disimpan di HasilEkstraksi.field_terparsing["saran"] (immutable), terpisah dari nilai
-    yang benar-benar tertulis di dokumen. Saran tidak pernah diisikan ke form maupun dipakai
-    aturan; admin harus mengetik/mengonfirmasi tanggal final sendiri.
+    Disimpan di HasilEkstraksi.field_terparsing["info_durasi"] (immutable) dan hanya
+    ditampilkan sebagai bantuan admin. Sistem TIDAK menghitung tanggal berakhir darinya;
+    nilai ini tidak diisikan ke form dan tidak dipakai aturan kedaluwarsa.
     """
     if hasil is None or hasil.status != StatusEkstraksi.BERHASIL:
         return {}
-    saran = hasil.field_terparsing.get("saran")
-    return saran if isinstance(saran, dict) else {}
+    info = hasil.field_terparsing.get("info_durasi")
+    return info if isinstance(info, dict) else {}
 
 
 def nilai_awal_koreksi(dokumen):
     """Nilai awal form koreksi: data terverifikasi terakhir, atau nilai yang ditemukan parser OCR.
 
-    Saran hasil perhitungan (durasi) sengaja TIDAK dipakai sebagai nilai awal.
+    Informasi durasi sengaja TIDAK dipakai sebagai nilai awal tanggal berakhir.
     """
     data = dokumen.verifikasi_terakhir
     if data is not None:
@@ -252,8 +252,8 @@ def konfirmasi_dokumen(dokumen, data, *, oleh):
     """Simpan data hasil koreksi admin sebagai VERIFIED DATA (baris VerifikasiDokumen baru).
 
     `data` = cleaned_data form koreksi. Hasil ekstraksi mentah tidak diubah;
-    field yang berbeda dari usulan OCR dicatat di `field_dikoreksi`, dan saran
-    perhitungan yang tampil saat itu disalin ke `nilai_saran` (audit).
+    field yang berbeda dari usulan OCR dicatat di `field_dikoreksi`, dan informasi durasi
+    yang tampil saat itu disalin ke `nilai_info_durasi` (audit).
     Tanggal berakhir wajib (Izin Operasional dan SIP): tanpa tanggal yang dapat
     dipastikan, dokumen tetap NEEDS_REVIEW.
     """
@@ -289,7 +289,7 @@ def konfirmasi_dokumen(dokumen, data, *, oleh):
             tanggal_mulai_berlaku=nilai.get("tanggal_mulai_berlaku"),
             tanggal_berakhir=nilai.get("tanggal_berakhir"),
             nilai_ekstraksi=nilai_ocr,
-            nilai_saran=saran_ekstraksi(hasil),
+            nilai_info_durasi=info_durasi_ekstraksi(hasil),
             field_dikoreksi=dikoreksi,
             berbeda_dari_ekstraksi=bool(dikoreksi),
             diverifikasi_oleh=oleh,

@@ -279,10 +279,12 @@ class VerifikasiDokumen(_AppendOnlyModel):
     Satu baris per konfirmasi; yang berlaku adalah baris terakhir. Tiga lapis nilai
     dipisah jelas:
 
-      nilai_ekstraksi  salinan nilai yang ditemukan parser di teks OCR (pembanding)
-      nilai_saran      salinan SARAN hasil perhitungan (mis. tanggal dasar + durasi
-                       "berlaku 5 tahun"); tidak pernah dipakai sebagai keputusan
-      field model      nilai FINAL yang diketik/dikonfirmasi admin
+      nilai_ekstraksi    salinan nilai yang ditemukan parser di teks OCR (pembanding)
+      nilai_info_durasi  salinan informasi durasi yang terdeteksi saat konfirmasi (tanggal dasar
+                         + durasi, mis. "5 tahun"); hanya informasi, TIDAK pernah dihitung menjadi
+                         tanggal dan tidak dipakai aturan
+      field model        nilai FINAL yang diketik/dikonfirmasi admin; satu-satunya yang dipakai
+                         aturan kedaluwarsa
 
     `field_dikoreksi` mencatat field yang nilainya berbeda dari hasil OCR. Tanggal
     berakhir wajib diisi admin (Izin Operasional maupun SIP): dokumen tanpa tanggal
@@ -308,7 +310,7 @@ class VerifikasiDokumen(_AppendOnlyModel):
     tanggal_mulai_berlaku = models.DateField("tanggal mulai berlaku", null=True, blank=True)
     tanggal_berakhir = models.DateField("tanggal berakhir / berlaku sampai", null=True, blank=True)
     nilai_ekstraksi = models.JSONField("nilai hasil OCR saat konfirmasi", default=dict, blank=True)
-    nilai_saran = models.JSONField("saran perhitungan saat konfirmasi", default=dict, blank=True)
+    nilai_info_durasi = models.JSONField("informasi durasi terdeteksi saat konfirmasi", default=dict, blank=True)
     field_dikoreksi = models.JSONField("field yang dikoreksi admin", default=list, blank=True)
     berbeda_dari_ekstraksi = models.BooleanField("berbeda dari hasil OCR", default=False)
     diverifikasi_oleh = models.ForeignKey(

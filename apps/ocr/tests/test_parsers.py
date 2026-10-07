@@ -4,6 +4,7 @@ from datetime import date
 
 from django.test import SimpleTestCase
 
+from apps.ocr import parsers
 from apps.ocr.parsers import (
     cari_durasi_tahun,
     cari_tanggal,
@@ -11,7 +12,6 @@ from apps.ocr.parsers import (
     parse_izin_operasional,
     parse_sip,
     parse_tanggal,
-    tambah_tahun_kurang_sehari,
 )
 
 
@@ -91,7 +91,7 @@ class ParserIzinOperasionalTests(SimpleTestCase):
         hasil = parse_izin_operasional("")
         self.assertEqual(
             {k: v for k, v in hasil.items() if k != "catatan"},
-            {"nomor": None, "tanggal_terbit": None, "tanggal_mulai_berlaku": None, "tanggal_berakhir": None, "saran": {}},
+            {"nomor": None, "tanggal_terbit": None, "tanggal_mulai_berlaku": None, "tanggal_berakhir": None, "info_durasi": {}},
         )
 
 
@@ -119,14 +119,18 @@ class ParserSipTests(SimpleTestCase):
 
     def test_parse_berdasarkan_jenis(self):
         nama, hasil = parse("SIP", "Nomor : 1/SIP/2024")
-        self.assertEqual(nama, "sip/v2")
+        self.assertEqual(nama, "sip/v3")
         self.assertEqual(hasil["nomor"], "1/SIP/2024")
 
 
 class ParserDurasiTests(SimpleTestCase):
-    """"Berlaku N tahun": field tanggal_berakhir TIDAK pernah diisi; saran hanya bila tanggal dasar jelas."""
+    """"Berlaku N tahun": tanggal_berakhir TIDAK pernah diisi atau dihitung.
 
-    def test_durasi_tanpa_tanggal_dasar_tidak_dihitung(self):
+    Bila durasi dan tanggal dasar sama-sama jelas, keduanya hanya dilaporkan apa adanya
+    (info_durasi) untuk membantu admin.
+    """
+
+    def test_durasi_tanpa_tanggal_dasar_tidak_dilaporkan(self):
         for teks in (
             "Nomor : 1/IO/2023\nIzin ini berlaku 5 tahun.",
             # Ada tanggal terbit, tetapi durasi tidak menyebut dihitung sejak penetapan.
@@ -135,72 +139,79 @@ class ParserDurasiTests(SimpleTestCase):
             with self.subTest(teks=teks):
                 hasil = parse_izin_operasional(teks)
                 self.assertIsNone(hasil["tanggal_berakhir"])
-                self.assertEqual(hasil["saran"], {})
+                self.assertEqual(hasil["info_durasi"], {})
                 self.assertIn("tanggal dasarnya tidak jelas", hasil["catatan"][-1])
 
-    def test_durasi_dengan_tanggal_mulai_berlaku_menghasilkan_saran_terpisah(self):
+    def test_durasi_dengan_tanggal_mulai_berlaku_dilaporkan_tanpa_perhitungan(self):
         hasil = parse_izin_operasional(
-            "Nomor : 1/IO/2023\nIzin berlaku mulai tanggal 1 Februari 2023.\nIzin ini berlaku selama 5 (lima) tahun."
+            "Nomor : 1/IO/2023\nIzin berlaku mulai tanggal 10 Januari 2025.\nIzin ini berlaku selama 5 (lima) tahun."
         )
 
-        self.assertIsNone(hasil["tanggal_berakhir"])  # nilai dokumen tetap kosong
-        self.assertEqual(hasil["tanggal_mulai_berlaku"], "2023-02-01")
+        self.assertIsNone(hasil["tanggal_berakhir"])  # tidak diisi
+        self.assertEqual(hasil["tanggal_mulai_berlaku"], "2025-01-10")
         self.assertEqual(
-            hasil["saran"]["tanggal_berakhir"],
+            hasil["info_durasi"],
             {
-                "nilai": "2028-01-31",
+                "tanggal_dasar_terdeteksi": "2025-01-10",
                 "dasar": "tanggal_mulai_berlaku",
-                "tanggal_dasar": "2023-02-01",
-                "durasi_tahun": 5,
-                "keterangan": "Tanggal mulai berlaku 01-02-2023 + 5 tahun - 1 hari = 31-01-2028",
+                "durasi_terdeteksi": {"nilai": 5, "satuan": "tahun"},
             },
         )
-        self.assertIn("SARAN", hasil["catatan"][-1])
+        self.assertIn("tidak dihitung otomatis", hasil["catatan"][-1])
 
-    def test_durasi_sejak_tanggal_ditetapkan_memakai_tanggal_terbit(self):
+    def test_tidak_ada_perhitungan_tanggal_di_keluaran(self):
+        """Tidak ada tanggal turunan (+N tahun, -1 hari, dst.) di mana pun pada hasil parser."""
+        hasil = parse_izin_operasional(
+            "Nomor : 1/IO/2023\nIzin berlaku mulai tanggal 10 Januari 2025.\nIzin ini berlaku selama 5 (lima) tahun."
+        )
+        semua = repr(hasil)
+        for turunan in ("2029-12-31", "2030-01-09", "2030-01-10", "2029-01-10", "saran", "nilai\": \"20"):
+            self.assertNotIn(turunan, semua)
+        self.assertEqual({k for k in hasil if "berakhir" in k}, {"tanggal_berakhir"})
+        self.assertFalse(hasattr(parsers, "tambah_tahun_kurang_sehari"))
+
+    def test_durasi_sejak_tanggal_ditetapkan_memakai_tanggal_terbit_sebagai_dasar(self):
         hasil = parse_izin_operasional(
             "Nomor : 1/IO/2023\nIzin ini berlaku selama 5 (lima) tahun sejak tanggal ditetapkan.\n"
             "Ditetapkan di Kota Contoh\npada tanggal 15 Januari 2023"
         )
-        saran = hasil["saran"]["tanggal_berakhir"]
-        self.assertEqual((saran["dasar"], saran["nilai"]), ("tanggal_terbit", "2028-01-14"))
+        info = hasil["info_durasi"]
+        self.assertEqual((info["dasar"], info["tanggal_dasar_terdeteksi"]), ("tanggal_terbit", "2023-01-15"))
+        self.assertEqual(info["durasi_terdeteksi"], {"nilai": 5, "satuan": "tahun"})
         self.assertIsNone(hasil["tanggal_berakhir"])
 
-    def test_durasi_ambigu_tidak_dihitung(self):
+    def test_durasi_ambigu_tidak_dilaporkan(self):
         for teks in (
             "Nomor : 1/IO/2023\nberlaku selama 5 (enam) tahun terhitung sejak tanggal 1 Maret 2024",
             "Nomor : 1/IO/2023\nberlaku 5 tahun terhitung mulai 1 Januari 2024\nberlaku 3 tahun",
         ):
             with self.subTest(teks=teks):
                 hasil = parse_izin_operasional(teks)
-                self.assertEqual(hasil["saran"], {})
+                self.assertEqual(hasil["info_durasi"], {})
                 self.assertIsNone(hasil["tanggal_berakhir"])
 
-    def test_tanggal_berakhir_eksplisit_tidak_diganti_saran(self):
+    def test_tanggal_berakhir_eksplisit_menjadi_kandidat_tanpa_info_durasi(self):
         hasil = parse_izin_operasional(
             "Nomor : 1/IO/2023\nberlaku selama 5 tahun terhitung mulai 1 Januari 2024 "
             "sampai dengan tanggal 31 Desember 2028"
         )
-        self.assertEqual(hasil["tanggal_berakhir"], "2028-12-31")
-        self.assertEqual(hasil["saran"], {})
+        self.assertEqual(hasil["tanggal_berakhir"], "2028-12-31")  # kandidat tertulis eksplisit (tetap perlu konfirmasi)
+        self.assertEqual(hasil["info_durasi"], {})
 
-    def test_tanggal_kabisat_dan_kata_bilangan(self):
+    def test_kata_bilangan(self):
         hasil = parse_izin_operasional("Nomor : 1/IO/2024\nberlaku selama lima tahun terhitung sejak tanggal 29 Februari 2024")
-        self.assertEqual(hasil["saran"]["tanggal_berakhir"]["nilai"], "2029-02-28")
+        self.assertEqual(hasil["info_durasi"]["durasi_terdeteksi"], {"nilai": 5, "satuan": "tahun"})
+        self.assertEqual(hasil["info_durasi"]["tanggal_dasar_terdeteksi"], "2024-02-29")
 
     def test_frasa_bukan_durasi_tidak_dianggap_durasi(self):
         self.assertEqual(cari_durasi_tahun("berlaku sampai dengan 31 Desember tahun 2028"), [])
         self.assertEqual(cari_durasi_tahun("Undang-Undang Nomor 44 Tahun 2009"), [])
         self.assertEqual([t for t, _ in cari_durasi_tahun("masa berlaku 3 (tiga) tahun")], [3])
 
-    def test_saran_untuk_sip(self):
+    def test_info_durasi_untuk_sip(self):
         hasil = parse_sip("Nomor SIP : 1/SIP/2024\nNama : dr. Uji\nSIP ini berlaku 5 (lima) tahun terhitung mulai tanggal 1 Juli 2024")
 
         self.assertIsNone(hasil["tanggal_berakhir"])
-        self.assertNotIn("tanggal_mulai_berlaku", hasil)  # bukan field SIP; hanya dasar saran
-        self.assertEqual(hasil["saran"]["tanggal_berakhir"]["nilai"], "2029-06-30")
-
-    def test_tambah_tahun_kurang_sehari(self):
-        self.assertEqual(tambah_tahun_kurang_sehari(date(2023, 2, 1), 5), date(2028, 1, 31))
-        self.assertEqual(tambah_tahun_kurang_sehari(date(2024, 2, 29), 1), date(2025, 2, 28))
-        self.assertEqual(tambah_tahun_kurang_sehari(date(2024, 1, 1), 1), date(2024, 12, 31))
+        self.assertNotIn("tanggal_mulai_berlaku", hasil)  # bukan field SIP; hanya tanggal dasar informasi
+        self.assertEqual(hasil["info_durasi"]["tanggal_dasar_terdeteksi"], "2024-07-01")
+        self.assertEqual(hasil["info_durasi"]["durasi_terdeteksi"], {"nilai": 5, "satuan": "tahun"})

@@ -30,10 +30,16 @@
       {% endfor %}
     </div>
   </div>
-  <p class="butir__tersimpan">Jawaban tersimpan: <strong>{{ b.tersimpan }}</strong></p>
+  <p class="butir__tersimpan">Jawaban tersimpan: <strong>{{ b.tersimpan }}</strong>{% if b.sementara %} <span class="sementara">&mdash; SEMENTARA (draft), belum lolos legalitas</span>{% endif %}</p>
   {% for error in b.field.errors %}<p class="field__error" role="alert">{{ error }}</p>{% endfor %}
   {% if b.masalah and not b.field.errors %}
-    {% for pesan in b.masalah %}<div class="alert alert--warning">Jawaban Ya yang tersimpan tidak lagi didukung dokumen: {{ pesan }}</div>{% endfor %}
+    {% for pesan in b.masalah %}
+      {% if b.sementara %}
+        <div class="alert alert--warning">Jawaban Ya ini masih <strong>sementara (draft)</strong> dan <strong>belum lolos legalitas</strong>; Simpan &amp; Lanjutkan akan menolaknya. {{ pesan }}</div>
+      {% else %}
+        <div class="alert alert--warning">Jawaban Ya yang tersimpan tidak lagi didukung dokumen: {{ pesan }}</div>
+      {% endif %}
+    {% endfor %}
   {% endif %}
   {% if b.referensi %}
     <p class="note">Referensi &mdash; {{ b.referensi.0 }}: <strong>{{ b.referensi.1 }}</strong>.

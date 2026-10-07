@@ -31,9 +31,6 @@
   {% if p.verifikasi.berbeda_dari_ekstraksi %}
     <p class="field__help">Dikoreksi admin dari hasil OCR: {{ p.field_dikoreksi|join:", " }}. Hasil OCR asli tetap tersimpan.</p>
   {% endif %}
-  {% if p.konfirmasi_dari_saran %}
-    <p class="field__help">Tanggal berakhir dikonfirmasi admin sama dengan saran perhitungan ({{ p.verifikasi.nilai_saran.tanggal_berakhir.keterangan }}).</p>
-  {% endif %}
 
   <form method="post" action="{% url 'documents:konfirmasi' kredensial.pk d.pk %}" class="konfirmasi js-form-lain" novalidate>
     {% csrf_token %}
@@ -41,13 +38,16 @@
       {% if p.verifikasi %}Data terverifikasi. Bila perlu dikoreksi, ubah lalu tekan Perbarui konfirmasi (riwayat konfirmasi tetap tersimpan).
       {% else %}<strong>Hasil ekstraksi sementara &mdash; belum menjadi data final.</strong> Periksa terhadap dokumen asli, koreksi bila perlu, lalu konfirmasi.{% endif %}
     </p>
-    {% if p.saran and not p.verifikasi %}
-      <div class="saran" role="note" id="saran-{{ d.pk }}">
-        <strong>Saran tanggal berakhir (hasil perhitungan, BELUM terverifikasi): {{ p.saran.tanggal|date:"d-m-Y" }}</strong><br>
-        <span class="muted">{{ p.saran.keterangan }}. Dokumen hanya mencantumkan durasi masa berlaku; periksa dokumen asli.
-          Saran ini tidak dipakai sebelum Anda mengisi tanggal berakhir dan menekan konfirmasi.</span>
-        <button type="button" class="btn btn--ghost btn--sm js-pakai-saran"
-                data-target="id_dok{{ d.pk }}-tanggal_berakhir" data-nilai="{{ p.saran.nilai }}">Isi kolom tanggal berakhir dengan saran ini</button>
+    {% if p.info_durasi and not p.verifikasi %}
+      <div class="info-durasi" role="note" id="info-durasi-{{ d.pk }}">
+        <dl class="info info--kecil">
+          <dt>Tanggal dasar terdeteksi</dt><dd>{{ p.info_durasi.tanggal_dasar|date:"j F Y" }} <span class="muted">({{ p.info_durasi.dasar }})</span></dd>
+          <dt>Durasi terdeteksi</dt><dd>{{ p.info_durasi.durasi }}</dd>
+          <dt>Status</dt><dd><strong>BELUM TERVERIFIKASI</strong></dd>
+        </dl>
+        <p class="muted">Dokumen hanya mencantumkan durasi masa berlaku. Kedua nilai ini dapat membantu Anda menentukan
+          tanggal berakhir, tetapi sistem tidak menghitungnya: periksa dokumen asli, lalu isi dan konfirmasi
+          <strong>tanggal berakhir</strong> sendiri. Hanya tanggal yang Anda konfirmasi yang dipakai untuk menilai masa berlaku.</p>
       </div>
     {% endif %}
     {% if p.form_konfirmasi.non_field_errors %}

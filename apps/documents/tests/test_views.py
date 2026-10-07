@@ -251,34 +251,51 @@ class KonfirmasiViewTests(DokumenViewTestBase):
         self.assertFalse(VerifikasiDokumen.objects.filter(dokumen=sip).exists())
 
 
-class SaranDurasiViewTests(DokumenViewTestBase):
-    def test_saran_ditampilkan_terpisah_dan_tidak_mengisi_form_otomatis(self):
+class InfoDurasiViewTests(DokumenViewTestBase):
+    def test_tanggal_dasar_dan_durasi_tampil_terpisah_dan_belum_terverifikasi(self):
         self.ekstraktor.teks = TEKS_DURASI_DENGAN_DASAR
         response = self.upload(follow=True)
         dokumen = self.dokumen_terakhir()
 
-        self.assertContains(response, "Saran tanggal berakhir (hasil perhitungan, BELUM terverifikasi): 31-01-2028")
-        self.assertContains(response, "Tanggal mulai berlaku 01-02-2023 + 5 tahun - 1 hari = 31-01-2028")
-        self.assertContains(response, f'data-target="id_dok{dokumen.pk}-tanggal_berakhir" data-nilai="2028-01-31"')
-        # Kolom tanggal berakhir kosong: admin harus mengisi/mengonfirmasi sendiri.
+        self.assertContains(response, "Tanggal dasar terdeteksi")
+        self.assertContains(response, "10 Januari 2025")
+        self.assertContains(response, "Durasi terdeteksi")
+        self.assertContains(response, "5 tahun")
+        self.assertContains(response, "BELUM TERVERIFIKASI")
+        self.assertContains(response, "sistem tidak menghitungnya")
+        # Tidak ada tanggal hasil perhitungan, tidak ada tombol/saran, dan kolom tanggal berakhir kosong.
+        for terlarang in ("Saran tanggal berakhir", "js-pakai-saran", "2030-01-09", "2030-01-10", "09-01-2030", "10-01-2030"):
+            self.assertNotContains(response, terlarang)
         self.assertContains(response, f'<input type="date" name="dok{dokumen.pk}-tanggal_berakhir" id=')
         self.assertNotContains(response, f'name="dok{dokumen.pk}-tanggal_berakhir" value=')
         self.assertContains(response, "Perlu review admin")
         self.assertEqual(dokumen.status_verifikasi, StatusVerifikasi.NEEDS_REVIEW)
 
-        response = self.konfirmasi(dokumen, {"nomor": "503/0002/IO/UJI/2023", "tanggal_berakhir": "2028-01-31"}, follow=True)
+    def test_admin_mengonfirmasi_tanggal_berakhir_final_secara_eksplisit(self):
+        self.ekstraktor.teks = TEKS_DURASI_DENGAN_DASAR
+        self.upload()
+        dokumen = self.dokumen_terakhir()
 
-        self.assertContains(response, "Tanggal berakhir dikonfirmasi admin sama dengan saran perhitungan")
-        self.assertNotContains(response, "BELUM terverifikasi")
+        response = self.konfirmasi(dokumen, {"nomor": "503/0002/IO/UJI/2023", "tanggal_berakhir": ""})
+        self.assertContains(response, "Wajib diisi sebelum konfirmasi.")
+        dokumen.refresh_from_db()
+        self.assertEqual(dokumen.status_verifikasi, StatusVerifikasi.NEEDS_REVIEW)
+
+        response = self.konfirmasi(
+            dokumen, {"nomor": "503/0002/IO/UJI/2023", "tanggal_berakhir": "2030-01-09"}, follow=True
+        )
+
+        self.assertNotContains(response, "BELUM TERVERIFIKASI")  # info durasi hilang setelah terverifikasi
         dokumen.refresh_from_db()
         self.assertEqual(dokumen.status_verifikasi, StatusVerifikasi.VERIFIED)
+        self.assertEqual(dokumen.verifikasi_terakhir.tanggal_berakhir, date(2030, 1, 9))
 
-    def test_durasi_tanpa_tanggal_dasar_tanpa_saran_dan_perlu_isi_manual(self):
+    def test_durasi_tanpa_tanggal_dasar_tanpa_informasi_dan_perlu_isi_manual(self):
         self.ekstraktor.teks = TEKS_DURASI_TANPA_DASAR
         response = self.upload(follow=True)
 
-        self.assertContains(response, "tanggal dasarnya tidak jelas; tanggal berakhir tidak dihitung")
-        self.assertNotContains(response, "Saran tanggal berakhir")
+        self.assertContains(response, "tanggal dasarnya tidak jelas")
+        self.assertNotContains(response, "Tanggal dasar terdeteksi")
         self.assertContains(response, "Perlu review admin")
 
 

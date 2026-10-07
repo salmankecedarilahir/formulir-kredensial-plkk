@@ -10,8 +10,9 @@ from django.views.generic import FormView, TemplateView
 
 from apps.documents.forms import KonfirmasiDokumenForm, UploadDokumenForm
 from apps.documents.models import Dokumen, JenisDokumen, StatusEkstraksi, VerifikasiDokumen
-from apps.documents.services import PESAN_OCR_GAGAL, nilai_awal_koreksi, saran_ekstraksi
+from apps.documents.services import PESAN_OCR_GAGAL, info_durasi_ekstraksi, nilai_awal_koreksi
 from apps.faskes.models import Faskes, ScopeRumahSakit, Wilayah
+from apps.ocr.parsers import LABEL_DASAR
 
 from . import legalitas, services
 from .forms import ID_FORM_LEGALITAS, AspekLegalitasForm, IdentitasPemilikForm, IdentitasPLKKForm, KredensialBaruForm
@@ -99,6 +100,7 @@ class KredensialDetailView(View):
                     "dijawab": getattr(aspek, nama) != JawabanLegalitas.BELUM_DIJAWAB,
                     "evaluasi": evaluasi.get(nama),
                     "masalah": masalah.get(nama),
+                    "sementara": _jawaban_sementara(aspek, nama, evaluasi, masalah),
                 }
                 for nomor, nama in enumerate(AspekLegalitas.ITEM, start=1)
             ],
@@ -201,6 +203,16 @@ def tolak_bila_formulir_terkunci(request, kredensial):
     return redirect("kredensial:detail", pk=kredensial.pk)
 
 
+def _jawaban_sementara(aspek, nama, evaluasi, masalah):
+    """True bila YA tersimpan (draft) belum didukung dokumen terverifikasi tetapi juga belum diketahui kedaluwarsa.
+
+    Jawaban seperti ini hanya sementara: bukan legalitas yang valid, dan akan ditolak
+    oleh Simpan & Lanjutkan.
+    """
+    hasil = evaluasi.get(nama)
+    return bool(getattr(aspek, nama) == JawabanLegalitas.YA and masalah.get(nama) and hasil and not hasil.ya_dilarang)
+
+
 def _referensi_identitas(kredensial):
     """Data Identitas yang ditampilkan sebagai REFERENSI pada butir 3, 5, 6 (bukan pengisi otomatis)."""
     plkk = getattr(kredensial, "identitas_plkk", None)
@@ -216,23 +228,21 @@ def _referensi_identitas(kredensial):
     }
 
 
-def _saran_tanggal_berakhir(dokumen):
-    """Saran tanggal berakhir hasil perhitungan durasi (bukan nilai dokumen, bukan VERIFIED)."""
-    saran = saran_ekstraksi(dokumen.ekstraksi_berhasil_terakhir).get("tanggal_berakhir")
-    if not isinstance(saran, dict) or not saran.get("nilai"):
+def _info_durasi(dokumen):
+    """Durasi + tanggal dasar yang terdeteksi (bukan tanggal berakhir, belum terverifikasi)."""
+    info = info_durasi_ekstraksi(dokumen.ekstraksi_berhasil_terakhir)
+    durasi = info.get("durasi_terdeteksi")
+    if not info.get("tanggal_dasar_terdeteksi") or not isinstance(durasi, dict) or not durasi.get("nilai"):
         return None
     try:
-        tanggal = date.fromisoformat(saran["nilai"])
+        tanggal_dasar = date.fromisoformat(info["tanggal_dasar_terdeteksi"])
     except (TypeError, ValueError):
         return None
-    return {**saran, "tanggal": tanggal}
-
-
-def _konfirmasi_sama_dengan_saran(verifikasi):
-    if verifikasi is None or verifikasi.tanggal_berakhir is None:
-        return False
-    saran = (verifikasi.nilai_saran or {}).get("tanggal_berakhir") or {}
-    return saran.get("nilai") == verifikasi.tanggal_berakhir.isoformat()
+    return {
+        "tanggal_dasar": tanggal_dasar,
+        "durasi": f"{durasi['nilai']} {durasi.get('satuan', 'tahun')}",
+        "dasar": LABEL_DASAR.get(info.get("dasar"), "tanggal dasar"),
+    }
 
 
 def _panel_dokumen(dokumen, form_konfirmasi, form_upload):
@@ -248,8 +258,7 @@ def _panel_dokumen(dokumen, form_konfirmasi, form_upload):
         if hasil and hasil.status == StatusEkstraksi.BERHASIL
         else [],
         "verifikasi": verifikasi,
-        "saran": _saran_tanggal_berakhir(dokumen),
-        "konfirmasi_dari_saran": _konfirmasi_sama_dengan_saran(verifikasi),
+        "info_durasi": _info_durasi(dokumen),
         "field_dikoreksi": [
             VerifikasiDokumen._meta.get_field(nama).verbose_name for nama in (verifikasi.field_dikoreksi if verifikasi else [])
         ],
@@ -294,6 +303,7 @@ def render_legalitas(request, kredensial, *, form=None, form_upload=None, form_k
             "tersimpan": getattr(aspek, f"get_{nama}_display")(),
             "evaluasi": evaluasi.get(nama),
             "masalah": masalah.get(nama),
+            "sementara": _jawaban_sementara(aspek, nama, evaluasi, masalah),
             "referensi": referensi.get(nama),
         }
         jenis = legalitas.JENIS_DOKUMEN_BUTIR.get(nama)
@@ -370,4 +380,13 @@ class LegalitasView(View):
             messages.success(request, PESAN_LEGALITAS_LANJUT)
             return redirect("kredensial:detail", pk=kredensial.pk)
         messages.success(request, "Draft legalitas berhasil disimpan.")
+        masalah = legalitas.masalah_jawaban_tersimpan(_ambil_kredensial(pk))  # data segar setelah disimpan
+        sementara = [AspekLegalitas.label_item(nama) for nama in legalitas.JENIS_DOKUMEN_BUTIR if masalah.get(nama)]
+        if sementara:
+            messages.warning(
+                request,
+                "Jawaban Ya untuk " + " dan ".join(sementara) + " masih SEMENTARA (draft): belum didukung "
+                "dokumen yang sudah dikonfirmasi dan masih berlaku, sehingga belum lolos legalitas dan akan "
+                "ditolak saat Simpan & Lanjutkan.",
+            )
         return redirect("kredensial:legalitas", pk=kredensial.pk)

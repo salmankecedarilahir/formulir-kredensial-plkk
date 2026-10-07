@@ -6,20 +6,23 @@ final. Prinsipnya tidak menebak:
 - tanggal hanya diambil bila didahului kata kunci yang jelas (mis. "berlaku
   sampai dengan"); tanggal tanpa konteks diabaikan;
 - bila satu field punya beberapa kandidat berbeda -> dikosongkan dan diberi catatan;
-- masa berlaku relatif ("berlaku 5 tahun") TIDAK pernah mengisi field tanggal_berakhir.
-  Bila tanggal dasarnya jelas, parser hanya menghasilkan SARAN terpisah (kunci "saran");
-  bila tanggal dasar tidak jelas, tidak ada perhitungan sama sekali;
+- masa berlaku relatif ("berlaku 5 tahun") TIDAK pernah mengisi field tanggal_berakhir dan
+  TIDAK pernah dihitung menjadi tanggal: sistem tidak menentukan sendiri makna tanggal akhir
+  yang tidak tertulis eksplisit. Bila durasi DAN tanggal dasar sama-sama jelas, keduanya hanya
+  dilaporkan apa adanya (kunci "info_durasi": tanggal_dasar_terdeteksi + durasi_terdeteksi) untuk
+  membantu admin; admin yang menentukan dan mengonfirmasi tanggal berakhir;
 - tanggal numerik dibaca hari-bulan-tahun (format Indonesia), tidak pernah bulan-hari.
 
 Keluaran: dict berisi semua field (nilai None bila tidak ditemukan; tanggal dalam
 format ISO "YYYY-MM-DD") = nilai yang benar-benar tertulis di dokumen, ditambah
-"saran" (dict, hasil perhitungan; bukan nilai dokumen) dan "catatan" (list string).
+"info_durasi" (dict informasi terdeteksi, bukan tanggal berakhir; {} bila tidak ada) dan
+"catatan" (list string).
 """
 
 import re
-from datetime import date, timedelta
+from datetime import date
 
-VERSI_PARSER = "v2"
+VERSI_PARSER = "v3"
 
 BULAN = {
     "januari": 1, "jan": 1,
@@ -194,7 +197,7 @@ def _cari_nomor(teks, label_khusus, catatan):
 
 
 # ---------------------------------------------------------------------------
-# Masa berlaku berupa durasi ("berlaku 5 tahun") -> SARAN tanggal berakhir
+# Masa berlaku berupa durasi ("berlaku 5 tahun") -> informasi durasi + tanggal dasar (tanpa perhitungan)
 # ---------------------------------------------------------------------------
 
 ANGKA_KATA = {
@@ -234,37 +237,25 @@ def cari_durasi_tahun(teks):
     return hasil
 
 
-def tambah_tahun_kurang_sehari(tanggal, tahun):
-    """tanggal + N tahun - 1 hari (29 Feb pada tahun bukan kabisat -> 28 Feb).
-
-    Konvensi konservatif: tidak pernah menghasilkan tanggal yang lebih lama daripada
-    tafsiran "tanggal + N tahun". Tetap hanya saran; admin menentukan tanggal final.
-    """
-    try:
-        akhir = tanggal.replace(year=tanggal.year + tahun)
-    except ValueError:
-        akhir = date(tanggal.year + tahun, 3, 1)
-    return akhir - timedelta(days=1)
-
-
 LABEL_DASAR = {"tanggal_mulai_berlaku": "tanggal mulai berlaku", "tanggal_terbit": "tanggal terbit/penetapan"}
 
 
-def _saran_tanggal_berakhir(teks, tanggal, catatan):
-    """SARAN tanggal berakhir dari durasi + tanggal dasar yang jelas. Tidak mengubah field dokumen.
+def _info_durasi(teks, tanggal, catatan):
+    """Durasi + tanggal dasar yang terdeteksi jelas, dilaporkan apa adanya TANPA menghitung tanggal.
 
     Tanggal dasar dianggap jelas bila: (a) tanggal mulai berlaku ditemukan tanpa ambigu, atau
     (b) frasa durasi menyebut dihitung "sejak tanggal ditetapkan/diterbitkan" dan tanggal terbit
-    ditemukan tanpa ambigu. Selain itu tidak ada perhitungan.
+    ditemukan tanpa ambigu. Selain itu tidak ada informasi yang dilaporkan.
+    Tidak ada penambahan tahun/hari: tanggal berakhir ditentukan admin dari dokumen.
     """
     if tanggal.get("tanggal_berakhir"):
-        return {}  # tanggal berakhir tertulis eksplisit di dokumen: tidak perlu saran
+        return {}  # tanggal berakhir tertulis eksplisit di dokumen: durasi tidak diperlukan
     durasi = cari_durasi_tahun(teks)
     if not durasi:
         return {}
     nilai_durasi = {tahun for tahun, _ in durasi}
     if len(nilai_durasi) > 1:
-        catatan.append("Ditemukan beberapa durasi masa berlaku yang berbeda; tanggal berakhir tidak dihitung.")
+        catatan.append("Ditemukan beberapa durasi masa berlaku yang berbeda; durasi tidak dilaporkan.")
         return {}
     tahun = nilai_durasi.pop()
 
@@ -277,28 +268,20 @@ def _saran_tanggal_berakhir(teks, tanggal, catatan):
         dasar = "tanggal_terbit"
     if dasar is None:
         catatan.append(
-            f"Masa berlaku tertulis sebagai durasi {tahun} tahun, tetapi tanggal dasarnya tidak jelas; "
-            "tanggal berakhir tidak dihitung. Isi tanggal berakhir secara manual berdasarkan dokumen."
+            f"Masa berlaku tertulis sebagai durasi {tahun} tahun, tetapi tanggal dasarnya tidak jelas. "
+            "Isi tanggal berakhir secara manual berdasarkan dokumen."
         )
         return {}
 
-    tanggal_dasar = date.fromisoformat(tanggal[dasar])
-    nilai = tambah_tahun_kurang_sehari(tanggal_dasar, tahun)
     catatan.append(
-        f"Masa berlaku tertulis sebagai durasi {tahun} tahun; tersedia SARAN tanggal berakhir hasil "
-        "perhitungan yang wajib diperiksa dan dikonfirmasi admin."
+        f"Masa berlaku tertulis sebagai durasi ({tahun} tahun). Tanggal dasar dan durasi terdeteksi dapat "
+        "membantu menentukan tanggal berakhir, tetapi tanggal berakhir tidak dihitung otomatis: "
+        "admin harus mengisi dan mengonfirmasinya sendiri."
     )
     return {
-        "tanggal_berakhir": {
-            "nilai": nilai.isoformat(),
-            "dasar": dasar,
-            "tanggal_dasar": tanggal_dasar.isoformat(),
-            "durasi_tahun": tahun,
-            "keterangan": (
-                f"{LABEL_DASAR[dasar].capitalize()} {tanggal_dasar:%d-%m-%Y} + {tahun} tahun - 1 hari "
-                f"= {nilai:%d-%m-%Y}"
-            ),
-        }
+        "tanggal_dasar_terdeteksi": tanggal[dasar],
+        "dasar": dasar,
+        "durasi_terdeteksi": {"nilai": tahun, "satuan": "tahun"},
     }
 
 
@@ -308,7 +291,7 @@ def parse_izin_operasional(teks):
     hasil.update(
         _tanggal_per_field(teks, ("tanggal_terbit", "tanggal_mulai_berlaku", "tanggal_berakhir"), catatan)
     )
-    hasil["saran"] = _saran_tanggal_berakhir(teks or "", hasil, catatan)
+    hasil["info_durasi"] = _info_durasi(teks or "", hasil, catatan)
     hasil["catatan"] = catatan
     return hasil
 
@@ -327,9 +310,9 @@ def parse_sip(teks):
         "nomor": _cari_nomor(teks, r"nomor\s+sip|no\.?\s+sip|nomor\s+surat\s+izin\s+praktik", catatan),
     }
     tanggal = _tanggal_per_field(teks, ("tanggal_terbit", "tanggal_mulai_berlaku", "tanggal_berakhir"), catatan)
-    # SIP tidak memiliki field "mulai berlaku"; tanggal itu hanya dipakai sebagai dasar saran.
+    # SIP tidak memiliki field "mulai berlaku"; tanggal itu hanya dipakai sebagai tanggal dasar informasi durasi.
     hasil.update(tanggal_terbit=tanggal["tanggal_terbit"], tanggal_berakhir=tanggal["tanggal_berakhir"])
-    hasil["saran"] = _saran_tanggal_berakhir(teks or "", tanggal, catatan)
+    hasil["info_durasi"] = _info_durasi(teks or "", tanggal, catatan)
     hasil["catatan"] = catatan
     return hasil
 

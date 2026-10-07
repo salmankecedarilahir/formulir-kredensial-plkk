@@ -103,7 +103,7 @@ HasilEkstraksi (documents_hasilekstraksi)          N—1 Dokumen (CASCADE), APPE
 
 VerifikasiDokumen (documents_verifikasidokumen)    N—1 Dokumen (CASCADE), APPEND-ONLY
   hasil_ekstraksi_id → HasilEkstraksi (PROTECT, null), nomor, nama_dokter, tanggal_terbit,
-  tanggal_mulai_berlaku, tanggal_berakhir, nilai_ekstraksi (JSON), nilai_saran (JSON),
+  tanggal_mulai_berlaku, tanggal_berakhir, nilai_ekstraksi (JSON), nilai_info_durasi (JSON),
   field_dikoreksi (JSON), berbeda_dari_ekstraksi, diverifikasi_oleh_id → User (SET NULL),
   diverifikasi_pada
   CHECK tanggal_mulai_berlaku <= tanggal_berakhir (bila keduanya ada)
@@ -390,20 +390,24 @@ Status gabungan untuk tampilan: UPLOADED, PROCESSING, NEEDS_REVIEW, FAILED, VERI
 EXPIRED **tidak disimpan** agar tidak basi: dokumen yang hari ini berlaku otomatis menjadi
 kedaluwarsa esok hari tanpa job terjadwal.
 
-**Tiga lapis nilai (OCR → saran → verified).**
+**Tiga lapis nilai (OCR → informasi durasi → verified).**
 
 | Lapis | Disimpan di | Dipakai aturan? |
 |---|---|---|
-| Nilai yang tertulis di dokumen (hasil parser) | `HasilEkstraksi.field_terparsing[<field>]` | tidak |
-| Saran hasil perhitungan, mis. tanggal dasar + "berlaku N tahun" − 1 hari | `HasilEkstraksi.field_terparsing["saran"]` (salinan saat konfirmasi: `VerifikasiDokumen.nilai_saran`) | tidak |
-| Nilai final yang diisi/dikonfirmasi admin | field `VerifikasiDokumen` | **ya** |
+| Nilai yang tertulis di dokumen (kandidat hasil parser, termasuk tanggal berakhir eksplisit) | `HasilEkstraksi.field_terparsing[<field>]` | tidak |
+| Informasi durasi terdeteksi: `tanggal_dasar_terdeteksi` + `durasi_terdeteksi` | `HasilEkstraksi.field_terparsing["info_durasi"]` (salinan saat konfirmasi: `VerifikasiDokumen.nilai_info_durasi`) | tidak |
+| Nilai final yang diisi/dikonfirmasi admin | field `VerifikasiDokumen` | **ya** (satu-satunya) |
 
-Saran hanya dibuat bila tanggal dasarnya jelas: tanggal mulai berlaku ditemukan tanpa ambigu, atau
-frasa durasi menyebut "sejak tanggal ditetapkan/diterbitkan" dan tanggal terbit ditemukan. Durasi
-yang ambigu ("5 (enam) tahun", dua durasi berbeda) atau tanggal dasar yang tidak jelas → tidak ada
-perhitungan. Saran tidak diisikan ke form; admin menyalinnya secara eksplisit (tombol) atau
-mengetik tanggal lain, lalu konfirmasi. Konvensi "− 1 hari" dipilih karena konservatif (tidak
-pernah lebih lama daripada tafsiran "+ N tahun"); tetap wajib diperiksa terhadap dokumen asli.
+**Sistem tidak menghitung tanggal berakhir dari durasi.** Dokumen resmi dapat menyebut masa berlaku
+sebagai durasi, tetapi makna tanggal akhirnya (mis. apakah termasuk hari terakhir, atau dihitung dari
+tanggal penetapan atau mulai berlaku) tidak tertulis eksplisit, sehingga tidak boleh diasumsikan sistem
+(tidak ada konstanta "N tahun − 1 hari"). Parser hanya melaporkan durasi dan tanggal dasar apa adanya,
+dan hanya bila keduanya jelas: tanggal mulai berlaku ditemukan tanpa ambigu, atau frasa durasi menyebut
+"sejak tanggal ditetapkan/diterbitkan" dan tanggal terbit ditemukan. Durasi ambigu ("5 (enam) tahun",
+dua durasi berbeda) atau tanggal dasar tidak jelas → tidak ada informasi turunan. Informasi tampil
+berstatus BELUM TERVERIFIKASI; tidak diisikan ke form; admin mengisi dan mengonfirmasi tanggal berakhir
+sendiri. Bila dokumen mencantumkan tanggal berakhir eksplisit, parser mengisinya sebagai kandidat
+(tetap perlu konfirmasi).
 
 **Raw vs verified.** `HasilEkstraksi` dan `VerifikasiDokumen` append-only (`save()` menolak update;
 admin read-only). Konfirmasi menyimpan `nilai_ekstraksi` (salinan usulan OCR yang dibandingkan),
@@ -412,8 +416,13 @@ tercatat di `Dokumen.diupload_oleh/diupload_pada`.
 
 **Aturan (`apps/kredensial/legalitas.py`, dipakai form, service, detail, stepper).**
 
-- Simpan Draft: semua boleh kosong/belum terverifikasi, **kecuali** butir 1 = YA ketika Izin
-  Operasional current terverifikasi dan `tanggal_berakhir < hari ini` → ditolak.
+- Simpan Draft: semua boleh kosong/belum terverifikasi, **kecuali** YA ditolak bila sudah
+  diketahui kedaluwarsa: butir 1 saat Izin Operasional current terverifikasi dengan
+  `tanggal_berakhir < hari ini`; butir 2 saat SEMUA SIP current sudah terverifikasi kedaluwarsa
+  (bila ada SIP lain yang belum terverifikasi, status belum diketahui sehingga draft YA masih boleh).
+- Draft YA tanpa dasar (belum ada dokumen/belum terverifikasi, belum diketahui kedaluwarsa) adalah
+  jawaban **sementara**: UI menandainya "SEMENTARA (draft), belum lolos legalitas" + pesan peringatan
+  setelah Simpan Draft, stepper Legalitas tidak "Lengkap", dan Simpan & Lanjutkan menolaknya.
 - Simpan & Lanjutkan: 8 butir wajib; butir 1 = YA butuh izin current VERIFIED dengan tanggal
   berakhir ≥ hari ini; butir 2 = YA butuh ≥ 1 SIP current VERIFIED dengan tanggal berakhir
   ≥ hari ini. Form, service konfirmasi, dan `simpan_legalitas` masing-masing menolak kondisi lain.
@@ -450,9 +459,10 @@ kunci pencocokan awal. Daftar dokter belum dibuat.
    boleh membuka kembali kredensial yang sudah melewati `IN_PROGRESS`?
 5. **Faskes dengan beberapa kode** (bagian 6): tetap sebagai faskes terpisah (keputusan saat ini).
 6. ~~Izin/SIP tanpa tanggal berakhir~~ — **diputuskan**: tidak dapat menjadi dasar Ya sampai admin
-   mengonfirmasi tanggal berakhir yang dapat dipastikan; durasi hanya menghasilkan saran (bagian 13).
-7. **Konvensi saran durasi**: tanggal dasar + N tahun − 1 hari. Perlu dicek terhadap praktik
-   penulisan dokumen asli; admin tetap dapat mengisi tanggal lain.
+   mengonfirmasi tanggal berakhir yang dapat dipastikan; durasi hanya ditampilkan sebagai informasi
+   (tanggal dasar + durasi terdeteksi), tidak pernah dihitung menjadi tanggal (bagian 13).
+7. ~~Konvensi perhitungan durasi (N tahun − 1 hari)~~ — **dihapus**: sistem tidak menghitung tanggal
+   berakhir; admin menentukannya dari dokumen.
 8. **Isian wajib saat konfirmasi**: nomor (izin & SIP), nama dokter (SIP), tanggal berakhir (izin & SIP).
 9. ~~Redaksi butir 7~~ — **diputuskan**: UI memakai ejaan "fisioterapi"; template PDF resmi (yang
    tertulis "fisoterapi") tidak diubah dan tetap byte-identical.

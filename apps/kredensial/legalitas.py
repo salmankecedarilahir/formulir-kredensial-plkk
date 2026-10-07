@@ -7,12 +7,18 @@ tidak pernah cukup. Butir 3-8 murni keputusan admin (tidak diisi otomatis dari
 Identitas).
 
 Dokumen tanpa tanggal berakhir yang dapat dipastikan tidak pernah dianggap
-berlaku (tidak ada "berlaku tanpa batas waktu"); saran tanggal hasil perhitungan
-durasi juga tidak pernah dipakai sebelum dikonfirmasi admin.
+berlaku (tidak ada "berlaku tanpa batas waktu"); durasi yang terdeteksi
+(mis. "5 tahun") tidak pernah dihitung menjadi tanggal berakhir; hanya nilai final yang
+dikonfirmasi admin yang dipakai.
 
-Aturan khusus Izin Operasional (berlaku juga untuk Simpan Draft): bila tanggal
-berakhir yang sudah diverifikasi < hari ini, izin EXPIRED dan jawaban YA
-ditolak (UI menonaktifkan YA, backend tetap menolak POST yang mengirim YA).
+Aturan khusus (berlaku juga untuk Simpan Draft): bila Izin Operasional current
+terverifikasi dengan tanggal berakhir < hari ini (EXPIRED), atau SEMUA SIP current
+sudah terverifikasi kedaluwarsa, jawaban YA ditolak (UI menonaktifkan YA, backend
+tetap menolak POST yang mengirim YA).
+
+Draft YA tanpa dasar (dokumen belum ada/belum terverifikasi, dan belum diketahui
+kedaluwarsa) boleh disimpan sebagai jawaban SEMENTARA. Itu bukan legalitas yang
+valid: Simpan & Lanjutkan menolaknya, dan UI menandainya "sementara".
 Tanggal berakhir == hari ini masih berlaku sampai akhir hari.
 """
 
@@ -42,7 +48,7 @@ class EvaluasiDokumen:
 
     dasar_ya: bool
     pesan: str = ""
-    ya_dilarang: bool = False  # YA ditolak bahkan saat Simpan Draft (izin expired)
+    ya_dilarang: bool = False  # YA ditolak bahkan saat Simpan Draft (izin / semua SIP verified expired)
     dokumen: list = field(default_factory=list)
 
 
@@ -94,7 +100,13 @@ def evaluasi_sip(kredensial, *, tanggal_acuan=None, dokumen=None):
     if not status:
         return EvaluasiDokumen(False, "Belum ada SIP yang dikonfirmasi admin (hasil OCR belum diverifikasi).", dokumen=daftar)
     if all(s == StatusBerlaku.EXPIRED for _, s in status) and len(status) == len(daftar):
-        return EvaluasiDokumen(False, "Semua SIP yang terverifikasi sudah kedaluwarsa.", dokumen=daftar)
+        return EvaluasiDokumen(
+            False,
+            "Semua SIP sudah terverifikasi kedaluwarsa. Jawaban wajib Tidak; opsi Ya tidak dapat digunakan "
+            "(unggah SIP yang masih berlaku bila ada).",
+            ya_dilarang=True,
+            dokumen=daftar,
+        )
     return EvaluasiDokumen(
         False,
         "Belum ada SIP yang terverifikasi dengan tanggal berakhir yang dapat dipastikan dan masih berlaku.",

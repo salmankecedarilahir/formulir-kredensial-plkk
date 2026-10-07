@@ -40,8 +40,8 @@ class KonfirmasiDokumenForm(forms.Form):
     Izin Operasional: nomor + tanggal berakhir wajib. SIP: nama dokter + nomor + tanggal
     berakhir wajib. Tanggal berakhir adalah field kritis: tanpa tanggal yang dapat
     dipastikan dari dokumen, dokumen tidak dapat dikonfirmasi dan tetap NEEDS_REVIEW
-    (tidak ada pilihan "berlaku tanpa batas waktu"). Saran hasil perhitungan durasi
-    tidak diisikan otomatis; admin harus memasukkan tanggal final sendiri.
+    (tidak ada pilihan "berlaku tanpa batas waktu"). Durasi yang terdeteksi ("berlaku 5 tahun")
+    tidak dihitung menjadi tanggal dan tidak diisikan otomatis; admin mengisi tanggal final sendiri.
     """
 
     use_required_attribute = False
