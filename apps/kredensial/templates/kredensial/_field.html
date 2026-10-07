@@ -1,0 +1,16 @@
+{# Satu field form. Tanda * = wajib diisi saat "Simpan & Lanjutkan" (draft boleh kosong). #}
+<div class="field{% if field.errors %} field--error{% endif %}">
+  <label{% if field.widget_type != "radioselect" %} for="{{ field.id_for_label }}"{% endif %}>
+    {{ field.label }}{% if field.field.wajib_lanjut %} <span class="wajib" title="Wajib diisi saat Simpan &amp; Lanjutkan">*</span>{% endif %}
+  </label>
+  {% if field.widget_type == "radioselect" %}
+    <div class="radio-group" role="radiogroup" aria-label="{{ field.label }}">
+      {% for radio in field %}
+        <label class="radio">{{ radio.tag }} <span>{{ radio.choice_label }}</span></label>
+      {% endfor %}
+    </div>
+  {% else %}
+    {{ field }}
+  {% endif %}
+  {% for error in field.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+</div>

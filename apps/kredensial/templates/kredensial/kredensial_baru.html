@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Buat Kredensial Baru{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Buat Kredensial Baru</h1>
+    <p class="muted">Pilih wilayah dan faskes. Kode faskes terisi otomatis dari master faskes.</p>
+  </div>
+</div>
+
+{% if master_faskes_kosong %}
+  <div class="alert alert--warning" role="status">
+    Master faskes masih kosong. Import file Excel terlebih dahulu (lihat README).
+  </div>
+{% elif jumlah_belum_diverifikasi or jumlah_bukan_rs %}
+  <p class="note" id="info-scope">
+    Cakupan rumah sakit:
+    {% if jumlah_belum_diverifikasi %}<strong>{{ jumlah_belum_diverifikasi }}</strong> faskes belum diverifikasi (tetap dapat dipilih){% if jumlah_bukan_rs %};{% else %}.{% endif %}{% endif %}
+    {% if jumlah_bukan_rs %}<strong>{{ jumlah_bukan_rs }}</strong> faskes ditandai bukan rumah sakit (tidak ditampilkan).{% endif %}
+    Klasifikasi diatur admin di <a href="{% url 'admin:faskes_faskes_changelist' %}">Admin Data &rarr; Faskes</a>.
+  </p>
+{% endif %}
+
+<section class="card form-card">
+  <form method="post" id="form-kredensial-baru" data-faskes-url="{% url 'faskes:api_faskes' %}" novalidate>
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+      <div class="alert alert--error" role="alert">
+        {% for error in form.non_field_errors %}{{ error }} {% endfor %}
+        {% if form.kredensial_ada %}
+          <a href="{% url 'kredensial:detail' form.kredensial_ada.pk %}">Buka kredensial yang sudah ada</a>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    <div class="field">
+      <label for="{{ form.wilayah.id_for_label }}">1. {{ form.wilayah.label }}</label>
+      {{ form.wilayah }}
+      {% for error in form.wilayah.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+    </div>
+
+    <div class="field">
+      <label for="{{ form.faskes.id_for_label }}">2. {{ form.faskes.label }}</label>
+      <input type="search" id="cari-faskes" class="field__search" placeholder="Cari nama atau kode faskes..."
+             autocomplete="off" aria-label="Cari faskes" aria-controls="{{ form.faskes.id_for_label }}">
+      {{ form.faskes }}
+      <p class="field__help" id="info-faskes" aria-live="polite"></p>
+      {% for error in form.faskes.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+    </div>
+
+    <div class="field">
+      <label for="kode-faskes">3. Kode Faskes</label>
+      {# Sengaja tanpa atribut name: tidak pernah dikirim ke server. Kode diambil dari master faskes. #}
+      <input type="text" id="kode-faskes" class="field__readonly" readonly placeholder="Otomatis">
+      <p class="field__help">Terisi otomatis berdasarkan faskes yang dipilih dan tidak dapat diedit.</p>
+    </div>
+
+    <div class="field field--narrow">
+      <label for="{{ form.periode.id_for_label }}">4. {{ form.periode.label }}</label>
+      {{ form.periode }}
+      {% for error in form.periode.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+    </div>
+
+    <div class="form-actions">
+      <a class="btn btn--ghost" href="{% url 'kredensial:dashboard' %}">Batal</a>
+      <button type="submit" class="btn btn--primary">Buat Draft Kredensial</button>
+    </div>
+  </form>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/kredensial_baru.js' %}" defer></script>
+{% endblock %}

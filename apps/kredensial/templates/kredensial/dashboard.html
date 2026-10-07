@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Dashboard</h1>
+    <p class="muted">Digitalisasi Formulir Kredensial PLKK Rumah Sakit</p>
+  </div>
+  <a class="btn btn--primary" href="{% url 'kredensial:baru' %}">Buat Kredensial Baru</a>
+</div>
+
+{% if not jumlah_faskes %}
+  <div class="alert alert--warning" role="status">
+    Master faskes belum diimport. Letakkan file Excel di <code>data/raw/</code> lalu jalankan
+    <code>python manage.py import_faskes "data/raw/DKI JAKARTA.xlsx"</code> (lihat README).
+  </div>
+{% endif %}
+
+<section class="stats" aria-label="Ringkasan">
+  <div class="card stat"><span class="stat__label">Wilayah</span><span class="stat__value">{{ jumlah_wilayah }}</span></div>
+  <div class="card stat"><span class="stat__label">Faskes</span><span class="stat__value">{{ jumlah_faskes }}</span></div>
+  <div class="card stat"><span class="stat__label">Kredensial</span><span class="stat__value">{{ jumlah_kredensial }}</span></div>
+</section>
+
+<section class="card">
+  <h2>Status kredensial</h2>
+  <ul class="status-list">
+    {% for label, jumlah in ringkasan_status %}
+      <li><span>{{ label }}</span><strong>{{ jumlah }}</strong></li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="card">
+  <h2>Kredensial terbaru</h2>
+  {% if kredensial_terbaru %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr><th>Faskes</th><th>Kode</th><th>Wilayah</th><th>Periode</th><th>Status</th><th>Dibuat</th></tr>
+        </thead>
+        <tbody>
+          {% for k in kredensial_terbaru %}
+            <tr>
+              <td><a href="{% url 'kredensial:detail' k.pk %}">{{ k.nama_faskes_snapshot }}</a></td>
+              <td>{{ k.kode_faskes_snapshot }}</td>
+              <td>{{ k.wilayah_snapshot }}</td>
+              <td>{{ k.periode }}{% if k.versi > 1 %} <span class="muted">v{{ k.versi }}</span>{% endif %}</td>
+              <td><span class="badge badge--{{ k.status|lower }}">{{ k.get_status_display }}</span></td>
+              <td>{{ k.created_at|date:"d M Y H:i" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="muted">Belum ada kredensial.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,260 @@
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+
+from apps.core.models import TimeStampedModel
+from apps.faskes.models import Faskes
+
+PERIODE_MIN = 2000
+PERIODE_MAX = 2100
+
+
+class StatusKredensial(models.TextChoices):
+    DRAFT = "DRAFT", "Draft"
+    IN_PROGRESS = "IN_PROGRESS", "Sedang diisi"
+    READY_FOR_EXPORT = "READY_FOR_EXPORT", "Siap export PDF"
+    WAITING_SIGNED_DOCUMENT = "WAITING_SIGNED_DOCUMENT", "Menunggu PDF bertanda tangan"
+    COMPLETED = "COMPLETED", "Selesai"
+
+
+class JenisRumahSakit(models.TextChoices):
+    """Pilihan "Jenis" pada formulir resmi (hanya dua)."""
+
+    RUMAH_SAKIT_UMUM = "RUMAH_SAKIT_UMUM", "Rumah sakit umum"
+    RUMAH_SAKIT_KHUSUS = "RUMAH_SAKIT_KHUSUS", "Rumah sakit khusus"
+
+
+class StatusKepemilikan(models.TextChoices):
+    """Pilihan "Status Kepemilikan" pada formulir resmi (hanya tiga)."""
+
+    PEMERINTAH_PUSAT = "PEMERINTAH_PUSAT", "Pemerintah pusat"
+    PEMERINTAH_DAERAH = "PEMERINTAH_DAERAH", "Pemerintah daerah"
+    SWASTA = "SWASTA", "Swasta"
+
+
+def validasi_mengandung_angka(nilai):
+    """Validasi paling longgar untuk nomor/kode: bila diisi, harus ada minimal satu angka.
+
+    Format resmi (mis. NPWP, nomor telepon) belum ditentukan, sehingga nilai
+    tidak dinormalisasi dan formatnya tidak dibatasi.
+    """
+    if nilai and not any(ch.isdecimal() for ch in nilai):
+        raise ValidationError("Harus mengandung angka.", code="tanpa_angka")
+
+
+class Kredensial(TimeStampedModel):
+    """Satu proses kredensial untuk satu faskes pada satu periode (tahun) dan versi.
+
+    Satu faskes boleh memiliki banyak kredensial (histori). Kombinasi
+    faskes + periode + versi unik; revisi pada periode yang sama kelak berupa
+    versi baru yang dibuat atas tindakan admin (tidak pernah otomatis).
+
+    Kredensial adalah dokumen historis, karena itu nama, kode, dan wilayah faskes
+    disalin (snapshot) saat dibuat dan tidak berubah walau master Faskes
+    diubah. `faskes` tetap menjadi referensi ke master. Data formulir (identitas,
+    aspek-aspek, dokumen, nilai) disimpan pada model terpisah yang mengacu ke
+    Kredensial ini.
+    """
+
+    # Status yang masih mengizinkan identitas diubah.
+    STATUS_IDENTITAS_BISA_DIEDIT = frozenset({StatusKredensial.DRAFT, StatusKredensial.IN_PROGRESS})
+
+    faskes = models.ForeignKey(
+        Faskes,
+        verbose_name="faskes",
+        # Faskes yang sudah memiliki histori kredensial tidak boleh terhapus.
+        on_delete=models.PROTECT,
+        related_name="kredensial",
+    )
+    # Snapshot master faskes saat kredensial dibuat; diisi otomatis oleh save().
+    nama_faskes_snapshot = models.CharField("nama faskes (snapshot)", max_length=255, editable=False)
+    kode_faskes_snapshot = models.CharField("kode faskes (snapshot)", max_length=30, editable=False)
+    wilayah_snapshot = models.CharField("wilayah (snapshot)", max_length=100, editable=False)
+
+    periode = models.PositiveSmallIntegerField(
+        "periode (tahun)",
+        validators=[MinValueValidator(PERIODE_MIN), MaxValueValidator(PERIODE_MAX)],
+    )
+    versi = models.PositiveSmallIntegerField("versi", default=1, validators=[MinValueValidator(1)])
+    status = models.CharField(
+        "status",
+        max_length=30,
+        choices=StatusKredensial.choices,
+        default=StatusKredensial.DRAFT,
+        db_index=True,
+    )
+    dibuat_oleh = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="dibuat oleh",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "kredensial"
+        verbose_name_plural = "kredensial"
+        constraints = [
+            models.UniqueConstraint(fields=["faskes", "periode", "versi"], name="kredensial_faskes_periode_versi_unik"),
+            models.CheckConstraint(condition=models.Q(versi__gte=1), name="kredensial_versi_positif"),
+            models.CheckConstraint(
+                condition=models.Q(status__in=StatusKredensial.values),
+                name="kredensial_status_valid",
+            ),
+        ]
+
+    def __str__(self):
+        versi = f" v{self.versi}" if self.versi > 1 else ""
+        return f"{self.nama_faskes_snapshot} - {self.periode}{versi}"
+
+    def isi_snapshot(self):
+        """Salin nama, kode, dan wilayah dari master faskes yang dirujuk."""
+        faskes = self.faskes
+        self.nama_faskes_snapshot = faskes.nama_faskes
+        self.kode_faskes_snapshot = faskes.kode_faskes
+        self.wilayah_snapshot = faskes.wilayah.nama
+
+    def save(self, *args, **kwargs):
+        # Snapshot hanya diisi saat dibuat, selalu dari master, sehingga tidak
+        # dapat dipasangkan secara manual dengan faskes yang berbeda.
+        if self._state.adding:
+            self.isi_snapshot()
+        super().save(*args, **kwargs)
+
+    def clean(self):
+        super().clean()
+        if self._state.adding and self.faskes_id and not self.faskes.eligible_kredensial_rs:
+            raise ValidationError(
+                f"{self.faskes.nama_faskes} ({self.faskes.kode_faskes}) ditandai bukan rumah sakit "
+                "sehingga tidak dapat dipakai untuk Kredensial PLKK Rumah Sakit."
+            )
+
+    @property
+    def master_faskes_berubah(self):
+        """True bila nama/kode/wilayah master faskes saat ini berbeda dari snapshot."""
+        faskes = self.faskes
+        return (
+            faskes.nama_faskes != self.nama_faskes_snapshot
+            or faskes.kode_faskes != self.kode_faskes_snapshot
+            or faskes.wilayah.nama != self.wilayah_snapshot
+        )
+
+    @property
+    def identitas_bisa_diedit(self):
+        return self.status in self.STATUS_IDENTITAS_BISA_DIEDIT
+
+    @property
+    def identitas_lengkap(self):
+        """True bila seluruh isian wajib Identitas PLKK dan Identitas Pemilik terisi."""
+        plkk = getattr(self, "identitas_plkk", None)
+        pemilik = getattr(self, "identitas_pemilik", None)
+        return bool(plkk and pemilik and not plkk.field_kosong() and not pemilik.field_kosong())
+
+
+class _IdentitasBase(TimeStampedModel):
+    """Perilaku bersama model identitas.
+
+    `FIELD_WAJIB` adalah isian yang harus terisi agar tahap Identitas dianggap
+    selesai (saat "Simpan & Lanjutkan"). Menyimpan draft tidak mewajibkan apa pun.
+    """
+
+    FIELD_WAJIB = ()
+
+    class Meta:
+        abstract = True
+
+    def field_kosong(self):
+        """Nama field wajib yang belum terisi."""
+        return [nama for nama in self.FIELD_WAJIB if not str(getattr(self, nama) or "").strip()]
+
+
+class IdentitasPLKK(_IdentitasBase):
+    """Bagian "Identitas PLKK" pada formulir resmi.
+
+    Butir "Nama" tidak disimpan di sini: nilainya selalu nama faskes pada
+    snapshot Kredensial (lihat properti `nama`). Kode faskes adalah metadata
+    sistem dan tidak ada pada formulir resmi.
+    """
+
+    FIELD_WAJIB = (
+        "alamat",
+        "kode_pos",
+        "nomor_telepon",
+        "npwp",
+        "jenis",
+        "status_kepemilikan",
+        "nama_dokter_penanggung_jawab",
+        "nomor_telepon_dokter_penanggung_jawab",
+    )
+
+    kredensial = models.OneToOneField(
+        Kredensial, verbose_name="kredensial", on_delete=models.CASCADE, related_name="identitas_plkk"
+    )
+    alamat = models.TextField("Alamat", blank=True)
+    # Nomor/kode disimpan sebagai teks apa adanya (bisa berawalan 0, berformat).
+    kode_pos = models.CharField("Kode Pos", max_length=10, blank=True, validators=[validasi_mengandung_angka])
+    nomor_telepon = models.CharField(
+        "Nomor Telepon", max_length=30, blank=True, validators=[validasi_mengandung_angka]
+    )
+    email = models.EmailField("Alamat e-mail", blank=True)
+    npwp = models.CharField("NPWP", max_length=30, blank=True, validators=[validasi_mengandung_angka])
+    jenis = models.CharField("Jenis", max_length=30, choices=JenisRumahSakit.choices, blank=True, default="")
+    status_kepemilikan = models.CharField(
+        "Status Kepemilikan", max_length=30, choices=StatusKepemilikan.choices, blank=True, default=""
+    )
+    nama_dokter_penanggung_jawab = models.CharField("Nama dokter penanggung jawab", max_length=150, blank=True)
+    nomor_telepon_dokter_penanggung_jawab = models.CharField(
+        "Nomor telepon dokter penanggung jawab",
+        max_length=30,
+        blank=True,
+        validators=[validasi_mengandung_angka],
+    )
+
+    class Meta:
+        verbose_name = "identitas PLKK"
+        verbose_name_plural = "identitas PLKK"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(jenis__in=["", *JenisRumahSakit.values]), name="identitasplkk_jenis_valid"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status_kepemilikan__in=["", *StatusKepemilikan.values]),
+                name="identitasplkk_kepemilikan_valid",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Identitas PLKK - {self.kredensial}"
+
+    @property
+    def nama(self):
+        return self.kredensial.nama_faskes_snapshot
+
+    @property
+    def kode_faskes(self):
+        return self.kredensial.kode_faskes_snapshot
+
+
+class IdentitasPemilik(_IdentitasBase):
+    """Bagian "Identitas Pemilik" pada formulir resmi."""
+
+    FIELD_WAJIB = ("nama_pemilik_pimpinan", "nomor_telepon")
+
+    kredensial = models.OneToOneField(
+        Kredensial, verbose_name="kredensial", on_delete=models.CASCADE, related_name="identitas_pemilik"
+    )
+    nama_pemilik_pimpinan = models.CharField("Nama Pemilik/Pimpinan", max_length=150, blank=True)
+    nomor_telepon = models.CharField(
+        "Nomor Telepon/Handphone", max_length=30, blank=True, validators=[validasi_mengandung_angka]
+    )
+    email = models.EmailField("Alamat e-mail", blank=True)
+
+    class Meta:
+        verbose_name = "identitas pemilik"
+        verbose_name_plural = "identitas pemilik"
+
+    def __str__(self):
+        return f"Identitas Pemilik - {self.kredensial}"

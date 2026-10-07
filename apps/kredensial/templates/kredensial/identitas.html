@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block title %}Identitas - {{ kredensial.nama_faskes_snapshot }}{% endblock %}
+
+{% block content %}
+{% include "kredensial/_kepala.html" %}
+
+<form method="post" id="form-identitas" novalidate>
+  {% csrf_token %}
+
+  {% if form_plkk.non_field_errors %}
+    <div class="alert alert--error" role="alert">{% for error in form_plkk.non_field_errors %}{{ error }} {% endfor %}</div>
+  {% endif %}
+  {% if form_pemilik.non_field_errors %}
+    <div class="alert alert--error" role="alert">{% for error in form_pemilik.non_field_errors %}{{ error }} {% endfor %}</div>
+  {% endif %}
+
+  <section class="card">
+    <h2>A. Identitas PLKK</h2>
+    <div class="form-grid">
+      <div class="field field--full">
+        <label>Nama</label>
+        <div class="field__static" id="nama-plkk">{{ kredensial.nama_faskes_snapshot }}</div>
+        <p class="field__help">Berasal dari master faskes yang dipilih saat kredensial dibuat; tidak dapat diubah di sini.</p>
+      </div>
+      {% for field in form_plkk %}
+        <div class="{% if field.name == 'alamat' or field.widget_type == 'radioselect' %}field--full{% endif %}">
+          {% include "kredensial/_field.html" with field=field %}
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Identitas Pemilik</h2>
+    <div class="form-grid">
+      {% for field in form_pemilik %}
+        <div class="{% if field.name == 'nama_pemilik_pimpinan' %}field--full{% endif %}">
+          {% include "kredensial/_field.html" with field=field %}
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <p class="field__help"><span class="wajib">*</span> wajib diisi saat <strong>Simpan &amp; Lanjutkan</strong>.
+    <strong>Simpan Draft</strong> boleh dengan isian yang belum lengkap.</p>
+
+  <div class="form-actions form-actions--split">
+    <a class="btn btn--ghost" href="{% url 'kredensial:detail' kredensial.pk %}">Kembali ke ringkasan</a>
+    <div class="form-actions__kanan">
+      {# Simpan Draft sengaja tombol pertama: tombol bawaan saat Enter ditekan, agar tidak melanjutkan tahap tanpa sengaja. #}
+      <button type="submit" name="aksi" value="{{ AKSI_DRAFT }}" class="btn btn--ghost">Simpan Draft</button>
+      <button type="submit" name="aksi" value="{{ AKSI_LANJUT }}" class="btn btn--primary">Simpan &amp; Lanjutkan</button>
+    </div>
+  </div>
+</form>
+{% endblock %}

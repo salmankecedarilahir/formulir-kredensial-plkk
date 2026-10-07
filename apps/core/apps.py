@@ -1,0 +1,8 @@
+from django.apps import AppConfig
+
+
+class CoreConfig(AppConfig):
+    """Komponen bersama lintas app (abstract model, utilitas umum)."""
+
+    default_auto_field = "django.db.models.BigAutoField"
+    name = "apps.core"

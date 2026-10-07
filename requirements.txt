@@ -1,0 +1,7 @@
+Django>=5.2.18,<5.3       # LTS, didukung hingga April 2028
+openpyxl>=3.1.5,<4        # membuat file Excel sintetis untuk test
+pypdf>=6.0,<7             # membaca/validasi template PDF resmi (nanti: overlay)
+python-dotenv>=1.2,<2     # membaca konfigurasi dari file .env (opsional)
+
+# Saat pindah ke PostgreSQL, tambahkan:
+# psycopg[binary]>=3.2,<4

@@ -1,0 +1,43 @@
+{# Info kredensial + progress step. Nama/kode/wilayah berasal dari snapshot saat kredensial dibuat. #}
+<div class="page-head">
+  <div>
+    <h1>Kredensial PLKK Rumah Sakit</h1>
+    <p class="muted">{{ kredensial.nama_faskes_snapshot }} &middot; Periode {{ kredensial.periode }}</p>
+  </div>
+  <span class="badge badge--{{ kredensial.status|lower }}">{{ kredensial.get_status_display }}</span>
+</div>
+
+<section class="card" aria-label="Informasi kredensial">
+  <dl class="info info--grid">
+    <dt>Wilayah</dt><dd>{{ kredensial.wilayah_snapshot }}</dd>
+    <dt>Nama Faskes</dt><dd>{{ kredensial.nama_faskes_snapshot }}</dd>
+    <dt>Kode Faskes</dt><dd class="mono">{{ kredensial.kode_faskes_snapshot }}</dd>
+    <dt>Periode</dt><dd>{{ kredensial.periode }} <span class="muted">(versi {{ kredensial.versi }})</span></dd>
+    <dt>Status</dt><dd>{{ kredensial.get_status_display }}</dd>
+  </dl>
+  {% if kredensial.master_faskes_berubah %}
+    <p class="note">
+      Data master faskes saat ini berbeda dari saat kredensial dibuat
+      ({{ kredensial.faskes.nama_faskes }}, kode {{ kredensial.faskes.kode_faskes }},
+      {{ kredensial.faskes.wilayah.nama }}). Kredensial ini tetap memakai data saat dibuat.
+    </p>
+  {% endif %}
+</section>
+
+<nav class="stepper" aria-label="Tahapan kredensial">
+  <ol>
+    {% for l in langkah %}
+      <li class="step{% if l.aktif %} step--aktif{% endif %}{% if not l.tersedia %} step--nonaktif{% endif %}">
+        {% if l.tersedia and not l.aktif %}
+          <a class="step__isi" href="{% url l.url_name kredensial.pk %}">
+        {% else %}
+          <span class="step__isi"{% if l.aktif %} aria-current="step"{% endif %}{% if not l.tersedia %} aria-disabled="true"{% endif %}>
+        {% endif %}
+          <span class="step__nomor">{{ l.nomor }}</span>
+          <span class="step__label">{{ l.label }}</span>
+          {% if l.keterangan %}<span class="step__ket">{{ l.keterangan }}</span>{% endif %}
+        {% if l.tersedia and not l.aktif %}</a>{% else %}</span>{% endif %}
+      </li>
+    {% endfor %}
+  </ol>
+</nav>

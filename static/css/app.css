@@ -1,0 +1,157 @@
+/* Gaya dasar aplikasi Kredensial PLKK (tanpa framework CSS, berjalan offline). */
+
+:root {
+  --primary: #0f766e;
+  --primary-dark: #115e59;
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --text: #1f2933;
+  --muted: #616e7c;
+  --border: #d9e2ec;
+  --error: #b42318;
+  --error-bg: #fef3f2;
+  --warning-bg: #fffaeb;
+  --warning-border: #f5c26b;
+  --success-bg: #ecfdf3;
+  --success-border: #75e0a7;
+  --radius: 8px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+}
+
+a { color: var(--primary); }
+h1 { font-size: 1.6rem; margin: 0 0 .25rem; }
+h2 { font-size: 1.1rem; margin: 0 0 1rem; }
+code { background: #eef2f6; padding: .1rem .3rem; border-radius: 4px; font-size: .9em; }
+
+.container { max-width: 1100px; margin: 0 auto; padding: 0 1rem; }
+.main { padding-top: 1.5rem; padding-bottom: 3rem; }
+.muted { color: var(--muted); margin: 0; }
+
+/* Topbar */
+.topbar { background: var(--primary); color: #fff; }
+.topbar__inner { display: flex; align-items: center; gap: 1.5rem; min-height: 56px; flex-wrap: wrap; }
+.brand { color: #fff; font-weight: 700; text-decoration: none; }
+.brand span { font-weight: 400; opacity: .85; }
+.nav { display: flex; gap: 1rem; flex: 1; flex-wrap: wrap; }
+.nav a { color: #fff; text-decoration: none; opacity: .9; }
+.nav a:hover { opacity: 1; text-decoration: underline; }
+.user { display: flex; align-items: center; gap: .75rem; }
+.user form { margin: 0; }
+.topbar .btn--ghost { color: #fff; border-color: rgba(255, 255, 255, .6); }
+
+/* Layout umum */
+.page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.25rem; margin-bottom: 1.25rem; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
+.stats .card { margin-bottom: 0; }
+.stat { display: flex; flex-direction: column; }
+.stat__label { color: var(--muted); font-size: .9rem; }
+.stat__value { font-size: 1.8rem; font-weight: 700; }
+.status-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .5rem 1.5rem; }
+.status-list li { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--border); padding: .25rem 0; }
+
+/* Tombol */
+.btn { display: inline-block; padding: .55rem 1rem; border-radius: 6px; border: 1px solid transparent; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; text-align: center; }
+.btn--primary { background: var(--primary); color: #fff; }
+.btn--primary:hover { background: var(--primary-dark); }
+.btn--ghost { background: transparent; color: var(--primary); border-color: var(--border); }
+.btn--sm { padding: .3rem .7rem; font-size: .85rem; }
+.btn--block { width: 100%; }
+
+/* Form */
+.form-card { max-width: 720px; }
+.field { margin-bottom: 1.1rem; }
+.field--narrow { max-width: 200px; }
+.field label { display: block; font-weight: 600; margin-bottom: .35rem; }
+.field input, .field select { width: 100%; padding: .55rem .7rem; font: inherit; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
+.field input:focus, .field select:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+.field select:disabled, .field input:disabled { background: #f0f3f6; color: var(--muted); }
+.field__search { margin-bottom: .4rem; }
+.field__readonly { background: #f0f3f6 !important; font-family: ui-monospace, Consolas, monospace; }
+.field__help { color: var(--muted); font-size: .85rem; margin: .3rem 0 0; }
+.field__error { color: var(--error); font-size: .85rem; margin: .3rem 0 0; }
+.form-actions { display: flex; justify-content: flex-end; gap: .75rem; margin-top: 1.5rem; }
+
+/* Alert */
+.alert { padding: .75rem 1rem; border-radius: 6px; border: 1px solid var(--border); background: #eef2f6; margin-bottom: 1rem; }
+.alert--error { background: var(--error-bg); border-color: #fda29b; color: var(--error); }
+.alert--warning { background: var(--warning-bg); border-color: var(--warning-border); }
+.alert--success { background: var(--success-bg); border-color: var(--success-border); }
+
+/* Tabel */
+.table-wrap { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; }
+.table th, .table td { text-align: left; padding: .55rem .6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+.table th { font-size: .85rem; color: var(--muted); font-weight: 600; }
+
+/* Badge status */
+.badge { display: inline-block; padding: .15rem .6rem; border-radius: 999px; font-size: .8rem; font-weight: 600; background: #eef2f6; color: var(--text); white-space: nowrap; }
+.badge--in_progress { background: #e0f2fe; color: #075985; }
+.badge--ready_for_export { background: #ede9fe; color: #5b21b6; }
+.badge--waiting_signed_document { background: #fef3c7; color: #92400e; }
+.badge--completed { background: #dcfce7; color: #166534; }
+
+/* Detail */
+.info { display: grid; grid-template-columns: max-content 1fr; gap: .4rem 1.5rem; margin: 0; }
+.info dt { color: var(--muted); }
+.info dd { margin: 0; font-weight: 600; }
+.steps { margin: .75rem 0 0; padding-left: 1.25rem; color: var(--muted); }
+
+/* Login */
+.auth { display: flex; justify-content: center; padding-top: 8vh; }
+.auth__card { width: 100%; max-width: 400px; }
+.auth__title { font-size: 1.3rem; }
+.auth form { margin-top: 1.25rem; }
+
+@media (max-width: 600px) {
+  .info { grid-template-columns: 1fr; }
+  .info dd { margin-bottom: .5rem; }
+}
+
+/* ===== Tahap 2: info kredensial, stepper, form identitas ===== */
+.mono { font-family: ui-monospace, Consolas, monospace; }
+.note { background: #eef6ff; border: 1px solid #bcd7f5; border-radius: 6px; padding: .6rem .9rem; margin: .75rem 0 1rem; font-size: .9rem; }
+.card__head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+.card__head h2 { margin: 0; }
+.info--grid { grid-template-columns: max-content 1fr max-content 1fr; gap: .4rem 1.5rem; }
+.info .pre { white-space: pre-line; }
+.alert--warning a, .alert--error a { color: inherit; font-weight: 600; }
+
+.stepper { margin-bottom: 1.25rem; }
+.stepper ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .5rem; }
+.step__isi { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: .5rem; row-gap: .1rem; height: 100%; padding: .55rem .75rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); text-decoration: none; }
+a.step__isi:hover { border-color: var(--primary); }
+.step__nomor { display: inline-flex; align-items: center; justify-content: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: #e4e9ee; font-size: .8rem; font-weight: 700; }
+.step__label { font-weight: 600; }
+.step__ket { grid-column: 2; font-size: .78rem; color: var(--muted); }
+.step--aktif .step__isi { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(15, 118, 110, .2); }
+.step--aktif .step__nomor { background: var(--primary); color: #fff; }
+.step--nonaktif .step__isi { background: #f0f3f6; color: var(--muted); cursor: not-allowed; }
+
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.5rem; }
+.form-grid .field--full { grid-column: 1 / -1; }
+.field__static { padding: .55rem .7rem; background: #f0f3f6; border: 1px solid var(--border); border-radius: 6px; font-weight: 600; }
+.field textarea { width: 100%; padding: .55rem .7rem; font: inherit; border: 1px solid var(--border); border-radius: 6px; resize: vertical; }
+.field textarea:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+.field--error input:not([type=radio]), .field--error textarea, .field--error select { border-color: var(--error); }
+.wajib { color: var(--error); font-weight: 700; }
+.radio-group { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
+.radio { display: inline-flex; align-items: center; gap: .4rem; font-weight: 400 !important; margin: 0 !important; cursor: pointer; }
+.radio input { width: auto !important; }
+.form-actions--split { justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.form-actions__kanan { display: flex; gap: .75rem; flex-wrap: wrap; }
+
+@media (max-width: 700px) {
+  .form-grid { grid-template-columns: 1fr; }
+  .info--grid { grid-template-columns: max-content 1fr; }
+}

@@ -1,0 +1,284 @@
+from unittest import mock
+
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+from django.db.models import ProtectedError
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from apps.faskes.models import Faskes, ScopeRumahSakit, Wilayah
+from apps.kredensial import services
+from apps.kredensial.models import IdentitasPemilik, IdentitasPLKK, Kredensial, StatusKredensial
+
+from .base import DataUjiMixin
+
+
+class KredensialModelTests(DataUjiMixin, TestCase):
+    def test_status_awal_draft(self):
+        kredensial = Kredensial.objects.create(faskes=self.faskes, periode=2026)
+        self.assertEqual(kredensial.status, StatusKredensial.DRAFT)
+        self.assertIsNotNone(kredensial.created_at)
+        self.assertIsNotNone(kredensial.updated_at)
+
+    def test_satu_faskes_boleh_memiliki_banyak_kredensial(self):
+        # Histori per periode; pada periode yang sama dibedakan oleh versi.
+        Kredensial.objects.create(faskes=self.faskes, periode=2025)
+        Kredensial.objects.create(faskes=self.faskes, periode=2026)
+        Kredensial.objects.create(faskes=self.faskes, periode=2026, versi=2)
+        self.assertEqual(self.faskes.kredensial.count(), 3)
+
+    def test_faskes_dengan_histori_kredensial_tidak_dapat_dihapus(self):
+        Kredensial.objects.create(faskes=self.faskes, periode=2026)
+        with self.assertRaises(ProtectedError):
+            self.faskes.delete()
+
+    def test_status_tersedia(self):
+        self.assertEqual(
+            StatusKredensial.values,
+            ["DRAFT", "IN_PROGRESS", "READY_FOR_EXPORT", "WAITING_SIGNED_DOCUMENT", "COMPLETED"],
+        )
+
+
+class VersiKredensialTests(DataUjiMixin, TestCase):
+    def test_versi_default_1(self):
+        self.assertEqual(Kredensial.objects.create(faskes=self.faskes, periode=2026).versi, 1)
+
+    def test_faskes_periode_versi_unik(self):
+        Kredensial.objects.create(faskes=self.faskes, periode=2026)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Kredensial.objects.create(faskes=self.faskes, periode=2026, versi=1)
+
+    def test_versi_berbeda_atau_periode_berbeda_atau_faskes_berbeda_diizinkan(self):
+        lain = self.buat_faskes("K002", "RS Beta")
+        Kredensial.objects.create(faskes=self.faskes, periode=2026, versi=1)
+        Kredensial.objects.create(faskes=self.faskes, periode=2026, versi=2)
+        Kredensial.objects.create(faskes=self.faskes, periode=2027, versi=1)
+        Kredensial.objects.create(faskes=lain, periode=2026, versi=1)
+        self.assertEqual(Kredensial.objects.count(), 4)
+
+    def test_versi_harus_positif(self):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Kredensial.objects.create(faskes=self.faskes, periode=2026, versi=0)
+        kredensial = Kredensial(faskes=self.faskes, periode=2026, versi=0)
+        with self.assertRaises(ValidationError) as ctx:
+            kredensial.full_clean(exclude=["nama_faskes_snapshot", "kode_faskes_snapshot", "wilayah_snapshot"])
+        self.assertIn("versi", ctx.exception.message_dict)
+
+
+class ServiceBuatKredensialTests(DataUjiMixin, TestCase):
+    def test_membuat_draft_versi_1_dengan_identitas_kosong(self):
+        kredensial = services.buat_kredensial(faskes=self.faskes, periode=2026, dibuat_oleh=self.admin)
+
+        self.assertEqual((kredensial.status, kredensial.versi, kredensial.dibuat_oleh), ("DRAFT", 1, self.admin))
+        self.assertEqual(kredensial.identitas_plkk.field_kosong(), list(IdentitasPLKK.FIELD_WAJIB))
+        self.assertEqual(kredensial.identitas_pemilik.field_kosong(), list(IdentitasPemilik.FIELD_WAJIB))
+        self.assertFalse(kredensial.identitas_lengkap)
+
+    def test_revisi_tidak_dibuat_otomatis_untuk_faskes_dan_periode_yang_sama(self):
+        pertama = self.buat_kredensial()
+
+        with self.assertRaises(services.KredensialSudahAda) as ctx:
+            self.buat_kredensial()
+
+        self.assertEqual(ctx.exception.kredensial, pertama)
+        self.assertEqual(Kredensial.objects.count(), 1)
+
+    def test_periode_lain_diizinkan(self):
+        self.buat_kredensial(periode=2026)
+        self.buat_kredensial(periode=2027)
+        self.assertEqual(self.faskes.kredensial.count(), 2)
+
+    def test_balapan_pembuatan_ditangani_sebagai_sudah_ada(self):
+        ada = Kredensial.objects.create(faskes=self.faskes, periode=2026)
+        # Pemeriksaan awal belum melihatnya (admin lain baru saja membuat), constraint DB yang menolak.
+        with mock.patch.object(services, "_kredensial_terakhir", side_effect=[None, ada]):
+            with self.assertRaises(services.KredensialSudahAda) as ctx:
+                services.buat_kredensial(faskes=self.faskes, periode=2026)
+        self.assertEqual(ctx.exception.kredensial, ada)
+
+    def test_faskes_bukan_rumah_sakit_ditolak(self):
+        bukan = self.buat_faskes("K900", "KLINIK X", scope_rumah_sakit=ScopeRumahSakit.NON_RUMAH_SAKIT)
+        with self.assertRaises(services.FaskesTidakEligible):
+            services.buat_kredensial(faskes=bukan, periode=2026)
+        self.assertFalse(Kredensial.objects.exists())
+
+    def test_faskes_belum_diverifikasi_diizinkan_kecuali_mode_ketat(self):
+        self.assertEqual(self.faskes.scope_rumah_sakit, ScopeRumahSakit.BELUM_DIVERIFIKASI)
+        self.buat_kredensial()
+
+        with override_settings(KREDENSIAL_IZINKAN_BELUM_DIVERIFIKASI=False):
+            with self.assertRaises(services.FaskesTidakEligible):
+                self.buat_kredensial(periode=2027)
+            self.faskes.scope_rumah_sakit = ScopeRumahSakit.RUMAH_SAKIT
+            self.faskes.save()
+            self.buat_kredensial(periode=2027)
+
+    def test_model_clean_menolak_faskes_bukan_rumah_sakit_hanya_saat_dibuat(self):
+        faskes = self.buat_faskes("K900", "KLINIK X", scope_rumah_sakit=ScopeRumahSakit.NON_RUMAH_SAKIT)
+        with self.assertRaises(ValidationError):
+            Kredensial(faskes=faskes, periode=2026).clean()
+
+        # Kredensial lama tetap valid walau faskesnya kemudian ditandai bukan rumah sakit.
+        kredensial = self.buat_kredensial()
+        self.faskes.scope_rumah_sakit = ScopeRumahSakit.NON_RUMAH_SAKIT
+        self.faskes.save()
+        kredensial.refresh_from_db()
+        kredensial.clean()
+
+    def test_tandai_identitas_selesai_hanya_draft_ke_in_progress(self):
+        kredensial = self.buat_kredensial()
+        self.assertTrue(services.tandai_identitas_selesai(kredensial))
+        self.assertEqual(kredensial.status, StatusKredensial.IN_PROGRESS)
+
+        # Tidak berubah lagi, dan status yang lebih lanjut tidak dimundurkan atau dimajukan.
+        self.assertFalse(services.tandai_identitas_selesai(kredensial))
+        for status in (
+            StatusKredensial.READY_FOR_EXPORT,
+            StatusKredensial.WAITING_SIGNED_DOCUMENT,
+            StatusKredensial.COMPLETED,
+        ):
+            kredensial.status = status
+            self.assertFalse(services.tandai_identitas_selesai(kredensial))
+            self.assertEqual(kredensial.status, status)
+
+
+class DashboardViewTests(DataUjiMixin, TestCase):
+    def test_dashboard_menampilkan_ringkasan_dan_tombol_buat_kredensial(self):
+        Kredensial.objects.create(faskes=self.faskes, periode=2026)
+        self.client.force_login(self.admin)
+
+        response = self.client.get(reverse("kredensial:dashboard"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, reverse("kredensial:baru"))
+        self.assertContains(response, "Buat Kredensial Baru")
+        self.assertContains(response, "RS Alfa")
+        self.assertEqual(response.context["jumlah_kredensial"], 1)
+
+    def test_dashboard_memakai_snapshot_bukan_master_saat_ini(self):
+        Kredensial.objects.create(faskes=self.faskes, periode=2026)
+        self.faskes.nama_faskes = "RS Nama Baru"
+        self.faskes.save()
+        self.client.force_login(self.admin)
+
+        response = self.client.get(reverse("kredensial:dashboard"))
+
+        self.assertContains(response, "RS Alfa")
+        self.assertNotContains(response, "RS Nama Baru")
+
+
+class KredensialBaruViewTests(DataUjiMixin, TestCase):
+    def setUp(self):
+        self.client.force_login(self.admin)
+        self.url = reverse("kredensial:baru")
+
+    def test_form_menampilkan_wilayah_faskes_dan_kode_readonly(self):
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        # Hanya ada satu wilayah sehingga langsung terpilih dan faskesnya tampil.
+        self.assertEqual(response.context["form"]["wilayah"].value(), self.jakarta.pk)
+        self.assertContains(response, 'data-kode="K001"')
+        self.assertContains(response, 'id="kode-faskes"')
+        self.assertContains(response, "readonly")
+        # Kode faskes tidak pernah menjadi input yang dikirim ke server.
+        self.assertNotContains(response, 'name="kode_faskes"')
+        self.assertEqual(response.context["form"]["periode"].value(), timezone.localdate().year)
+
+    def test_nama_faskes_ganda_dibedakan_dengan_kode(self):
+        self.buat_faskes("K002", "RS Alfa")
+
+        response = self.client.get(self.url)
+
+        self.assertContains(response, 'data-kode="K001">RS Alfa (K001)</option>', html=False)
+        self.assertContains(response, 'data-kode="K002">RS Alfa (K002)</option>', html=False)
+
+    def test_label_kode_tidak_hilang_saat_faskes_kembarannya_ditandai_bukan_rs(self):
+        # Dua faskes bernama sama dengan kode berbeda tetap dua pilihan terpisah (tanpa merge).
+        kembar = self.buat_faskes("K002", "RS Alfa", scope_rumah_sakit=ScopeRumahSakit.NON_RUMAH_SAKIT)
+
+        response = self.client.get(self.url)
+
+        self.assertContains(response, 'data-kode="K001">RS Alfa (K001)</option>', html=False)
+        self.assertNotContains(response, f'value="{kembar.pk}"')
+
+    def test_faskes_bukan_rumah_sakit_tidak_ditampilkan_dan_ditolak_saat_submit(self):
+        bukan = self.buat_faskes("K900", "KLINIK X", scope_rumah_sakit=ScopeRumahSakit.NON_RUMAH_SAKIT)
+
+        response = self.client.get(self.url)
+        self.assertNotContains(response, "KLINIK X")
+        self.assertContains(response, "ditandai bukan rumah sakit")  # catatan cakupan
+
+        response = self.client.post(self.url, {"wilayah": self.jakarta.pk, "faskes": bukan.pk, "periode": 2026})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("faskes", response.context["form"].errors)
+        self.assertFalse(Kredensial.objects.exists())
+
+    def test_catatan_cakupan_menampilkan_jumlah_belum_diverifikasi(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.context["jumlah_belum_diverifikasi"], 1)
+        self.assertContains(response, "belum diverifikasi")
+
+    def test_submit_membuat_kredensial_draft(self):
+        # Alur Tahap 2: setelah Buat Draft pengguna diarahkan ke halaman Identitas (sebelumnya ke detail).
+        response = self.client.post(
+            self.url, {"wilayah": self.jakarta.pk, "faskes": self.faskes.pk, "periode": 2026}
+        )
+
+        kredensial = Kredensial.objects.get()
+        self.assertRedirects(response, reverse("kredensial:identitas", args=[kredensial.pk]))
+        self.assertEqual(kredensial.faskes, self.faskes)
+        self.assertEqual(kredensial.periode, 2026)
+        self.assertEqual(kredensial.status, StatusKredensial.DRAFT)
+        self.assertEqual(kredensial.dibuat_oleh, self.admin)
+        self.assertTrue(IdentitasPLKK.objects.filter(kredensial=kredensial).exists())
+        self.assertTrue(IdentitasPemilik.objects.filter(kredensial=kredensial).exists())
+
+    def test_faskes_dari_wilayah_lain_ditolak(self):
+        lain = Wilayah.objects.create(nama="JAWA BARAT")
+        faskes_lain = self.buat_faskes("K900", "RS Luar", wilayah=lain)
+
+        response = self.client.post(
+            self.url, {"wilayah": self.jakarta.pk, "faskes": faskes_lain.pk, "periode": 2026}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("faskes", response.context["form"].errors)
+        self.assertFalse(Kredensial.objects.exists())
+
+    def test_data_wajib_dan_periode_divalidasi(self):
+        response = self.client.post(self.url, {"wilayah": "", "faskes": "", "periode": 1990})
+
+        errors = response.context["form"].errors
+        self.assertEqual(set(errors), {"wilayah", "faskes", "periode"})
+        self.assertFalse(Kredensial.objects.exists())
+
+    def test_faskes_dan_periode_yang_sudah_ada_ditolak_dengan_tautan_ke_kredensial_lama(self):
+        ada = self.buat_kredensial(periode=2026)
+
+        response = self.client.post(
+            self.url, {"wilayah": self.jakarta.pk, "faskes": self.faskes.pk, "periode": 2026}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "sudah ada (versi 1)")
+        self.assertContains(response, reverse("kredensial:detail", args=[ada.pk]))
+        self.assertEqual(Kredensial.objects.count(), 1)  # tidak ada revisi otomatis
+
+    def test_detail_menampilkan_kode_dari_master_faskes(self):
+        # Dibuat langsung (tanpa baris identitas) untuk memastikan detail tetap tampil.
+        kredensial = Kredensial.objects.create(faskes=self.faskes, periode=2026, dibuat_oleh=self.admin)
+
+        response = self.client.get(reverse("kredensial:detail", args=[kredensial.pk]))
+
+        self.assertContains(response, "RS Alfa")
+        self.assertContains(response, "K001")
+        self.assertContains(response, "Draft")
+
+    def test_kode_faskes_kiriman_diabaikan(self):
+        self.client.post(
+            self.url,
+            {"wilayah": self.jakarta.pk, "faskes": self.faskes.pk, "periode": 2026, "kode_faskes": "PALSU-1"},
+        )
+        self.assertEqual(Kredensial.objects.get().kode_faskes_snapshot, "K001")

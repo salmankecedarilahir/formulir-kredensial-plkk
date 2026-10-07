@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block title %}Kredensial {{ kredensial.nama_faskes_snapshot }}{% endblock %}
+
+{% block content %}
+{% include "kredensial/_kepala.html" %}
+
+<section class="card">
+  <div class="card__head">
+    <h2>A. Identitas PLKK</h2>
+    {% if kredensial.identitas_bisa_diedit %}
+      <a class="btn btn--primary btn--sm" href="{% url 'kredensial:identitas' kredensial.pk %}">
+        {% if kredensial.identitas_lengkap %}Ubah Identitas{% else %}Isi Identitas{% endif %}
+      </a>
+    {% endif %}
+  </div>
+  <dl class="info">
+    <dt>Nama</dt><dd>{{ kredensial.nama_faskes_snapshot }}</dd>
+    <dt>Alamat</dt><dd class="pre">{{ plkk.alamat|default:"-" }}</dd>
+    <dt>Kode Pos</dt><dd>{{ plkk.kode_pos|default:"-" }}</dd>
+    <dt>Nomor Telepon</dt><dd>{{ plkk.nomor_telepon|default:"-" }}</dd>
+    <dt>Alamat e-mail</dt><dd>{{ plkk.email|default:"-" }}</dd>
+    <dt>NPWP</dt><dd>{{ plkk.npwp|default:"-" }}</dd>
+    <dt>Jenis</dt><dd>{{ plkk.get_jenis_display|default:"-" }}</dd>
+    <dt>Status Kepemilikan</dt><dd>{{ plkk.get_status_kepemilikan_display|default:"-" }}</dd>
+    <dt>Nama dokter penanggung jawab</dt><dd>{{ plkk.nama_dokter_penanggung_jawab|default:"-" }}</dd>
+    <dt>Nomor telepon dokter penanggung jawab</dt><dd>{{ plkk.nomor_telepon_dokter_penanggung_jawab|default:"-" }}</dd>
+  </dl>
+</section>
+
+<section class="card">
+  <h2>Identitas Pemilik</h2>
+  <dl class="info">
+    <dt>Nama Pemilik/Pimpinan</dt><dd>{{ pemilik.nama_pemilik_pimpinan|default:"-" }}</dd>
+    <dt>Nomor Telepon/Handphone</dt><dd>{{ pemilik.nomor_telepon|default:"-" }}</dd>
+    <dt>Alamat e-mail</dt><dd>{{ pemilik.email|default:"-" }}</dd>
+  </dl>
+</section>
+
+<a class="btn btn--ghost" href="{% url 'kredensial:dashboard' %}">Kembali ke Dashboard</a>
+{% endblock %}

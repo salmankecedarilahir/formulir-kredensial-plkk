@@ -1,0 +1,60 @@
+# ===========================================================================
+# DATA & DOKUMEN SENSITIF - TIDAK BOLEH masuk Git/GitHub
+# ===========================================================================
+
+# Dataset klaim (berisi data pribadi & kesehatan) dan hasil olahannya
+data/raw/
+data/processed/
+
+# Dokumen upload & hasil generate: izin operasional, SIP, daftar dokter, PDF export/tanda tangan
+storage/
+
+# Pengaman tambahan bila dataset terselip di luar data/raw/
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+
+# Database lokal
+*.sqlite3
+*.sqlite3-*
+*.sqlite
+*.db
+*.db-journal
+*.bak
+*.dump
+
+# Rahasia / konfigurasi lokal (contoh/placeholder tetap boleh)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ===========================================================================
+# Python / tooling
+# ===========================================================================
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+staticfiles/
+*.log
+*.tmp
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ===========================================================================
+# Template PDF resmi (templates/official/*.pdf) SENGAJA tidak di-ignore:
+# diperlukan untuk pengembangan berikutnya (repository private).
+# ===========================================================================
