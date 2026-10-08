@@ -243,7 +243,8 @@ class SDMView(View):
       - "Simpan Draft"       : pilihan manual boleh belum lengkap; daftar dokter boleh belum final.
       - "Simpan & Lanjutkan" : semua pilihan manual wajib, daftar dokter FINAL, jumlah dokter umum
                                memiliki aturan nilai (bukan 6 atau 0). Nilai Aspek (a) dihitung dan
-                               dicatat; status kredensial tidak berubah; kembali ke ringkasan.
+                               dicatat; status kredensial tidak berubah; lanjut ke halaman Aspek
+                               Sarana dan Prasarana.
     """
 
     def get(self, request, pk):
@@ -281,7 +282,7 @@ class SDMView(View):
 
         if lanjut:
             messages.success(request, services.PESAN_SDM_LANJUT)
-            return redirect("kredensial:detail", pk=kredensial.pk)
+            return redirect("sarpras:sarpras", pk=kredensial.pk)
         messages.success(request, "Draft SDM berhasil disimpan.")
         return redirect("sdm:sdm", pk=kredensial.pk)
 

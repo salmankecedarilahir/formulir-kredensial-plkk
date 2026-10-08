@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     "apps.ocr",
     "apps.scoring",
     "apps.sdm",
+    "apps.sarpras",
 ]
 
 MIDDLEWARE = [

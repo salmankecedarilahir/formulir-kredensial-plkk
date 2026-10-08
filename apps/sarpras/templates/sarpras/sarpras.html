@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+
+{% block title %}Sarana &amp; Prasarana - {{ kredensial.nama_faskes_snapshot }}{% endblock %}
+
+{% block content %}
+{% include "kredensial/_kepala.html" %}
+
+{% if form.non_field_errors %}
+  <div class="alert alert--error" role="alert">{% for error in form.non_field_errors %}{{ error }} {% endfor %}</div>
+{% endif %}
+
+<section class="card">
+  <h2>Aspek Sarana dan Prasarana <span class="muted">(bagian C formulir resmi)</span></h2>
+  <p class="field__help">
+    {{ jumlah_butir }} butir dalam {{ kelompok|length }} kelompok, urut sesuai formulir resmi. Pilih satu jawaban per butir;
+    angka di samping pilihan adalah nilai sesuai formulir. Nilai dihitung ulang oleh sistem dari jawaban yang disimpan.
+  </p>
+  <nav aria-label="Kelompok sarana dan prasarana">
+    <ol class="daftar-kelompok">
+      {% for g in kelompok %}
+        <li><a href="#kelompok-{{ g.kelompok.kode }}">{{ g.kelompok.label }}</a>
+          <span class="muted">({{ g.kelompok.butir|length }} butir)</span></li>
+      {% endfor %}
+    </ol>
+  </nav>
+  {% if jumlah_belum_dijawab %}
+    <p class="field__help">Tersimpan: {{ jumlah_belum_dijawab }} dari {{ jumlah_butir }} butir belum dijawab.</p>
+  {% endif %}
+</section>
+
+<form method="post" id="{{ ID_FORM_SARPRAS }}" novalidate>
+  {% csrf_token %}
+
+  {% for g in kelompok %}
+    <section class="card" id="kelompok-{{ g.kelompok.kode }}">
+      <div class="card__head">
+        <h2>{{ g.kelompok.label }}</h2>
+        <span class="muted">Subtotal: {% if g.hasil.nilai is None %}{{ g.hasil.subtotal_sementara }} (sementara){% else %}<strong>{{ g.hasil.nilai }}</strong>{% endif %} / maks. {{ g.kelompok.nilai_maks }}</span>
+      </div>
+      <div class="table-wrap">
+        <table class="table table--sdm">
+          <thead><tr><th>No</th><th>Kategori</th><th>Pemantauan</th><th>Nilai</th></tr></thead>
+          <tbody>
+            {% for b in g.baris %}
+              <tr class="{% if b.field.errors %}baris--error{% endif %}">
+                <td>{{ b.butir.nomor }}</td>
+                <td>{{ b.butir.label }}</td>
+                <td>
+                  <div class="radio-group radio-group--kolom" role="radiogroup" aria-label="{{ b.butir.label }}">
+                    {% for radio, pilihan in b.pilihan %}
+                      <label class="radio">{{ radio.tag }} <span>{{ pilihan.label }}</span> <span class="nilai-pilihan">{{ pilihan.nilai }}</span></label>
+                    {% endfor %}
+                  </div>
+                  {% for error in b.field.errors %}<p class="field__error" role="alert">{{ error }}</p>{% endfor %}
+                </td>
+                <td>{% if b.nilai.nilai is None %}<span class="muted">-</span>{% else %}{{ b.nilai.nilai }}{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endfor %}
+
+  <section class="card" id="ringkasan-nilai">
+    <h2>Ringkasan Nilai Aspek Sarana dan Prasarana</h2>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Kelompok</th><th>Nilai</th><th>Status</th></tr></thead>
+        <tbody>
+          {% for g in kelompok %}
+            <tr>
+              <td>{{ g.kelompok.label }}</td>
+              <td>{% if g.hasil.nilai is None %}<span class="muted">{{ g.hasil.subtotal_sementara }} (sementara)</span>{% else %}{{ g.hasil.nilai }}{% endif %} <span class="muted">/ maks. {{ g.kelompok.nilai_maks }}</span></td>
+              <td>{% if g.hasil.status == STATUS_PERLU_KONFIRMASI %}<span class="perlu-konfirmasi">PERLU KONFIRMASI</span>{% else %}{% for kode, label in LABEL_STATUS.items %}{% if kode == g.hasil.status %}{{ label }}{% endif %}{% endfor %}{% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="nilai-aspek{% if hasil_nilai.final %} nilai-aspek--final{% endif %}">
+      <span>Nilai Aspek (b) <span class="muted">/ maks. {{ hasil_nilai.nilai_maks }}</span></span>
+      {% if hasil_nilai.final %}
+        <strong class="nilai-aspek__angka">{{ hasil_nilai.nilai_aspek }}</strong>
+      {% elif hasil_nilai.status == STATUS_PERLU_KONFIRMASI %}
+        <strong class="perlu-konfirmasi">PERLU KONFIRMASI &mdash; belum dapat difinalisasi</strong>
+      {% else %}
+        <strong class="muted">Belum lengkap (subtotal sementara {{ hasil_nilai.subtotal_sementara }}, bukan nilai final)</strong>
+      {% endif %}
+    </div>
+    {% for pesan in hasil_nilai.pesan %}
+      <p class="{% if hasil_nilai.status == STATUS_PERLU_KONFIRMASI %}alert alert--warning{% else %}field__help{% endif %}">{{ pesan }}</p>
+    {% endfor %}
+    {% if aspek.nilai_aspek_b is not None %}
+      <p class="field__help">Tercatat saat Simpan &amp; Lanjutkan terakhir: <strong>{{ aspek.nilai_aspek_b }}</strong>
+        ({{ aspek.dinilai_pada|date:"d M Y H:i" }}{% if aspek.dinilai_oleh %} oleh {{ aspek.dinilai_oleh.get_username }}{% endif %}).</p>
+    {% endif %}
+    <p class="field__help">Nilai dan subtotal di halaman ini dihitung dari jawaban yang sudah disimpan. Ini subtotal bagian
+      Sarana dan Prasarana saja; pembobotan (b &times; 3), total nilai akhir, dan persentase kredensial dihitung pada tahap
+      penilaian keseluruhan (belum tersedia).</p>
+  </section>
+
+  {% if log %}
+    <section class="card">
+      <details>
+        <summary>Riwayat penyimpanan ({{ log|length }} terakhir)</summary>
+        <ul class="riwayat">
+          {% for l in log %}
+            <li>{{ l.pada|date:"d M Y H:i" }} &middot; {{ l.get_aksi_display }}{% if l.oleh %} oleh {{ l.oleh.get_username }}{% endif %}
+              &middot; {{ l.perubahan|length }} butir berubah{% if l.nilai_aspek_b is not None %} &middot; Nilai (b) {{ l.nilai_aspek_b }}{% endif %}</li>
+          {% endfor %}
+        </ul>
+      </details>
+    </section>
+  {% endif %}
+
+  <p class="field__help"><strong>Simpan Draft</strong> boleh dengan butir yang belum dijawab.
+    <strong>Simpan &amp; Lanjutkan</strong> mewajibkan semua {{ jumlah_butir }} butir dijawab.</p>
+  <div class="form-actions form-actions--split">
+    <a class="btn btn--ghost" href="{% url 'kredensial:detail' kredensial.pk %}">Kembali ke ringkasan</a>
+    <div class="form-actions__kanan">
+      <button type="submit" name="aksi" value="{{ AKSI_DRAFT }}" class="btn btn--ghost">Simpan Draft</button>
+      <button type="submit" name="aksi" value="{{ AKSI_LANJUT }}" class="btn btn--primary">Simpan &amp; Lanjutkan</button>
+    </div>
+  </div>
+</form>
+{% endblock %}

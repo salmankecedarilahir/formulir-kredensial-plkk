@@ -12,7 +12,7 @@ from apps.sdm.models import AspekSDM, JawabanSDM, KandidatDokter, StatusDaftarDo
 
 from .base import SPESIALIS, TEKS_DAFTAR_STANDAR, UMUM, SDMTestMixin, daftar_dokter_umum, jawaban_manual, teks_daftar, unggah_pdf_daftar
 
-PESAN_LANJUT = "Data SDM berhasil disimpan. Tahap Sarana dan Prasarana belum tersedia."
+PESAN_LANJUT = "Data SDM berhasil disimpan. Lanjutkan pengisian Aspek Sarana dan Prasarana."
 
 
 def pesan(response):
@@ -66,16 +66,17 @@ class HalamanSDMTests(SDMViewTestBase):
         langkah = response.context["langkah"]
         self.assertEqual([l["label"] for l in langkah][:3], ["Identitas", "Legalitas", "SDM"])
         self.assertEqual([l["aktif"] for l in langkah], [False, False, True, False, False, False])
-        self.assertEqual([l["tersedia"] for l in langkah], [True, True, True, False, False, False])
-        self.assertContains(response, "Belum tersedia", count=3)
+        self.assertEqual([l["tersedia"] for l in langkah], [True, True, True, True, False, False])
+        self.assertContains(response, "Belum tersedia", count=2)
         # Jumlah dokter TIDAK diinput manual: tidak ada field jumlah dokter.
         self.assertNotContains(response, 'name="sdm-jumlah_dokter_umum"')
         self.assertContains(response, 'name="sdm-apoteker"', count=2)
         self.assertContains(response, 'name="sdm-dokter_ruang_gawat_darurat" value="YA"')
         self.assertContains(response, 'enctype="multipart/form-data"', count=1)
 
-    def test_tidak_ada_halaman_sarana_dummy(self):
+    def test_tidak_ada_halaman_dummy_tahap_berikutnya(self):
         self.assertEqual(self.client.get(f"{self.url_detail}sarana/").status_code, 404)
+        self.assertEqual(self.client.get(f"{self.url_detail}lainnya/").status_code, 404)
 
     def test_upload_lalu_kandidat_tampil_untuk_verifikasi_tahap_1(self):
         response = self.upload_view(follow=True)
@@ -234,20 +235,22 @@ class SimpanSDMViewTests(SDMViewTestBase):
         self.assertContains(response, "Pilih Ada atau Tidak.")
         self.assertIn("Data SDM belum disimpan", semua_pesan(response))
 
-    def test_lanjut_lolos_menghitung_nilai_a_dan_kembali_ke_detail(self):
+    def test_lanjut_lolos_menghitung_nilai_a_dan_menuju_sarpras(self):
         Kredensial.objects.filter(pk=self.kredensial.pk).update(status=StatusKredensial.IN_PROGRESS)
         self.finalkan()
         response = self.kirim_sdm("simpan_lanjut", jawaban_manual(), follow=True)
 
-        self.assertEqual(response.redirect_chain, [(self.url_detail, 302)])
+        self.assertEqual(response.redirect_chain, [(reverse("sarpras:sarpras", args=[self.kredensial.pk]), 302)])
         self.assertEqual(pesan(response), [PESAN_LANJUT])
         aspek = AspekSDM.objects.get(kredensial=self.kredensial)
         # 3 dokter umum -> 1; PD + Mata -> 2; 6 + 3 + 5 manual -> 14
         self.assertEqual(aspek.nilai_aspek_a, 17)
         self.assertEqual(Kredensial.objects.get(pk=self.kredensial.pk).status, StatusKredensial.IN_PROGRESS)
         self.assertTrue(response.context["langkah"][2]["selesai"])
-        self.assertContains(response, "Aspek SDM")
-        self.assertContains(response, "Ubah SDM")
+        self.assertEqual(response.context["langkah"][3]["aktif"], True)  # halaman Sarana & Prasarana
+        detail = self.client.get(self.url_detail)
+        self.assertContains(detail, "Aspek SDM")
+        self.assertContains(detail, "Ubah SDM")
 
     def test_lanjut_ditolak_bila_dokter_umum_tepat_6_dan_ui_perlu_konfirmasi(self):
         self.finalkan(daftar_dokter_umum(6))

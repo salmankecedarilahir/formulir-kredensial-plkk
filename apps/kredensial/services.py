@@ -2,6 +2,7 @@
 
 from django.db import IntegrityError, transaction
 
+from apps.sarpras.models import AspekSarpras
 from apps.sdm.models import AspekSDM
 
 from .models import AspekLegalitas, IdentitasPemilik, IdentitasPLKK, Kredensial, StatusKredensial
@@ -62,6 +63,7 @@ def buat_kredensial(*, faskes, periode, dibuat_oleh=None):
     IdentitasPemilik.objects.create(kredensial=kredensial)
     AspekLegalitas.objects.create(kredensial=kredensial)
     AspekSDM.objects.create(kredensial=kredensial)
+    AspekSarpras.objects.create(kredensial=kredensial)
     return kredensial
 
 

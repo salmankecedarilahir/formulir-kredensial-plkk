@@ -50,7 +50,7 @@ PESAN_TERKUNCI_TAHAP_1 = (
     "Daftar dokter sudah dikonfirmasi pada Verifikasi Tahap 1. Pilih \"Kembali ke Verifikasi Tahap 1\" "
     "untuk mengubahnya."
 )
-PESAN_SDM_LANJUT = "Data SDM berhasil disimpan. Tahap Sarana dan Prasarana belum tersedia."
+PESAN_SDM_LANJUT = "Data SDM berhasil disimpan. Lanjutkan pengisian Aspek Sarana dan Prasarana."
 LABEL_YA_TENAGA_KESEHATAN = "Ada"
 LABEL_YA_LAINNYA = "Ya"
 

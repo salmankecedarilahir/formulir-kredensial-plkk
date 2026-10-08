@@ -1,11 +1,12 @@
 """Daftar langkah (progress step) alur kredensial.
 
-Tahap 4: "Identitas", "Legalitas", dan "SDM" aktif; langkah lain tampil tetapi
-dinonaktifkan ("Belum tersedia") dan belum memiliki halaman.
+Tahap 5: "Identitas", "Legalitas", "SDM", dan "Sarana & Prasarana" aktif; langkah lain
+tampil tetapi dinonaktifkan ("Belum tersedia") dan belum memiliki halaman.
 """
 
 from dataclasses import dataclass
 
+from apps.sarpras.services import sarpras_lengkap
 from apps.sdm.services import sdm_lengkap
 
 from .legalitas import legalitas_lengkap
@@ -22,7 +23,7 @@ LANGKAH = (
     Langkah("identitas", "Identitas", "kredensial:identitas"),
     Langkah("legalitas", "Legalitas", "kredensial:legalitas"),
     Langkah("sdm", "SDM", "sdm:sdm"),
-    Langkah("sarana", "Sarana & Prasarana"),
+    Langkah("sarana", "Sarana & Prasarana", "sarpras:sarpras"),
     Langkah("lainnya", "Aspek Lainnya"),
     Langkah("review", "Review"),
 )
@@ -37,6 +38,9 @@ def _selesai(kredensial, kode):
     if kode == "sdm":
         # Daftar dokter FINAL + semua pilihan manual + Nilai Aspek (a) dapat difinalisasi.
         return sdm_lengkap(kredensial)
+    if kode == "sarana":
+        # Semua butir Sarpras terjawab + Nilai Aspek (b) dapat difinalisasi.
+        return sarpras_lengkap(kredensial)
     return False
 
 
