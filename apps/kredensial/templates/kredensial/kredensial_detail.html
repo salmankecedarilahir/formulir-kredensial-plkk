@@ -106,5 +106,24 @@
   </dl>
 </section>
 
+<section class="card">
+  <div class="card__head">
+    <h2>Aspek Lainnya</h2>
+    {% if kredensial.formulir_bisa_diedit %}
+      <a class="btn btn--primary btn--sm" href="{% url 'aspek_lainnya:aspek_lainnya' kredensial.pk %}">
+        {% if langkah.4.selesai %}Ubah Aspek Lainnya{% else %}Isi Aspek Lainnya{% endif %}
+      </a>
+    {% endif %}
+  </div>
+  <dl class="info">
+    {% for b in nilai_lainnya.butir %}
+      <dt>{{ b.label }}</dt>
+      <dd>{% if b.nilai is None %}<span class="muted">-</span>{% else %}{{ b.keterangan }} <span class="muted">(nilai {{ b.nilai }})</span>{% endif %}</dd>
+    {% endfor %}
+    <dt>Nilai Aspek (c)</dt>
+    <dd>{% if nilai_lainnya.final %}{{ nilai_lainnya.nilai_aspek }} <span class="muted">/ maks. {{ nilai_lainnya.nilai_maks }}</span>{% elif nilai_lainnya.status == "NEEDS_REVIEW" %}<span class="perlu-konfirmasi">PERLU KONFIRMASI</span> <span class="muted">{{ nilai_lainnya.pesan|join:"; " }}</span>{% else %}<span class="muted">Belum lengkap ({{ aspek_lainnya.belum_dijawab|length }} butir belum dijawab)</span>{% endif %}</dd>
+  </dl>
+</section>
+
 <a class="btn btn--ghost" href="{% url 'kredensial:dashboard' %}">Kembali ke Dashboard</a>
 {% endblock %}

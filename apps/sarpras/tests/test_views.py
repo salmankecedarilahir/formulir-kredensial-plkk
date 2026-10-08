@@ -12,7 +12,7 @@ from apps.sarpras.models import AspekSarpras, LogSarpras
 
 from .base import BELUM, SarprasTestMixin, jawaban, jawaban_maks, jawaban_min
 
-PESAN_LANJUT = "Data Sarana dan Prasarana berhasil disimpan. Tahap Aspek Lainnya belum tersedia."
+PESAN_LANJUT = "Data Sarana dan Prasarana berhasil disimpan. Lanjutkan pengisian Aspek Lainnya."
 
 
 def pesan(response):
@@ -72,24 +72,23 @@ class HalamanSarprasTests(SarprasViewTestBase):
             self.assertContains(response, benar)
             self.assertNotContains(response, salah)
 
-    def test_stepper_sarpras_aktif_dan_tahap_lainnya_belum_tersedia(self):
+    def test_stepper_sarpras_aktif_aspek_lainnya_tersedia_review_belum(self):
         response = self.client.get(self.url)
         langkah = response.context["langkah"]
         self.assertEqual(
             [l["label"] for l in langkah], ["Identitas", "Legalitas", "SDM", "Sarana & Prasarana", "Aspek Lainnya", "Review"]
         )
         self.assertEqual([l["aktif"] for l in langkah], [False, False, False, True, False, False])
-        self.assertEqual([l["tersedia"] for l in langkah], [True, True, True, True, False, False])
-        self.assertEqual([l["keterangan"] for l in langkah][4:], ["Belum tersedia", "Belum tersedia"])
+        self.assertEqual([l["tersedia"] for l in langkah], [True, True, True, True, True, False])  # Tahap 6
+        self.assertEqual([l["keterangan"] for l in langkah][4:], ["Belum lengkap", "Belum tersedia"])
         self.assertContains(response, 'aria-current="step"', count=1)
-        self.assertContains(response, 'aria-disabled="true"', count=2)
-        for url_name in ("kredensial:identitas", "kredensial:legalitas", "sdm:sdm"):
+        self.assertContains(response, 'aria-disabled="true"', count=1)
+        for url_name in ("kredensial:identitas", "kredensial:legalitas", "sdm:sdm", "aspek_lainnya:aspek_lainnya"):
             self.assertContains(response, f'href="{reverse(url_name, args=[self.kredensial.pk])}"')
-        self.assertNotContains(response, "/lainnya/")
         self.assertNotContains(response, "/review/")
 
-    def test_tidak_ada_halaman_aspek_lainnya_dummy(self):
-        for path in ("lainnya", "aspek-lainnya", "review"):
+    def test_tidak_ada_halaman_review_dummy(self):
+        for path in ("lainnya", "review"):
             self.assertEqual(self.client.get(f"{self.url_detail}{path}/").status_code, 404)
 
 
@@ -174,11 +173,12 @@ class SimpanLanjutkanTests(SarprasViewTestBase):
         response = self.kirim("simpan_lanjut")
         self.assertEqual(len(response.context["form"].errors), 42)
 
-    def test_lanjut_berhasil_menghitung_b_status_tetap_dan_kembali_ke_detail(self):
+    def test_lanjut_berhasil_menghitung_b_status_tetap_dan_menuju_aspek_lainnya(self):
         Kredensial.objects.filter(pk=self.kredensial.pk).update(status=StatusKredensial.IN_PROGRESS)
         response = self.kirim("simpan_lanjut", jawaban_maks(), follow=True)
 
-        self.assertEqual(response.redirect_chain, [(self.url_detail, 302)])
+        # Tahap 6: Simpan & Lanjutkan Sarpras kini menuju halaman Aspek Lainnya.
+        self.assertEqual(response.redirect_chain, [(reverse("aspek_lainnya:aspek_lainnya", args=[self.kredensial.pk]), 302)])
         self.assertEqual(pesan(response), [PESAN_LANJUT])
         aspek = self.muat()
         self.assertEqual(aspek.nilai_aspek_b, 57)
@@ -187,9 +187,11 @@ class SimpanLanjutkanTests(SarprasViewTestBase):
         langkah = response.context["langkah"]
         self.assertTrue(langkah[3]["selesai"])
         self.assertEqual(langkah[3]["keterangan"], "Lengkap")
-        self.assertContains(response, "Aspek Sarana dan Prasarana")
-        self.assertContains(response, "Ubah Sarana &amp; Prasarana")
-        self.assertContains(response, "57 <span class=\"muted\">/ maks. 57</span>", html=False)
+        self.assertEqual([l["aktif"] for l in langkah], [False, False, False, False, True, False])
+        detail = self.client.get(self.url_detail)
+        self.assertContains(detail, "Aspek Sarana dan Prasarana")
+        self.assertContains(detail, "Ubah Sarana &amp; Prasarana")
+        self.assertContains(detail, "57 <span class=\"muted\">/ maks. 57</span>", html=False)
         # Tidak ada scoring keseluruhan pada tahap ini.
         for teks in ("319", "Nilai Kredensial", "Total Nilai Akhir", "Kategori A"):
             self.assertNotContains(response, teks)

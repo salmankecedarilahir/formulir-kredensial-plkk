@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     "apps.scoring",
     "apps.sdm",
     "apps.sarpras",
+    "apps.aspek_lainnya",
 ]
 
 MIDDLEWARE = [

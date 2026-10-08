@@ -1,7 +1,7 @@
 # Arsitektur — Kredensial PLKK Rumah Sakit
 
 Dokumen ini mencatat fondasi yang sudah dibuat (Tahap 1, 1.5, 2: identitas, 3: legalitas, 4: SDM,
-5: sarana & prasarana) dan
+5: sarana & prasarana, 6: aspek lainnya) dan
 bagaimana fitur berikutnya akan menempel tanpa perubahan arsitektur besar. Bagian
 "rencana" **belum diimplementasikan**.
 
@@ -50,7 +50,8 @@ yang tidak pernah melangkah lebih jauh dan tidak memundurkan status.
 | `ocr` | engine lokal tanpa DB: text layer PDF (pypdf), Tesseract CLI, render PDF scan (pypdfium2), parser field, parser daftar dokter | - |
 | `sdm` | `AspekSDM`, `KandidatDokter`, `VerifikasiDaftarDokter`, `DokterTerverifikasi`, `LogDaftarDokter`, katalog 17 spesialisasi, deteksi duplikat, services verifikasi dua tahap, halaman SDM & Review Final | tautan dokter ↔ SIP (dikonfirmasi admin) |
 | `sarpras` | `AspekSarpras`, `LogSarpras`, katalog 42 butir (`katalog.py`: butir, pilihan, nilai), services, halaman Sarana & Prasarana | - |
-| `scoring` | `sdm.py`: nilai jumlah dokter umum, Ada/Tidak, Nilai Aspek SDM (a); `sarpras.py`: Nilai Aspek Sarpras (b) — fungsi murni | lainnya, bobot ×4/×3/×2, /319, kategori |
+| `aspek_lainnya` | `AspekLainnya`, `LogAspekLainnya`, katalog 4 butir (`katalog.py`), services, halaman Aspek Lainnya | - |
+| `scoring` | `sdm.py`: nilai jumlah dokter umum, Ada/Tidak, Nilai Aspek SDM (a); `sarpras.py`: Nilai Aspek Sarpras (b); `aspek_lainnya.py`: Nilai Aspek Lainnya (c) — fungsi murni | bobot ×4/×3/×2, /319, kategori |
 
 ## 4. Skema saat ini
 
@@ -147,6 +148,15 @@ LogSarpras (sarpras_logsarpras)                    APPEND-ONLY jejak audit
   kredensial_id (PROTECT), aksi (SIMPAN_DRAFT|SIMPAN_LANJUT), perubahan (JSON {butir: [lama, baru]}),
   nilai_aspek_b, nilai_sebelumnya, oleh_id, pada
 
+AspekLainnya (aspek_lainnya_aspeklainnya)          1—1 Kredensial (CASCADE), related_name aspek_lainnya
+  standar_pelayanan, prosedur_administrasi_pelaporan, kesediaan_aplikasi_plkk, kesediaan_logo_media_informasi
+    (masing-masing BELUM_DIJAWAB | TIDAK | YA; CHECK per butir), nilai_aspek_c, rincian_nilai (JSON),
+  dinilai_pada, dinilai_oleh_id, diperbarui_oleh_id, created_at, updated_at
+
+LogAspekLainnya (aspek_lainnya_logaspeklainnya)    APPEND-ONLY jejak audit
+  kredensial_id (PROTECT), aksi (SIMPAN_DRAFT|SIMPAN_LANJUT), perubahan (JSON {butir: [lama, baru]}),
+  nilai_aspek_c, nilai_sebelumnya, oleh_id, pada
+
 User (accounts_user) — turunan AbstractUser
 ```
 
@@ -164,10 +174,12 @@ Semua model baru mengacu ke `Kredensial`, sehingga tidak ada perubahan pada mode
   `JenisDokumen` + subfolder; PDF export dan PDF bertanda tangan tetap entri berbeda.
 - **Aspek SDM**: sudah dibuat pada Tahap 4 (bagian 15, app `sdm`).
 - **Aspek Sarana dan Prasarana**: sudah dibuat pada Tahap 5 (bagian 16, app `sarpras`).
+- **Aspek Lainnya**: sudah dibuat pada Tahap 6 (bagian 17, app `aspek_lainnya`).
 - **Audit trail**: model log perubahan (siapa, kapan, field, nilai lama → nilai baru)
   untuk koreksi data hasil OCR dan perubahan status.
 - **Scoring** (`scoring`): fungsi murni. Nilai Aspek SDM (a) sudah ada di `scoring/sdm.py` (Tahap 4),
-  Nilai Aspek Sarpras (b) di `scoring/sarpras.py` (Tahap 5);
+  Nilai Aspek Sarpras (b) di `scoring/sarpras.py` (Tahap 5), Nilai Aspek Lainnya (c) di
+  `scoring/aspek_lainnya.py` (Tahap 6);
   berikutnya `nilai_tertimbang(a, b, c)` (bobot SDM ×4, Sarana ×3, Lainnya ×2),
   `persentase_kredensial(total)` (= total / 319 × 100%). Hasil perhitungan disimpan
   sebagai snapshot pada kredensial saat review.
@@ -520,6 +532,9 @@ Aturan legalitas Tahap 3 tidak berubah.
 12. **Tahap 5 — perlu dikonfirmasi:** (a) Tempat parkir = satu pilihan dari empat (bukan dijumlahkan);
     (b) "Dokumen SPPL" cukup jawaban Ya/Tidak tanpa upload; (c) salah ketik "kendaran", "adminitrasi",
     "kepuasaan" ditulis benar di UI. Tidak ada aturan nilai Sarpras yang berstatus PERLU KONFIRMASI (bagian 16).
+13. **Tahap 6:** tidak ada aturan nilai Aspek Lainnya yang berstatus PERLU KONFIRMASI dan tidak ditemukan salah
+    ketik pada bagian D. Catatan kecil: bagian D tidak memiliki baris judul tabel (Kategori/Pemantauan/Bobot/Nilai);
+    angka di samping pilihan diperlakukan sebagai nilai pilihan, sama seperti bagian C (bagian 17).
 
 ## 15. Aspek SDM, daftar dokter aktif, dan verifikasi dua tahap (Tahap 4)
 
@@ -598,7 +613,7 @@ Nilai b hanya final bila semua butir final.
 
 **Alur.** Simpan Draft: boleh kosong/sebagian, nilai tercatat dikosongkan. Simpan & Lanjutkan: 42 butir wajib,
 tidak ada NEEDS_REVIEW; Nilai Aspek (b) dihitung ulang di server lalu dicatat (`nilai_aspek_b`,
-`rincian_nilai`, `dinilai_pada/oleh`); status kredensial tidak berubah; kembali ke ringkasan. SDM "Simpan &
+`rincian_nilai`, `dinilai_pada/oleh`); status kredensial tidak berubah; sejak Tahap 6 lanjut ke halaman Aspek Lainnya. SDM "Simpan &
 Lanjutkan" kini menuju halaman Sarpras (aturan SDM tidak berubah). Kredensial lama mendapat baris kosong
 lewat migrasi `sarpras.0002`; `buat_kredensial` membuatnya untuk kredensial baru.
 
@@ -615,3 +630,38 @@ Admin Django hanya-baca. Audit: `LogSarpras` append-only (perubahan lama → bar
 dari empat (RS dengan parkir roda dua dan empat memilih "roda dua dan empat" = 2, bukan 1 + 1); konsisten dengan
 maks. 2 per butir dan total 319. (b) Butir 8 "Dokumen SPPL" hanya dijawab Ya/Tidak; tidak ada upload dokumen
 pada Tahap 5. (c) "Akses jalan" hanya punya dua pilihan (Satu arah/Dua arah) sesuai formulir.
+
+## 17. Aspek Lainnya (Tahap 6)
+
+**Sumber.** Bagian "D. ASPEK LAINNYA" template PDF resmi (halaman 4), dibaca dengan pypdf/pdftotext dan dicek
+visual. Test `apps/aspek_lainnya/tests/test_katalog.py` mem-parse bagian D dari PDF resmi dan membandingkannya
+dengan katalog (nomor, redaksi, pilihan, nilai).
+
+| No | Butir | Pilihan |
+|---|---|---|
+| 1 | Standar pelayanan | Tidak 0, Ya 2 |
+| 2 | Prosedur administrasi dan pelaporan | Tidak 0, Ya 2 |
+| 3 | Kesediaan menggunakan aplikasi PLKK | Tidak 0, Ya 2 |
+| 4 | Kesediaan memasang logo PLKK dan media informasi | Tidak 0, Ya 2 |
+
+**Nilai Aspek (c) = jumlah nilai pilihan terpilih, maksimum 8.** Cek silang (hanya konsistensi, tidak
+diimplementasikan): 33 × 4 + 57 × 3 + 8 × 2 = 319.
+
+**Struktur.** Sama dengan Sarpras. `apps/aspek_lainnya/katalog.py` adalah satu-satunya definisi butir/pilihan/
+nilai (memakai dataclass `Butir`/`Pilihan` dari katalog Sarpras); model, form, aturan nilai, dan template membacanya.
+`AspekLainnya` menyimpan satu kolom per butir: `BELUM_DIJAWAB` atau kode pilihan butir itu (form + service + CHECK
+database). `apps/scoring/aspek_lainnya.py` memakai `nilai_butir` Sarpras: belum dijawab = BELUM_LENGKAP (bukan 0),
+pilihan tanpa nilai = NEEDS_REVIEW (tidak ada pada formulir saat ini). Nilai c hanya final bila semua butir final.
+
+**Alur.** Simpan Draft: boleh kosong/sebagian/lengkap; nilai tercatat dikosongkan. Simpan & Lanjutkan: 4 butir
+wajib, tidak ada NEEDS_REVIEW; nilai c dihitung ulang di server lalu dicatat (`nilai_aspek_c`, `rincian_nilai`,
+`dinilai_pada/oleh`); status kredensial tidak berubah; kembali ke ringkasan ("Tahap Review belum tersedia").
+Sarpras "Simpan & Lanjutkan" kini menuju halaman Aspek Lainnya (aturan Sarpras tidak berubah). Kredensial lama
+mendapat baris kosong lewat migrasi `aspek_lainnya.0002`; `buat_kredensial` membuatnya untuk kredensial baru.
+
+**Keamanan.** Admin-only (middleware). Kredensial dari URL (`/kredensial/<pk>/aspek-lainnya/`, lain → 404);
+field POST di luar katalog (id kredensial, nilai/skor/subtotal) tidak dibaca; kode pilihan di luar pilihan butir
+dan lebih dari satu nilai untuk satu butir ditolak ("Pilihan tidak valid."), juga saat Simpan Draft. Kredensial
+di luar DRAFT/IN_PROGRESS dikunci (view mengalihkan ke ringkasan, service menolak). Admin Django hanya-baca.
+Audit: `LogAspekLainnya` append-only (perubahan lama → baru, nilai, siapa, kapan); draft tanpa perubahan tidak
+dicatat (pola sama dengan `LogSarpras`).

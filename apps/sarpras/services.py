@@ -18,7 +18,7 @@ from apps.scoring import sarpras as aturan
 from . import katalog
 from .models import AksiLogSarpras, AspekSarpras, LogSarpras
 
-PESAN_SARPRAS_LANJUT = "Data Sarana dan Prasarana berhasil disimpan. Tahap Aspek Lainnya belum tersedia."
+PESAN_SARPRAS_LANJUT = "Data Sarana dan Prasarana berhasil disimpan. Lanjutkan pengisian Aspek Lainnya."
 PESAN_PILIHAN_TIDAK_VALID = "Pilihan tidak valid."
 PESAN_WAJIB = "Pilih salah satu jawaban."
 

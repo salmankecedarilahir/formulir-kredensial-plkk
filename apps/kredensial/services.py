@@ -2,6 +2,7 @@
 
 from django.db import IntegrityError, transaction
 
+from apps.aspek_lainnya.models import AspekLainnya
 from apps.sarpras.models import AspekSarpras
 from apps.sdm.models import AspekSDM
 
@@ -33,7 +34,7 @@ def _kredensial_terakhir(faskes, periode):
 
 @transaction.atomic
 def buat_kredensial(*, faskes, periode, dibuat_oleh=None):
-    """Buat draft kredensial (versi 1) beserta baris identitas, aspek legalitas, dan aspek SDM kosongnya.
+    """Buat draft kredensial (versi 1) beserta baris identitas dan aspek (legalitas, SDM, Sarpras, lainnya) kosongnya.
 
     Menolak faskes yang ditandai bukan rumah sakit, dan faskes + periode yang
     sudah memiliki kredensial (revisi tidak pernah dibuat otomatis).
@@ -64,6 +65,7 @@ def buat_kredensial(*, faskes, periode, dibuat_oleh=None):
     AspekLegalitas.objects.create(kredensial=kredensial)
     AspekSDM.objects.create(kredensial=kredensial)
     AspekSarpras.objects.create(kredensial=kredensial)
+    AspekLainnya.objects.create(kredensial=kredensial)
     return kredensial
 
 

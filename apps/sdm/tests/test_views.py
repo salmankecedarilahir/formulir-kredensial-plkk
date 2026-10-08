@@ -66,8 +66,8 @@ class HalamanSDMTests(SDMViewTestBase):
         langkah = response.context["langkah"]
         self.assertEqual([l["label"] for l in langkah][:3], ["Identitas", "Legalitas", "SDM"])
         self.assertEqual([l["aktif"] for l in langkah], [False, False, True, False, False, False])
-        self.assertEqual([l["tersedia"] for l in langkah], [True, True, True, True, False, False])
-        self.assertContains(response, "Belum tersedia", count=2)
+        self.assertEqual([l["tersedia"] for l in langkah], [True, True, True, True, True, False])
+        self.assertContains(response, "Belum tersedia", count=1)
         # Jumlah dokter TIDAK diinput manual: tidak ada field jumlah dokter.
         self.assertNotContains(response, 'name="sdm-jumlah_dokter_umum"')
         self.assertContains(response, 'name="sdm-apoteker"', count=2)
