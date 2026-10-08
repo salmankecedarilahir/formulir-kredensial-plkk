@@ -87,5 +87,24 @@
   </dl>
 </section>
 
+<section class="card">
+  <div class="card__head">
+    <h2>Aspek Sarana dan Prasarana</h2>
+    {% if kredensial.formulir_bisa_diedit %}
+      <a class="btn btn--primary btn--sm" href="{% url 'sarpras:sarpras' kredensial.pk %}">
+        {% if langkah.3.selesai %}Ubah Sarana &amp; Prasarana{% else %}Isi Sarana &amp; Prasarana{% endif %}
+      </a>
+    {% endif %}
+  </div>
+  <dl class="info">
+    {% for k in nilai_sarpras.kelompok %}
+      <dt>{{ k.label }}</dt>
+      <dd>{% if k.nilai is None %}<span class="muted">Belum lengkap</span>{% else %}{{ k.nilai }}{% endif %} <span class="muted">/ maks. {{ k.nilai_maks }}</span></dd>
+    {% endfor %}
+    <dt>Nilai Aspek (b)</dt>
+    <dd>{% if nilai_sarpras.final %}{{ nilai_sarpras.nilai_aspek }} <span class="muted">/ maks. {{ nilai_sarpras.nilai_maks }}</span>{% elif nilai_sarpras.status == "NEEDS_REVIEW" %}<span class="perlu-konfirmasi">PERLU KONFIRMASI</span> <span class="muted">{{ nilai_sarpras.pesan|join:"; " }}</span>{% else %}<span class="muted">Belum lengkap ({{ aspek_sarpras.belum_dijawab|length }} butir belum dijawab)</span>{% endif %}</dd>
+  </dl>
+</section>
+
 <a class="btn btn--ghost" href="{% url 'kredensial:dashboard' %}">Kembali ke Dashboard</a>
 {% endblock %}

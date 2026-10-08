@@ -18,5 +18,6 @@ urlpatterns = [
     path("faskes/", include("apps.faskes.urls")),
     path("kredensial/<int:pk>/legalitas/dokumen/", include("apps.documents.urls")),
     path("kredensial/<int:pk>/sdm/", include("apps.sdm.urls")),
+    path("kredensial/<int:pk>/sarana-prasarana/", include("apps.sarpras.urls")),
     path("", include("apps.kredensial.urls")),
 ]

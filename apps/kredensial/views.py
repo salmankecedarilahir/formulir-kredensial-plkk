@@ -13,6 +13,8 @@ from apps.documents.models import Dokumen, JenisDokumen, StatusEkstraksi, Verifi
 from apps.documents.services import PESAN_OCR_GAGAL, info_durasi_ekstraksi, nilai_awal_koreksi
 from apps.faskes.models import Faskes, ScopeRumahSakit, Wilayah
 from apps.ocr.parsers import LABEL_DASAR
+from apps.sarpras import services as sarpras_services
+from apps.sarpras.models import AspekSarpras
 from apps.sdm import services as sdm_services
 
 from . import legalitas, services
@@ -80,7 +82,7 @@ def _ambil_kredensial(pk):
 
 
 class KredensialDetailView(View):
-    """Ringkasan kredensial: info faskes/periode/status, stepper, identitas, legalitas, dan SDM tersimpan."""
+    """Ringkasan kredensial: info faskes/periode/status, stepper, identitas, legalitas, SDM, dan Sarpras tersimpan."""
 
     def get(self, request, pk):
         kredensial = _ambil_kredensial(pk)
@@ -90,6 +92,7 @@ class KredensialDetailView(View):
         masalah = legalitas.masalah_jawaban_tersimpan(kredensial, evaluasi=evaluasi)
         aspek_sdm = sdm_services.aspek_sdm(kredensial)
         ringkasan_sdm = sdm_services.ringkasan_final(aspek_sdm)
+        aspek_sarpras = getattr(kredensial, "aspek_sarpras", None) or AspekSarpras(kredensial=kredensial)
         context = {
             "kredensial": kredensial,
             "langkah": susun_langkah(kredensial),
@@ -110,6 +113,8 @@ class KredensialDetailView(View):
             "aspek_sdm": aspek_sdm,
             "ringkasan_sdm": ringkasan_sdm,
             "nilai_sdm": sdm_services.evaluasi_sdm(kredensial, aspek=aspek_sdm, ringkasan=ringkasan_sdm),
+            "aspek_sarpras": aspek_sarpras,
+            "nilai_sarpras": sarpras_services.evaluasi_sarpras(aspek=aspek_sarpras),
         }
         return render(request, "kredensial/kredensial_detail.html", context)
 

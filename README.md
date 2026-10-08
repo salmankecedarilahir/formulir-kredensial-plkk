@@ -3,15 +3,16 @@
 Website lokal (Django) untuk digitalisasi **Formulir Kredensial PLKK Rumah Sakit**.
 MVP hanya digunakan oleh **admin** dan dijalankan di **localhost** melalui browser.
 
-> **Status: Tahap 4 — Aspek SDM + OCR daftar dokter aktif + verifikasi dua tahap.** Sudah ada:
+> **Status: Tahap 5 — Aspek Sarana dan Prasarana.** Sudah ada:
 > login admin, dashboard, master wilayah & faskes dengan klasifikasi cakupan rumah sakit, command
 > import Excel, validasi template PDF resmi, "Buat Kredensial Baru", halaman Identitas, snapshot
 > faskes, versi kredensial, halaman Aspek Legalitas (8 butir) dengan dokumen Izin Operasional & SIP,
 > **halaman Aspek SDM: upload daftar dokter aktif (multi-page/multi-file), ekstraksi/OCR lokal,
 > kandidat dokter, Verifikasi Tahap 1, Review Final, Verifikasi Tahap 2, perhitungan jumlah dokter
 > umum/spesialis dari daftar final, pilihan manual tenaga kesehatan/tenaga lainnya/sertifikasi, dan
-> subtotal Nilai Aspek (a)**.
-> Belum ada: sarana & prasarana, aspek lainnya, scoring keseluruhan (a × 4, /319, kategori), export
+> subtotal Nilai Aspek (a)**, dan **halaman Aspek Sarana dan Prasarana (42 butir dalam 5 kelompok
+> sesuai formulir) dengan subtotal Nilai Aspek (b)**.
+> Belum ada: aspek lainnya, scoring keseluruhan (a × 4, b × 3, /319, kategori), export
 > PDF, upload PDF bertanda tangan. Rancangan dan keputusan ada di [docs/ARSITEKTUR.md](docs/ARSITEKTUR.md).
 
 ---
@@ -74,6 +75,8 @@ Dashboard → Buat Kredensial Baru → pilih Wilayah → pilih Faskes → Kode F
   → isi Identitas PLKK dan Identitas Pemilik → Simpan Draft  atau  Simpan & Lanjutkan
   → halaman Aspek Legalitas (/kredensial/<id>/legalitas/) → Simpan Draft  atau  Simpan & Lanjutkan
   → halaman Aspek SDM (/kredensial/<id>/sdm/) → Simpan Draft  atau  Simpan & Lanjutkan
+  → halaman Aspek Sarana & Prasarana (/kredensial/<id>/sarana-prasarana/) → Simpan Draft  atau  Simpan & Lanjutkan
+  → kembali ke ringkasan (Aspek Lainnya belum tersedia)
 ```
 
 - **Simpan Draft**: menyimpan tanpa harus lengkap; tetap di halaman Identitas; status tetap `DRAFT`.
@@ -84,7 +87,7 @@ Dashboard → Buat Kredensial Baru → pilih Wilayah → pilih Faskes → Kode F
 - Nama faskes pada Identitas PLKK otomatis dari faskes yang dipilih dan tidak dapat diubah;
   Kode Faskes tampil di bagian atas halaman sebagai metadata kredensial.
 - Untuk faskes + periode yang sama, kredensial tidak dibuat dua kali (revisi/versi belum tersedia).
-- Langkah Sarana & Prasarana, Aspek Lainnya, dan Review tampil sebagai "Belum tersedia".
+- Langkah Aspek Lainnya dan Review tampil sebagai "Belum tersedia".
   Langkah yang lengkap diberi tanda ✓.
 
 ## 3c. Aspek Legalitas & dokumen (Tahap 3)
@@ -167,9 +170,30 @@ Upload daftar dokter (PDF multi-page / JPG / JPEG / PNG; boleh beberapa file)
 - **Simpan Draft**: boleh belum upload, OCR belum selesai, tahap 1/2 belum selesai, pilihan belum lengkap.
 - **Simpan & Lanjutkan**: semua pilihan manual dijawab, daftar dokter FINAL, jumlah dokter umum bukan 6
   (atau 0). Bila lolos, Nilai Aspek (a) dihitung dan dicatat, status kredensial tidak berubah, lalu
-  kembali ke ringkasan: "Data SDM berhasil disimpan. Tahap Sarana dan Prasarana belum tersedia."
+  lanjut ke halaman Sarana dan Prasarana: "Data SDM berhasil disimpan. Lanjutkan pengisian Aspek Sarana dan Prasarana."
 - Hanya subtotal **Nilai Aspek (a)** yang dihitung. a × 4, total nilai akhir, /319, dan kategori
   belum dibuat (tahap scoring keseluruhan).
+
+## 3f. Aspek Sarana dan Prasarana (Tahap 5)
+
+Halaman `/kredensial/<id>/sarana-prasarana/` berisi **42 butir** bagian "C. Aspek Sarana dan Prasarana"
+formulir resmi, dikelompokkan persis seperti formulir: **Bangunan** (8), **Ruangan** (19), **Prasarana di
+ruang tunggu** (9), **Prasarana lainnya** (3), **Layanan tambahan lainnya** (3). Setiap butir memiliki satu
+jawaban (radio); angka di samping pilihan adalah nilai menurut formulir. Pilihan selain Tidak/Ya:
+Kepemilikan (Sewa/Pinjam Pakai 0, Milik 1), Akses jalan (Satu arah 0, Dua arah 1), Tempat parkir (Tidak ada 0,
+roda dua 1, roda empat 1, roda dua dan empat 2).
+
+- **Nilai Aspek (b)** = jumlah nilai pilihan terpilih; **maksimum 57** (Bangunan 10, Ruangan 27, Prasarana
+  ruang tunggu 10, Prasarana lainnya 6, Layanan tambahan 4). Nilai selalu dihitung ulang di server dari kode
+  jawaban; angka dari browser tidak dipakai.
+- **Simpan Draft**: boleh kosong/sebagian; tidak mengisi nilai untuk butir yang belum dijawab; subtotal yang
+  tampil hanya "sementara".
+- **Simpan & Lanjutkan**: semua 42 butir wajib dijawab. Bila lolos, Nilai Aspek (b) dicatat, status
+  kredensial tidak berubah, lalu kembali ke ringkasan: "Data Sarana dan Prasarana berhasil disimpan. Tahap
+  Aspek Lainnya belum tersedia."
+- Setiap penyimpanan tercatat di **Log Sarana dan Prasarana** (butir yang berubah lama → baru, siapa,
+  kapan); dapat dilihat di Admin Data (hanya-baca) dan ringkas di halaman Sarpras.
+- Hanya subtotal **(b)** yang dihitung; b × 3, total nilai akhir, /319, dan kategori belum dibuat.
 
 ## 3d. OCR lokal (Tesseract) — opsional
 
@@ -257,8 +281,8 @@ Ganti nilai di settings **hanya** bila ada template resmi versi baru.
 ```
 
 Sebagian besar test memakai file Excel sintetis di folder temporary. Test bertag
-`dataset_asli` membaca dataset asli, dan satu test di `apps/documents` membaca PDF resmi;
-keduanya hanya membaca dan otomatis dilewati bila file tidak tersedia. Test dokumen memakai
+`dataset_asli` membaca dataset asli, sedangkan satu test di `apps/documents` dan satu di `apps/sarpras`
+(pembanding katalog Sarpras dengan bagian C formulir) membaca PDF resmi; semuanya hanya membaca dan otomatis dilewati bila file tidak tersedia. Test dokumen memakai
 PDF/JPG/PNG **sintetis** yang dibuat saat test berjalan, storage di folder temporary, dan
 ekstraktor palsu (tidak bergantung pada OCR engine). Test daftar dokter hanya memakai nama dokter
 **fiktif** (mis. "dr. Andi Fiktif"). Test bertag `ocr_engine` memakai Tesseract
@@ -283,10 +307,13 @@ apps/
                         template PDF resmi
   ocr/                  engine ekstraksi lokal tanpa database: text layer PDF, Tesseract CLI,
                         render PDF scan, parser field, parser daftar dokter (parser_daftar_dokter.py)
-  scoring/              aturan nilai murni: sdm.py (Nilai Aspek SDM a); scoring keseluruhan menyusul
+  scoring/              aturan nilai murni: sdm.py (Nilai Aspek SDM a), sarpras.py (Nilai Aspek Sarpras b);
+                        scoring keseluruhan menyusul
   sdm/                  AspekSDM, KandidatDokter, VerifikasiDaftarDokter (snapshot Tahap 1/final),
                         DokterTerverifikasi, LogDaftarDokter; katalog 17 spesialisasi, deteksi duplikat,
                         services alur dua tahap, halaman SDM & Review Final
+  sarpras/              AspekSarpras, LogSarpras; katalog 42 butir/pilihan/nilai (katalog.py), services,
+                        halaman Sarana & Prasarana
 data/
   raw/                  dataset asli (manual, tidak masuk Git)
   processed/            hasil olahan dataset (jika diperlukan)

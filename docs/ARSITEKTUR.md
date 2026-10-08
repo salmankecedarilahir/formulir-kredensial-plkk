@@ -1,6 +1,7 @@
 # Arsitektur — Kredensial PLKK Rumah Sakit
 
-Dokumen ini mencatat fondasi yang sudah dibuat (Tahap 1, 1.5, 2: identitas, 3: legalitas, 4: SDM) dan
+Dokumen ini mencatat fondasi yang sudah dibuat (Tahap 1, 1.5, 2: identitas, 3: legalitas, 4: SDM,
+5: sarana & prasarana) dan
 bagaimana fitur berikutnya akan menempel tanpa perubahan arsitektur besar. Bagian
 "rencana" **belum diimplementasikan**.
 
@@ -48,7 +49,8 @@ yang tidak pernah melangkah lebih jauh dan tidak memundurkan status.
 | `documents` | `Dokumen` (jenis Izin Operasional, SIP, Daftar Dokter Aktif), `HasilEkstraksi`, `VerifikasiDokumen`, validasi upload, storage privat, workflow & view dokumen, system check template PDF | export PDF (overlay), PDF bertanda tangan |
 | `ocr` | engine lokal tanpa DB: text layer PDF (pypdf), Tesseract CLI, render PDF scan (pypdfium2), parser field, parser daftar dokter | - |
 | `sdm` | `AspekSDM`, `KandidatDokter`, `VerifikasiDaftarDokter`, `DokterTerverifikasi`, `LogDaftarDokter`, katalog 17 spesialisasi, deteksi duplikat, services verifikasi dua tahap, halaman SDM & Review Final | tautan dokter ↔ SIP (dikonfirmasi admin) |
-| `scoring` | `sdm.py`: nilai jumlah dokter umum, Ada/Tidak, Nilai Aspek SDM (a) — fungsi murni | sarana, lainnya, bobot ×4/×3/×2, /319, kategori |
+| `sarpras` | `AspekSarpras`, `LogSarpras`, katalog 42 butir (`katalog.py`: butir, pilihan, nilai), services, halaman Sarana & Prasarana | - |
+| `scoring` | `sdm.py`: nilai jumlah dokter umum, Ada/Tidak, Nilai Aspek SDM (a); `sarpras.py`: Nilai Aspek Sarpras (b) — fungsi murni | lainnya, bobot ×4/×3/×2, /319, kategori |
 
 ## 4. Skema saat ini
 
@@ -136,6 +138,15 @@ DokterTerverifikasi (sdm_dokterterverifikasi)      APPEND-ONLY, N—1 Verifikasi
 LogDaftarDokter (sdm_logdaftardokter)              APPEND-ONLY jejak audit
   kredensial_id, aksi, kandidat_id, kandidat_lain_id, dokumen_id, verifikasi_id, data (JSON), oleh_id, pada
 
+AspekSarpras (sarpras_aspeksarpras)                1—1 Kredensial (CASCADE), related_name aspek_sarpras
+  42 butir (kepemilikan ... pendaftaran_antrian_daring); masing-masing BELUM_DIJAWAB atau kode pilihan
+  butir itu (CHECK per butir), nilai_aspek_b, rincian_nilai (JSON), dinilai_pada, dinilai_oleh_id,
+  diperbarui_oleh_id, created_at, updated_at
+
+LogSarpras (sarpras_logsarpras)                    APPEND-ONLY jejak audit
+  kredensial_id (PROTECT), aksi (SIMPAN_DRAFT|SIMPAN_LANJUT), perubahan (JSON {butir: [lama, baru]}),
+  nilai_aspek_b, nilai_sebelumnya, oleh_id, pada
+
 User (accounts_user) — turunan AbstractUser
 ```
 
@@ -152,9 +163,11 @@ Semua model baru mengacu ke `Kredensial`, sehingga tidak ada perubahan pada mode
   berikutnya (daftar dokter, PDF hasil export, PDF bertanda tangan) cukup menambah pilihan
   `JenisDokumen` + subfolder; PDF export dan PDF bertanda tangan tetap entri berbeda.
 - **Aspek SDM**: sudah dibuat pada Tahap 4 (bagian 15, app `sdm`).
+- **Aspek Sarana dan Prasarana**: sudah dibuat pada Tahap 5 (bagian 16, app `sarpras`).
 - **Audit trail**: model log perubahan (siapa, kapan, field, nilai lama → nilai baru)
   untuk koreksi data hasil OCR dan perubahan status.
-- **Scoring** (`scoring`): fungsi murni. Nilai Aspek SDM (a) sudah ada di `scoring/sdm.py` (Tahap 4);
+- **Scoring** (`scoring`): fungsi murni. Nilai Aspek SDM (a) sudah ada di `scoring/sdm.py` (Tahap 4),
+  Nilai Aspek Sarpras (b) di `scoring/sarpras.py` (Tahap 5);
   berikutnya `nilai_tertimbang(a, b, c)` (bobot SDM ×4, Sarana ×3, Lainnya ×2),
   `persentase_kredensial(total)` (= total / 319 × 100%). Hasil perhitungan disimpan
   sebagai snapshot pada kredensial saat review.
@@ -504,6 +517,9 @@ Aturan legalitas Tahap 3 tidak berubah.
     (c) apakah daftar dokter boleh dikonfirmasi bila ada halaman PDF di luar batas OCR (saat ini: peringatan,
     admin menambah manual); (d) ejaan UI "Anastesi" dan "Orthopedi dan traumatology" mengikuti formulir,
     sedangkan salah ketik yang jelas ("adminsitrasi", "Sertfikasi", "Supprots") ditulis benar di UI.
+12. **Tahap 5 — perlu dikonfirmasi:** (a) Tempat parkir = satu pilihan dari empat (bukan dijumlahkan);
+    (b) "Dokumen SPPL" cukup jawaban Ya/Tidak tanpa upload; (c) salah ketik "kendaran", "adminitrasi",
+    "kepuasaan" ditulis benar di UI. Tidak ada aturan nilai Sarpras yang berstatus PERLU KONFIRMASI (bagian 16).
 
 ## 15. Aspek SDM, daftar dokter aktif, dan verifikasi dua tahap (Tahap 4)
 
@@ -554,3 +570,48 @@ Nilai Aspek (a) = nilai dokter umum + Ada/Tidak 17 spesialisasi + 6 tenaga keseh
 kredensial URL (lain → 404); field tabel kandidat hanya dibaca untuk kandidat milik kredensial ini; service
 memeriksa kepemilikan lagi. Aksi legalitas (`documents:konfirmasi/proses/ganti`) menolak dokumen daftar dokter
 (404). Kredensial di luar DRAFT/IN_PROGRESS dikunci.
+
+## 16. Aspek Sarana dan Prasarana (Tahap 5)
+
+**Sumber.** Bagian "C. ASPEK SARANA DAN PRASARANA" template PDF resmi (halaman 2-4), dibaca dengan
+pypdf/pdftotext dan dicek visual. Angka pada kolom "Bobot" adalah nilai pilihan (kolom "Nilai" kosong untuk
+diisi), sama seperti bagian SDM. Test `apps/sarpras/tests/test_katalog.py` mem-parse bagian C dari PDF resmi
+dan membandingkannya dengan katalog (kelompok, nomor, redaksi, pilihan, nilai).
+
+| Kelompok | Butir | Maks. |
+|---|---|---|
+| Bangunan | 8: Kepemilikan (Sewa/Pinjam Pakai 0, Milik 1), Berada di jalan utama 1, Akses jalan (Satu arah 0, Dua arah 1), Dilewati kendaraan umum 1, Tempat parkir (Tidak ada 0, roda dua 1, roda empat 1, roda dua dan empat 2), Sarana air bersih 1, Genset 2, Dokumen SPPL 1 | 10 |
+| Ruangan | 19: Ruang tunggu 1, pendaftaran 1, pemeriksaan 2, gawat darurat 2, rawat jalan 2, rawat inap 2, operasi 2, rawat intensif 2, radiologi 2, laboratorium 1, apotek/farmasi 1, rehabilitasi medik 2, pengelolaan limbah 1, Kamar jenazah 1, administrasi dan manajemen 1, rekam medis 1, Toilet pasien 1, Kantin 1, Ruang ibadah 1 | 27 |
+| Prasarana di ruang tunggu | 9: Dispenser/air mineral 1, Pendingin ruangan 1, Tempat sampah medis 1, non-medis 1, Televisi 1, Koran dan/atau majalah 1, Sistem antrian 2, Sistem kepuasan pelayanan 1, Jaringan internet (WIFI) 1 | 10 |
+| Prasarana lainnya | 3: Ambulans 2, Sistem Instalasi Gas medik 2, APAR 2 | 6 |
+| Layanan tambahan lainnya | 3: Perawatan di rumah (homecare) 2, Telemedicine 1, Pendaftaran antrian daring (online) 1 | 4 |
+
+Butir Tidak/Ya bernilai Tidak = 0 dan Ya = angka di tabel. **Nilai Aspek (b) = jumlah nilai pilihan terpilih,
+maksimum 57.** Cek silang dengan pembagi formulir: 33 × 4 + 57 × 3 + 8 × 2 = 319 (a maks. 33, c maks. 4 butir × 2).
+
+**Struktur.** `apps/sarpras/katalog.py` (Python murni) adalah satu-satunya definisi butir/pilihan/nilai; model,
+form, aturan nilai, dan template membacanya (tidak ada angka di template/view). `AspekSarpras` menyimpan satu
+kolom per butir: `BELUM_DIJAWAB` atau kode pilihan butir itu sendiri (form + service + CHECK database).
+`apps/scoring/sarpras.py` menghitung per butir dan per kelompok; butir belum dijawab = BELUM_LENGKAP; pilihan
+yang nilainya belum dikonfirmasi (`Pilihan.nilai = None`) = NEEDS_REVIEW (tidak ada pada formulir saat ini).
+Nilai b hanya final bila semua butir final.
+
+**Alur.** Simpan Draft: boleh kosong/sebagian, nilai tercatat dikosongkan. Simpan & Lanjutkan: 42 butir wajib,
+tidak ada NEEDS_REVIEW; Nilai Aspek (b) dihitung ulang di server lalu dicatat (`nilai_aspek_b`,
+`rincian_nilai`, `dinilai_pada/oleh`); status kredensial tidak berubah; kembali ke ringkasan. SDM "Simpan &
+Lanjutkan" kini menuju halaman Sarpras (aturan SDM tidak berubah). Kredensial lama mendapat baris kosong
+lewat migrasi `sarpras.0002`; `buat_kredensial` membuatnya untuk kredensial baru.
+
+**Keamanan.** Admin-only (middleware). Kredensial dari URL (`/kredensial/<pk>/sarana-prasarana/`, lain → 404);
+field POST di luar katalog (id kredensial, nilai/skor) tidak dibaca; kode pilihan di luar pilihan butir
+ditolak ("Pilihan tidak valid."), juga saat Simpan Draft. Kredensial di luar DRAFT/IN_PROGRESS dikunci.
+Admin Django hanya-baca. Audit: `LogSarpras` append-only (perubahan lama → baru, nilai, siapa, kapan).
+
+**Redaksi.** Salah ketik yang jelas pada formulir ditulis benar di UI (keputusan sama dengan Tahap 4):
+"kendaran" → "kendaraan", "adminitrasi" → "administrasi", "kepuasaan" → "kepuasan". Teks asli disimpan di
+`Butir.label_pdf`; template PDF resmi tidak diubah.
+
+**Perlu dikonfirmasi (tidak memblokir penilaian).** (a) Tempat parkir diperlakukan sebagai **satu pilihan**
+dari empat (RS dengan parkir roda dua dan empat memilih "roda dua dan empat" = 2, bukan 1 + 1); konsisten dengan
+maks. 2 per butir dan total 319. (b) Butir 8 "Dokumen SPPL" hanya dijawab Ya/Tidak; tidak ada upload dokumen
+pada Tahap 5. (c) "Akses jalan" hanya punya dua pilihan (Satu arah/Dua arah) sesuai formulir.
