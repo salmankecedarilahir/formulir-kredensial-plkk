@@ -30,7 +30,7 @@ YA, TIDAK, BELUM = JawabanLegalitas.YA, JawabanLegalitas.TIDAK, JawabanLegalitas
 ITEM = AspekLegalitas.ITEM
 BUTIR_TANPA_DOKUMEN = ITEM[2:]
 
-PESAN_LANJUT = "Data Legalitas berhasil disimpan. Tahap SDM belum tersedia."
+PESAN_LANJUT = "Data Legalitas berhasil disimpan. Lanjutkan pengisian Aspek SDM."
 PESAN_DRAFT = "Draft legalitas berhasil disimpan."
 
 
@@ -45,6 +45,7 @@ class LegalitasTestBase(DokumenTestMixin, TestCase):
         self.kredensial = self.buat_kredensial()
         self.url = reverse("kredensial:legalitas", args=[self.kredensial.pk])
         self.url_detail = reverse("kredensial:detail", args=[self.kredensial.pk])
+        self.url_sdm = reverse("sdm:sdm", args=[self.kredensial.pk])  # tujuan Simpan & Lanjutkan sejak Tahap 4
 
     # --- dokumen -----------------------------------------------------------
     def dokumen(self, jenis=JenisDokumen.IZIN_OPERASIONAL, *, berakhir=None, verifikasi=True, teks=None):
@@ -240,9 +241,9 @@ class HalamanLegalitasTests(LegalitasTestBase):
             self.assertContains(response, f'name="legalitas-{nama}" value="YA" form="form-legalitas"')
         langkah = response.context["langkah"]
         self.assertEqual([l["aktif"] for l in langkah], [False, True, False, False, False, False])
-        self.assertEqual([l["tersedia"] for l in langkah], [True, True, False, False, False, False])
+        self.assertEqual([l["tersedia"] for l in langkah], [True, True, True, False, False, False])
         self.assertContains(response, 'aria-current="step"', count=1)
-        self.assertContains(response, "Belum tersedia", count=4)
+        self.assertContains(response, "Belum tersedia", count=3)
         self.assertContains(response, "Upload Surat Izin Operasional")
         self.assertContains(response, "Upload SIP")
         self.assertContains(response, 'enctype="multipart/form-data"', count=2)
@@ -340,7 +341,7 @@ class SimpanLanjutkanLegalitasTests(LegalitasTestBase):
         self.assertIn("Legalitas belum disimpan", pesan(response)[0])
         self.assertEqual(self.aspek().npwp, BELUM)  # tidak ada yang tersimpan sebagian
 
-    def test_lolos_kembali_ke_detail_dan_status_tetap_in_progress(self):
+    def test_lolos_lanjut_ke_sdm_dan_status_tetap_in_progress(self):
         Kredensial.objects.filter(pk=self.kredensial.pk).update(status=StatusKredensial.IN_PROGRESS)
         self.izin_berlaku()
         self.sip_berlaku()
@@ -349,18 +350,19 @@ class SimpanLanjutkanLegalitasTests(LegalitasTestBase):
             "simpan_lanjut", self.jawaban(izin_operasional=YA, surat_izin_praktik=YA, npwp=YA), follow=True
         )
 
-        self.assertEqual(response.redirect_chain, [(self.url_detail, 302)])
+        self.assertEqual(response.redirect_chain, [(self.url_sdm, 302)])
         self.assertEqual(pesan(response), [PESAN_LANJUT])
         self.assertEqual(Kredensial.objects.get(pk=self.kredensial.pk).status, StatusKredensial.IN_PROGRESS)
         aspek = self.aspek()
         self.assertEqual((aspek.izin_operasional, aspek.surat_izin_praktik, aspek.npwp, aspek.tenaga_fisioterapis_atau_terapis_okupasi), (YA, YA, YA, TIDAK))
         self.assertTrue(response.context["langkah"][1]["selesai"])
-        self.assertContains(response, "Ubah Legalitas")
-        self.assertContains(response, "Berlaku sampai")
+        detail = self.client.get(self.url_detail)
+        self.assertContains(detail, "Ubah Legalitas")
+        self.assertContains(detail, "Berlaku sampai")
 
     def test_izin_ya_dengan_tanggal_berakhir_hari_ini_lolos(self):
         self.dokumen(berakhir=HARI_INI)
-        self.assertRedirects(self.kirim("simpan_lanjut", self.jawaban(izin_operasional=YA)), self.url_detail)
+        self.assertRedirects(self.kirim("simpan_lanjut", self.jawaban(izin_operasional=YA)), self.url_sdm)
 
     def test_izin_ya_tanpa_dokumen_terverifikasi_ditolak(self):
         self.dokumen(verifikasi=False)
@@ -390,7 +392,7 @@ class ManipulasiPostLegalitasTests(LegalitasTestBase):
                 self.assertIn("kedaluwarsa", response.context["form"].errors["izin_operasional"][0])
         self.assertEqual(self.aspek().izin_operasional, BELUM)
 
-        self.assertRedirects(self.kirim("simpan_lanjut", self.jawaban(izin_operasional=TIDAK)), self.url_detail)
+        self.assertRedirects(self.kirim("simpan_lanjut", self.jawaban(izin_operasional=TIDAK)), self.url_sdm)
         self.assertEqual(self.aspek().izin_operasional, TIDAK)
 
     def test_post_ya_untuk_sip_tanpa_tanggal_berakhir_ditolak_backend(self):
@@ -417,7 +419,7 @@ class ManipulasiPostLegalitasTests(LegalitasTestBase):
             "legalitas-diperbarui_oleh": 999,
         }
 
-        self.assertRedirects(self.client.post(self.url, payload), self.url_detail)
+        self.assertRedirects(self.client.post(self.url, payload), self.url_sdm)
 
         self.assertEqual(self.aspek().npwp, YA)
         self.assertEqual(AspekLegalitas.objects.get(kredensial=lain).npwp, BELUM)
@@ -452,7 +454,7 @@ class InfoDurasiLegalitasTests(LegalitasTestBase):
             izin, {"nomor": "503/0002/IO/UJI/2023", "tanggal_berakhir": HARI_INI + timedelta(days=30)}, oleh=self.admin
         )
 
-        self.assertRedirects(self.kirim("simpan_lanjut", self.jawaban(izin_operasional=YA)), self.url_detail)
+        self.assertRedirects(self.kirim("simpan_lanjut", self.jawaban(izin_operasional=YA)), self.url_sdm)
         self.assertEqual(self.aspek().izin_operasional, YA)
 
     def test_tanggal_final_yang_sudah_lewat_tetap_kedaluwarsa_bahkan_pada_draft(self):

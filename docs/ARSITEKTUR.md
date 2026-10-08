@@ -1,6 +1,6 @@
 # Arsitektur — Kredensial PLKK Rumah Sakit
 
-Dokumen ini mencatat fondasi yang sudah dibuat (Tahap 1, 1.5, 2: identitas, dan 3: legalitas) dan
+Dokumen ini mencatat fondasi yang sudah dibuat (Tahap 1, 1.5, 2: identitas, 3: legalitas, 4: SDM) dan
 bagaimana fitur berikutnya akan menempel tanpa perubahan arsitektur besar. Bagian
 "rencana" **belum diimplementasikan**.
 
@@ -44,10 +44,11 @@ yang tidak pernah melangkah lebih jauh dan tidak memundurkan status.
 | `core` | `TimeStampedModel` | utilitas bersama |
 | `accounts` | custom `User`, login/logout, `AdminRequiredMiddleware` | role RS/BPJS bila dibutuhkan |
 | `faskes` | `Wilayah`, `Faskes` (+ klasifikasi cakupan RS), API dropdown, `import_faskes` | wilayah lain di Indonesia (cukup import) |
-| `kredensial` | `Kredensial` (snapshot, versi), `IdentitasPLKK`, `IdentitasPemilik`, `AspekLegalitas`, services, aturan legalitas, stepper, dashboard, halaman identitas & legalitas | aspek SDM/sarana/lainnya, review, transisi status berikutnya |
-| `documents` | `Dokumen`, `HasilEkstraksi`, `VerifikasiDokumen`, validasi upload, storage privat, workflow & view dokumen, system check template PDF | daftar dokter, export PDF (overlay), PDF bertanda tangan |
-| `ocr` | engine lokal tanpa DB: text layer PDF (pypdf), Tesseract CLI, render PDF scan (pypdfium2), parser field | parser daftar dokter |
-| `scoring` | kerangka | aturan penilaian sebagai fungsi murni |
+| `kredensial` | `Kredensial` (snapshot, versi), `IdentitasPLKK`, `IdentitasPemilik`, `AspekLegalitas`, services, aturan legalitas, stepper, dashboard, halaman identitas & legalitas | aspek sarana/lainnya, review, transisi status berikutnya |
+| `documents` | `Dokumen` (jenis Izin Operasional, SIP, Daftar Dokter Aktif), `HasilEkstraksi`, `VerifikasiDokumen`, validasi upload, storage privat, workflow & view dokumen, system check template PDF | export PDF (overlay), PDF bertanda tangan |
+| `ocr` | engine lokal tanpa DB: text layer PDF (pypdf), Tesseract CLI, render PDF scan (pypdfium2), parser field, parser daftar dokter | - |
+| `sdm` | `AspekSDM`, `KandidatDokter`, `VerifikasiDaftarDokter`, `DokterTerverifikasi`, `LogDaftarDokter`, katalog 17 spesialisasi, deteksi duplikat, services verifikasi dua tahap, halaman SDM & Review Final | tautan dokter ↔ SIP (dikonfirmasi admin) |
+| `scoring` | `sdm.py`: nilai jumlah dokter umum, Ada/Tidak, Nilai Aspek SDM (a) — fungsi murni | sarana, lainnya, bobot ×4/×3/×2, /319, kategori |
 
 ## 4. Skema saat ini
 
@@ -89,8 +90,8 @@ AspekLegalitas (kredensial_aspeklegalitas)         1—1 Kredensial (CASCADE), r
   diperbarui_oleh_id → User (SET NULL), created_at, updated_at
 
 Dokumen (documents_dokumen)
-  id, kredensial_id → Kredensial (PROTECT), jenis (IZIN_OPERASIONAL | SIP),
-  file (nama internal legalitas/<jenis>/<uuid>.<ext>), nama_file_asli, tipe_file (PDF|JPEG|PNG),
+  id, kredensial_id → Kredensial (PROTECT), jenis (IZIN_OPERASIONAL | SIP | DAFTAR_DOKTER_AKTIF),
+  file (nama internal legalitas/<jenis>/<uuid>.<ext> atau daftar_dokter/<uuid>.<ext>), nama_file_asli, tipe_file (PDF|JPEG|PNG),
   ukuran_byte (> 0), sha256, diupload_oleh_id → User (SET NULL), diupload_pada,
   status_proses (UPLOADED|PROCESSING|EXTRACTED|FAILED), status_verifikasi (NEEDS_REVIEW|VERIFIED),
   is_current, menggantikan_id → Dokumen (PROTECT), diganti_pada, created_at, updated_at
@@ -108,6 +109,33 @@ VerifikasiDokumen (documents_verifikasidokumen)    N—1 Dokumen (CASCADE), APPE
   diverifikasi_pada
   CHECK tanggal_mulai_berlaku <= tanggal_berakhir (bila keduanya ada)
 
+AspekSDM (sdm_aspeksdm)                            1—1 Kredensial (CASCADE), related_name aspek_sdm
+  14 butir manual (apoteker ... sertifikasi_btls; BELUM_DIJAWAB | YA | TIDAK; CHECK per butir),
+  verifikasi_tahap_1_id / daftar_final_id → VerifikasiDaftarDokter (PROTECT, null),
+  nilai_aspek_a, rincian_nilai (JSON), daftar_final_dinilai_id, dinilai_pada, dinilai_oleh_id,
+  diperbarui_oleh_id, created_at, updated_at
+
+KandidatDokter (sdm_kandidatdokter)                N—1 Kredensial (PROTECT); SALINAN KERJA Tahap 1
+  dokumen_id → Dokumen (PROTECT, null), hasil_ekstraksi_id → HasilEkstraksi (PROTECT, null), nomor_baris,
+  teks_baris, sumber (OCR|MANUAL), saran parser terkunci (nama_ocr, kategori_saran, spesialisasi_saran,
+  spesialisasi_lainnya_saran, status_aktif_saran, gelar_terdeteksi, catatan_parser, confidence),
+  nilai kerja (nama, kategori, spesialisasi, spesialisasi_lainnya, status_aktif),
+  status (DIPAKAI|DIHAPUS|DIGABUNG), digabung_ke_id → self, dokumen_sip_id → Dokumen (null, belum dipakai),
+  diedit_manual, field_diubah, dibuat_oleh_id, diubah_oleh_id
+  CHECK kategori/spesialisasi valid; spesialisasi hanya untuk spesialis; DIGABUNG ⇔ digabung_ke terisi
+
+VerifikasiDaftarDokter (sdm_verifikasidaftardokter) APPEND-ONLY
+  kredensial_id (PROTECT), tahap (TAHAP_1|FINAL), berdasarkan_id → self (wajib untuk FINAL),
+  dokumen_sumber (JSON id/nama/sha256), ringkasan (JSON jumlah), diverifikasi_oleh_id, diverifikasi_pada
+
+DokterTerverifikasi (sdm_dokterterverifikasi)      APPEND-ONLY, N—1 VerifikasiDaftarDokter
+  kandidat_id (PROTECT), sumber/dokumen/baris, saran OCR + nilai terverifikasi berdampingan, status_aktif,
+  status_kandidat, digabung_ke_id, diedit_manual, field_diubah, dokumen_sip_id
+  UNIQUE (verifikasi_id, kandidat_id)
+
+LogDaftarDokter (sdm_logdaftardokter)              APPEND-ONLY jejak audit
+  kredensial_id, aksi, kandidat_id, kandidat_lain_id, dokumen_id, verifikasi_id, data (JSON), oleh_id, pada
+
 User (accounts_user) — turunan AbstractUser
 ```
 
@@ -123,13 +151,11 @@ Semua model baru mengacu ke `Kredensial`, sehingga tidak ada perubahan pada mode
 - **Dokumen, OCR, Aspek Legalitas**: sudah dibuat pada Tahap 3 (bagian 13). Jenis dokumen
   berikutnya (daftar dokter, PDF hasil export, PDF bertanda tangan) cukup menambah pilihan
   `JenisDokumen` + subfolder; PDF export dan PDF bertanda tangan tetap entri berbeda.
-- **Aspek SDM** (`kredensial`): daftar dokter bertahap — draft dari OCR → edit admin →
-  verifikasi tahap 1 → review → verifikasi tahap 2 → daftar final. Jumlah dokter umum dan
-  spesialis **dihitung** dari daftar final, bukan input manual.
+- **Aspek SDM**: sudah dibuat pada Tahap 4 (bagian 15, app `sdm`).
 - **Audit trail**: model log perubahan (siapa, kapan, field, nilai lama → nilai baru)
   untuk koreksi data hasil OCR dan perubahan status.
-- **Scoring** (`scoring`): fungsi murni, mis. `nilai_dokter_umum(jumlah)`,
-  `nilai_tertimbang(a, b, c)` (bobot SDM ×4, Sarana ×3, Lainnya ×2),
+- **Scoring** (`scoring`): fungsi murni. Nilai Aspek SDM (a) sudah ada di `scoring/sdm.py` (Tahap 4);
+  berikutnya `nilai_tertimbang(a, b, c)` (bobot SDM ×4, Sarana ×3, Lainnya ×2),
   `persentase_kredensial(total)` (= total / 319 × 100%). Hasil perhitungan disimpan
   sebagai snapshot pada kredensial saat review.
 - **Export PDF** (`documents`): overlay teks ke salinan template resmi (mis. pypdf +
@@ -241,6 +267,10 @@ Nilai dokter umum (jumlah dihitung dari daftar dokter final, bukan input manual)
 | lebih dari 6 | 2 |
 | tepat 6 | **BELUM DIKONFIRMASI** — tidak boleh di-hardcode; implementasi harus menolak secara eksplisit |
 | 0 | belum ada aturan — juga harus ditolak eksplisit sampai dikonfirmasi |
+
+Sejak Tahap 4 diterapkan di `apps/scoring/sdm.py: nilai_jumlah_dokter_umum`: 6 dan 0 berstatus
+`NEEDS_REVIEW` (PERLU KONFIRMASI) tanpa nilai, Nilai Aspek (a) tidak final, dan "Simpan & Lanjutkan"
+SDM ditolak ("Aturan penilaian untuk jumlah dokter umum tepat 6 belum dikonfirmasi.").
 
 ## 10. Cakupan rumah sakit pada master faskes (Tahap 2)
 
@@ -445,13 +475,14 @@ body POST tidak dibaca. Storage `PenyimpananDokumenPrivat` tidak punya URL publi
 OCR hanya Tesseract lokal via subprocess (timeout, gambar sementara langsung dihapus); tidak ada
 layanan cloud. Log hanya berisi metadata (id, status, metode, jumlah karakter, durasi).
 
-**Integrasi Tahap SDM.** SIP kelak dikaitkan ke dokter hasil OCR daftar dokter lewat FK nullable
-baru (mis. `Dokumen.dokter`) — cukup satu `AddField`. `VerifikasiDokumen.nama_dokter` dapat menjadi
-kunci pencocokan awal. Daftar dokter belum dibuat.
+**Integrasi Tahap SDM.** Disiapkan di Tahap 4 sebagai FK nullable `KandidatDokter.dokumen_sip` (disalin ke
+`DokterTerverifikasi.dokumen_sip`); belum ada UI dan tidak pernah diisi otomatis berdasarkan nama.
+Aturan legalitas Tahap 3 tidak berubah.
 
 ## 14. Keputusan yang perlu dikonfirmasi
 
-1. **Aturan tepat 6 dokter umum** (dan 0 dokter umum) — belum ada business rule.
+1. **Aturan tepat 6 dokter umum** (dan 0 dokter umum) — belum ada business rule. Sejak Tahap 4 keduanya
+   berstatus PERLU KONFIRMASI dan memblokir finalisasi Aspek SDM.
 2. **Verifikasi cakupan rumah sakit:** kapan seluruh 189 faskes selesai diverifikasi, dan apakah
    setelah itu mode ketat (`KREDENSIAL_IZINKAN_BELUM_DIVERIFIKASI=False`) diaktifkan?
 3. **Isian wajib identitas:** apakah e-mail memang opsional dan isian lain memang wajib (bagian 12)?
@@ -468,3 +499,58 @@ kunci pencocokan awal. Daftar dokter belum dibuat.
    tertulis "fisoterapi") tidak diubah dan tetap byte-identical.
 10. **Batas teknis**: ukuran file maks. 10 MB (`DOKUMEN_UKURAN_MAKS_MB`), OCR maks. 5 halaman awal
     (`OCR_MAKS_HALAMAN`), PDF terenkripsi diterima tetapi diisi manual.
+11. **Tahap 4 — perlu dikonfirmasi:** (a) apakah dokter gigi (drg.) dihitung pada "Total dokter aktif"
+    (saat ini: ya, kategori "Dokter lainnya"); (b) peta gelar lama `Sp.S` → Saraf dan `Sp.THT` → THT-KL;
+    (c) apakah daftar dokter boleh dikonfirmasi bila ada halaman PDF di luar batas OCR (saat ini: peringatan,
+    admin menambah manual); (d) ejaan UI "Anastesi" dan "Orthopedi dan traumatology" mengikuti formulir,
+    sedangkan salah ketik yang jelas ("adminsitrasi", "Sertfikasi", "Supprots") ditulis benar di UI.
+
+## 15. Aspek SDM, daftar dokter aktif, dan verifikasi dua tahap (Tahap 4)
+
+**Struktur.** App baru `sdm` (model terpisah dari `Kredensial`). `AspekSDM` 1—1 `Kredensial` menyimpan
+14 butir manual (3-state) dan penunjuk daftar dokter; jumlah dokter **tidak pernah** disimpan sebagai input.
+File daftar dokter adalah `Dokumen` jenis `DAFTAR_DOKTER_AKTIF` (validasi, nama UUID, storage privat, unduh
+admin-only sama dengan Tahap 3; beberapa file boleh current sekaligus; "keluarkan dari daftar" =
+`is_current=False`, file tetap).
+
+**Lapisan data dokter.**
+
+| Lapis | Model | Sifat |
+|---|---|---|
+| Teks mentah + keluaran parser per dokumen | `HasilEkstraksi` (documents) | append-only |
+| Kandidat (usulan OCR + nilai kerja Tahap 1) | `KandidatDokter` | dapat diedit selama Tahap 1; saran parser dikunci (`save()` menolak); tidak pernah dihapus (DIHAPUS/DIGABUNG) |
+| Snapshot Tahap 1 | `VerifikasiDaftarDokter(TAHAP_1)` + `DokterTerverifikasi` | append-only; memuat semua kandidat (termasuk dihapus/digabung) dengan nilai OCR dan nilai verifikasi berdampingan |
+| Daftar FINAL | `VerifikasiDaftarDokter(FINAL)` + `DokterTerverifikasi` | append-only; baris disalin dari snapshot TAHAP_1 yang direview |
+| Jejak audit | `LogDaftarDokter` | append-only: upload, ekstraksi, ubah (sebelum→sesudah), tambah, hapus, pulihkan, gabung, tetap pisah, tahap 1, kembali ke tahap 1, final |
+
+**Status alur** (dihitung dari `AspekSDM`, tidak disimpan terpisah): `TAHAP_1` (salinan kerja terbuka) →
+`MENUNGGU_REVIEW` (`verifikasi_tahap_1` terisi; salinan kerja terkunci) → `FINAL` (`daftar_final` terisi).
+"Kembali ke Verifikasi Tahap 1" mengosongkan kedua penunjuk (snapshot lama tetap) dan catatan nilai.
+Finalisasi menerima id snapshot TAHAP_1 dari halaman Review sebagai penanda versi; bila bukan snapshot yang
+sedang menunggu review milik kredensial di URL, ditolak.
+
+**Syarat Konfirmasi Verifikasi Tahap 1** (`services.masalah_tahap_1`): ≥ 1 dokumen current, semua dokumen
+sudah diekstraksi (berhasil/gagal), ≥ 1 dokter aktif, tidak ada dokter aktif *Belum terklasifikasi*,
+spesialis memiliki spesialisasi (dan teks bila "lainnya"), semua kemungkinan duplikat diputuskan.
+Kandidat tidak aktif boleh tetap *Belum terklasifikasi* (tidak dihitung).
+
+**Parser** (`ocr/parser_daftar_dokter.py`, fungsi murni): baris kandidat = memuat gelar `dr./drg./Dr` atau
+`Sp.xx`, atau bernomor urut + ≥ 2 kata (bukan tanggal). Nama disimpan beserta gelar; kolom keterangan
+dipisah (tab, `|`, ≥ 2 spasi, token berangka, kata kunci di ujung). Saran kategori: `Sp.<kode>` → 17 kategori
+resmi (`sdm/katalog.py`), gelar spesialis lain yang dikenal → "lainnya", `dr.` → umum, `drg.` → dokter
+lainnya. Tidak yakin → BELUM_TERKLASIFIKASI + catatan. Catatan: peta `Sp.S` (gelar lama saraf) dan `Sp.THT`
+(gelar lama THT-KL) hanya saran dan perlu dicek admin.
+
+**Duplikat** (`sdm/duplikat.py`): SAMA (normalisasi huruf besar/kecil, spasi, tanda baca; gelar ikut), GELAR_BERBEDA
+(nama tanpa gelar sama), MIRIP (rasio SequenceMatcher ≥ 0,9, panjang ≥ 8). Tidak ada merge otomatis;
+"Tetap pisah" tersimpan sebagai log dan pasangan itu tidak ditampilkan lagi.
+
+**Perhitungan** (`services.hitung_ringkasan` + `scoring/sdm.py`) hanya dari baris FINAL dengan status
+DIPAKAI dan aktif: dokter umum, spesialis (per 17 kategori + lainnya), dokter lainnya, total.
+Nilai Aspek (a) = nilai dokter umum + Ada/Tidak 17 spesialisasi + 6 tenaga kesehatan + 3 tenaga lainnya +
+5 sertifikasi (maks. 33). Pembobotan, total akhir, /319, dan kategori **tidak** dihitung di Tahap 4.
+
+**Keamanan.** Semua view di bawah `/kredensial/<pk>/sdm/`; kandidat/dokumen dicari dengan pk **dan**
+kredensial URL (lain → 404); field tabel kandidat hanya dibaca untuk kandidat milik kredensial ini; service
+memeriksa kepemilikan lagi. Aksi legalitas (`documents:konfirmasi/proses/ganti`) menolak dokumen daftar dokter
+(404). Kredensial di luar DRAFT/IN_PROGRESS dikunci.

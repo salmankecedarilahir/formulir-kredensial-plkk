@@ -154,7 +154,9 @@ class DokumenTestMixin(DataUjiMixin):
         self.addCleanup(pengaturan.disable)
 
         self.ekstraktor = EkstraktorPalsu(teks=teks_izin())
-        patch_ekstraktor = mock.patch("apps.documents.services.buat_ekstraktor", side_effect=lambda: self.ekstraktor)
+        patch_ekstraktor = mock.patch(
+            "apps.documents.services.buat_ekstraktor", side_effect=lambda *args, **kwargs: self.ekstraktor
+        )
         patch_ekstraktor.start()
         self.addCleanup(patch_ekstraktor.stop)
 

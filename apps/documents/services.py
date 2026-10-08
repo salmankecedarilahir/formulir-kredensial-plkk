@@ -49,8 +49,12 @@ class DokumenError(Exception):
     """Aksi dokumen ditolak oleh aturan workflow (pesan untuk ditampilkan ke admin)."""
 
 
-def buat_ekstraktor():
-    return import_string(settings.OCR_EKSTRAKTOR)()
+def buat_ekstraktor(jenis=None):
+    """Adapter ekstraksi dari settings. Daftar dokter boleh lebih banyak halaman (multi-page)."""
+    kelas = import_string(settings.OCR_EKSTRAKTOR)
+    if jenis == JenisDokumen.DAFTAR_DOKTER_AKTIF:
+        return kelas(maks_halaman=settings.OCR_MAKS_HALAMAN_DAFTAR_DOKTER)
+    return kelas()
 
 
 def dokumen_current(kredensial, jenis):
@@ -141,7 +145,7 @@ def proses_ekstraksi(dokumen, ekstraktor=None, *, paksa_ocr=False):
     dokumen.save(update_fields=["status_proses", "updated_at"])
     mulai = time.monotonic()
     try:
-        ekstraktor = ekstraktor or buat_ekstraktor()
+        ekstraktor = ekstraktor or buat_ekstraktor(dokumen.jenis)
         try:
             path = dokumen.file.path
         except (SuspiciousFileOperation, ValueError) as exc:
@@ -222,6 +226,8 @@ def nilai_awal_koreksi(dokumen):
 
     Informasi durasi sengaja TIDAK dipakai sebagai nilai awal tanggal berakhir.
     """
+    if dokumen.jenis not in FIELD_DATA:
+        return {}
     data = dokumen.verifikasi_terakhir
     if data is not None:
         return {field: getattr(data, field) for field in FIELD_DATA[dokumen.jenis]}
@@ -258,6 +264,8 @@ def konfirmasi_dokumen(dokumen, data, *, oleh):
     dipastikan, dokumen tetap NEEDS_REVIEW.
     """
     _pastikan_bisa_diedit(dokumen.kredensial)
+    if dokumen.jenis not in FIELD_DATA:
+        raise DokumenError("Dokumen ini diverifikasi lewat halaman Aspek SDM, bukan konfirmasi field dokumen.")
     if not dokumen.is_current:
         raise DokumenError("Dokumen ini sudah digantikan; hanya dokumen aktif yang dapat dikonfirmasi.")
 

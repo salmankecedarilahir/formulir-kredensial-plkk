@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Review Final Daftar Dokter - {{ kredensial.nama_faskes_snapshot }}{% endblock %}
+
+{% block content %}
+{% include "kredensial/_kepala.html" %}
+
+<section class="card">
+  <div class="card__head">
+    <h2>{% if final %}Daftar Dokter Aktif FINAL{% else %}Review Final Daftar Dokter Aktif (Verifikasi Tahap 2){% endif %}</h2>
+    <span class="badge badge-daftar badge-daftar--{% if final %}final{% else %}menunggu_review{% endif %}">{% if final %}Final{% else %}Menunggu konfirmasi Tahap 2{% endif %}</span>
+  </div>
+  <p class="muted">
+    {% if final %}Dikonfirmasi final{% if snapshot.diverifikasi_oleh %} oleh {{ snapshot.diverifikasi_oleh.get_username }}{% endif %} pada {{ snapshot.diverifikasi_pada|date:"d M Y H:i" }}
+      (berdasarkan Verifikasi Tahap 1 #{{ snapshot.berdasarkan_id }}).
+    {% else %}Verifikasi Tahap 1{% if snapshot.diverifikasi_oleh %} oleh {{ snapshot.diverifikasi_oleh.get_username }}{% endif %} pada {{ snapshot.diverifikasi_pada|date:"d M Y H:i" }}.
+      Periksa ringkasan dan tabel di bawah. Jumlah dokter untuk Aspek SDM hanya dihitung dari daftar yang sudah final.{% endif %}
+  </p>
+  <div class="stats stats--kecil">
+    <div class="card stat"><span class="stat__label">Dokter Umum</span><span class="stat__value">{{ ringkasan.dokter_umum }}</span></div>
+    <div class="card stat"><span class="stat__label">Dokter Spesialis Kategori Resmi</span><span class="stat__value">{{ ringkasan.dokter_spesialis_resmi }}</span></div>
+    <div class="card stat"><span class="stat__label">Dokter Lainnya / Dokter Gigi / Spesialisasi di Luar Kategori Resmi</span><span class="stat__value">{{ ringkasan.dokter_lainnya_tampilan }}</span></div>
+    <div class="card stat"><span class="stat__label">Total Dokter Aktif</span><span class="stat__value">{{ ringkasan.total }}</span></div>
+  </div>
+  {% if nilai_umum.status == STATUS_PERLU_KONFIRMASI %}
+    <div class="alert alert--warning"><strong>PERLU KONFIRMASI:</strong> {{ nilai_umum.keterangan }}. Daftar tetap dapat difinalkan,
+      tetapi Nilai Aspek SDM (a) tidak dapat difinalisasi sampai aturannya dikonfirmasi.</div>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h3 class="sub-judul">Dokter spesialis per kategori resmi</h3>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Spesialisasi</th><th>Jumlah dokter</th><th>Formulir</th></tr></thead>
+      <tbody>
+        {% for s in baris_spesialis %}
+          <tr><td>{{ s.label }}</td><td>{{ s.jumlah }}</td><td><strong>{{ s.keterangan }}</strong> ({{ s.nilai }})</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if ringkasan.spesialis_lain %}
+    <p class="field__help">Spesialisasi di luar 17 kategori resmi (ikut total, tidak memengaruhi nilai kategori resmi):
+      {% for label, jumlah in ringkasan.spesialisasi_lain.items %}{{ label }}: {{ jumlah }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h3 class="sub-judul">Tabel dokter aktif ({{ dihitung|length }})</h3>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>No</th><th>Nama dokter</th><th>Kategori</th><th>Spesialisasi</th><th>Sumber</th></tr></thead>
+      <tbody>
+        {% for d in dihitung %}
+          <tr>
+            <td>{{ forloop.counter }}</td>
+            <td>{{ d.nama }}{% if d.diedit_manual %} <span class="tag">Diedit manual</span>{% endif %}
+              {% if d.sumber == "OCR" and d.nama != d.nama_ocr %}<p class="kecil muted">OCR: {{ d.nama_ocr }}</p>{% endif %}</td>
+            <td>{{ d.get_kategori_display }}</td>
+            <td>{{ d.label_spesialisasi|default:"-" }}</td>
+            <td class="kecil">{% if d.sumber == "MANUAL" %}Ditambah manual{% else %}{{ d.dokumen.nama_file_asli }}{% if d.nomor_baris %}, baris {{ d.nomor_baris }}{% endif %}{% endif %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if tidak_dihitung %}
+    <details class="histori">
+      <summary>Tidak dihitung: dihapus, digabung, atau tidak aktif ({{ tidak_dihitung|length }})</summary>
+      <ul>
+        {% for d in tidak_dihitung %}
+          <li>{{ d.nama }} <span class="muted">&middot; {% if d.status_kandidat == "DIPAKAI" %}tidak aktif{% else %}{{ d.get_status_kandidat_display }}{% if d.digabung_ke %} ke {{ d.digabung_ke.nama }}{% endif %}{% endif %}</span></li>
+        {% endfor %}
+      </ul>
+    </details>
+  {% endif %}
+</section>
+
+<div class="form-actions form-actions--split">
+  <a class="btn btn--ghost" href="{% url 'sdm:sdm' kredensial.pk %}">Kembali ke halaman SDM</a>
+  {% if bisa_diedit %}
+    <div class="form-actions__kanan">
+      <form method="post" action="{% url 'sdm:kembali_tahap_1' kredensial.pk %}"{% if final %} class="js-konfirmasi" data-konfirmasi="Buka kembali Verifikasi Tahap 1? Daftar final ini tetap tersimpan sebagai histori, tetapi tidak lagi dipakai sampai dikonfirmasi ulang."{% endif %}>
+        {% csrf_token %}
+        <button type="submit" class="btn btn--ghost">{% if final %}Buka kembali Verifikasi Tahap 1{% else %}Kembali ke Verifikasi Tahap 1{% endif %}</button>
+      </form>
+      {% if not final %}
+        <form method="post" action="{% url 'sdm:review' kredensial.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="tahap_1" value="{{ snapshot.pk }}">
+          <button type="submit" class="btn btn--primary">KONFIRMASI DAFTAR DOKTER FINAL</button>
+        </form>
+      {% endif %}
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/sdm.js' %}" defer></script>
+{% endblock %}

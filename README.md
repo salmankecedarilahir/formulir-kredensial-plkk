@@ -3,13 +3,16 @@
 Website lokal (Django) untuk digitalisasi **Formulir Kredensial PLKK Rumah Sakit**.
 MVP hanya digunakan oleh **admin** dan dijalankan di **localhost** melalui browser.
 
-> **Status: Tahap 3 — Aspek Legalitas + workflow dokumen + arsitektur OCR lokal.** Sudah ada:
+> **Status: Tahap 4 — Aspek SDM + OCR daftar dokter aktif + verifikasi dua tahap.** Sudah ada:
 > login admin, dashboard, master wilayah & faskes dengan klasifikasi cakupan rumah sakit, command
 > import Excel, validasi template PDF resmi, "Buat Kredensial Baru", halaman Identitas, snapshot
-> faskes, versi kredensial, **halaman Aspek Legalitas (8 butir), upload dokumen Izin Operasional &
-> SIP, ekstraksi teks/OCR lokal, koreksi & konfirmasi admin, aturan izin kedaluwarsa**.
-> Belum ada: SDM/daftar dokter, sarana, aspek lainnya, scoring, export PDF, upload PDF bertanda
-> tangan. Rancangan dan keputusan ada di [docs/ARSITEKTUR.md](docs/ARSITEKTUR.md).
+> faskes, versi kredensial, halaman Aspek Legalitas (8 butir) dengan dokumen Izin Operasional & SIP,
+> **halaman Aspek SDM: upload daftar dokter aktif (multi-page/multi-file), ekstraksi/OCR lokal,
+> kandidat dokter, Verifikasi Tahap 1, Review Final, Verifikasi Tahap 2, perhitungan jumlah dokter
+> umum/spesialis dari daftar final, pilihan manual tenaga kesehatan/tenaga lainnya/sertifikasi, dan
+> subtotal Nilai Aspek (a)**.
+> Belum ada: sarana & prasarana, aspek lainnya, scoring keseluruhan (a × 4, /319, kategori), export
+> PDF, upload PDF bertanda tangan. Rancangan dan keputusan ada di [docs/ARSITEKTUR.md](docs/ARSITEKTUR.md).
 
 ---
 
@@ -70,6 +73,7 @@ Dashboard → Buat Kredensial Baru → pilih Wilayah → pilih Faskes → Kode F
   → Buat Draft → halaman Identitas (/kredensial/<id>/identitas/)
   → isi Identitas PLKK dan Identitas Pemilik → Simpan Draft  atau  Simpan & Lanjutkan
   → halaman Aspek Legalitas (/kredensial/<id>/legalitas/) → Simpan Draft  atau  Simpan & Lanjutkan
+  → halaman Aspek SDM (/kredensial/<id>/sdm/) → Simpan Draft  atau  Simpan & Lanjutkan
 ```
 
 - **Simpan Draft**: menyimpan tanpa harus lengkap; tetap di halaman Identitas; status tetap `DRAFT`.
@@ -80,7 +84,7 @@ Dashboard → Buat Kredensial Baru → pilih Wilayah → pilih Faskes → Kode F
 - Nama faskes pada Identitas PLKK otomatis dari faskes yang dipilih dan tidak dapat diubah;
   Kode Faskes tampil di bagian atas halaman sebagai metadata kredensial.
 - Untuk faskes + periode yang sama, kredensial tidak dibuat dua kali (revisi/versi belum tersedia).
-- Langkah SDM, Sarana & Prasarana, Aspek Lainnya, dan Review tampil sebagai "Belum tersedia".
+- Langkah Sarana & Prasarana, Aspek Lainnya, dan Review tampil sebagai "Belum tersedia".
   Langkah yang lengkap diberi tanda ✓.
 
 ## 3c. Aspek Legalitas & dokumen (Tahap 3)
@@ -120,10 +124,52 @@ Aturan jawaban:
 - **Simpan & Lanjutkan**: 8 butir wajib dijawab. Ya pada butir 1 wajib didukung Izin Operasional
   current yang sudah dikonfirmasi dengan tanggal berakhir ≥ hari ini; Ya pada butir 2 wajib
   didukung minimal satu SIP current yang dikonfirmasi dengan tanggal berakhir ≥ hari ini. Hasil
-  OCR atau informasi durasi yang belum dikonfirmasi tidak pernah cukup. Bila lolos, kembali ke
-  ringkasan: "Data Legalitas berhasil disimpan. Tahap SDM belum tersedia." (status kredensial tidak berubah).
+  OCR atau informasi durasi yang belum dikonfirmasi tidak pernah cukup. Bila lolos, lanjut ke halaman
+  Aspek SDM: "Data Legalitas berhasil disimpan. Lanjutkan pengisian Aspek SDM." (status kredensial tidak berubah).
 - **Izin kedaluwarsa** (tanggal berakhir terverifikasi < hari ini), atau **semua SIP sudah
   terverifikasi kedaluwarsa**: opsi Ya dinonaktifkan dan ditolak server (juga saat Simpan Draft). Tanggal berakhir = hari ini masih berlaku sampai akhir hari.
+
+## 3e. Aspek SDM & daftar dokter aktif (Tahap 4)
+
+Halaman `/kredensial/<id>/sdm/` berisi section **A. Daftar Dokter Aktif**, **B. Tenaga Kesehatan**,
+**C. Tenaga Lainnya**, **D. Sertifikasi**, dan **E. Ringkasan Nilai Aspek SDM**.
+
+**Jumlah dokter umum dan dokter spesialis tidak diinput manual**: dihitung dari daftar dokter FINAL.
+
+```
+Upload daftar dokter (PDF multi-page / JPG / JPEG / PNG; boleh beberapa file)
+  → ekstraksi lokal (PDF digital: text layer; scan/foto: Tesseract) → teks mentah (tidak pernah diubah)
+  → parser → kandidat dokter (hasil OCR = USULAN)
+  → Verifikasi Tahap 1: edit nama/kategori/spesialisasi/aktif, tambah dokter yang tidak terbaca,
+    hapus baris yang bukan dokter, putuskan "Kemungkinan duplikat" (Gabungkan / Tetap pisah)
+  → [Konfirmasi Verifikasi Tahap 1]  (snapshot tersimpan)
+  → Review Final: Dokter Umum / Dokter Spesialis / Total Dokter Aktif + tabel + 17 spesialisasi
+  → [KONFIRMASI DAFTAR DOKTER FINAL] (Verifikasi Tahap 2)  → daftar FINAL dipakai perhitungan SDM
+```
+
+- Kategori dokter: *Dokter umum*, *Dokter spesialis*, *Dokter lainnya (mis. dokter gigi)*, *Belum terklasifikasi*.
+  Spesialis memilih salah satu dari **17 kategori resmi** atau *Spesialisasi lain* (ikut total dokter,
+  tidak memengaruhi nilai kategori resmi).
+- Parser hanya memberi **saran** dari gelar (`dr.`, `drg.`, `Sp.PD`, `Sp.THT-KL`, ...) atau kolom keterangan.
+  Bila tidak yakin (gelar tidak dikenal, dua spesialisasi, gelar bertentangan dengan keterangan, `DR`
+  huruf besar saja) → *Belum terklasifikasi* dengan catatan; tidak ditebak.
+- Duplikat tidak pernah digabung otomatis. Gabungkan = baris ditandai *digabung* (tidak dihapus,
+  tidak dihitung dua kali).
+- Setelah Tahap 1, daftar terkunci; "Kembali ke Verifikasi Tahap 1" membuka lagi (snapshot lama tetap
+  tersimpan). Daftar final juga dapat dibuka kembali; selama belum difinalkan ulang, SDM tidak lengkap.
+- Upload/OCR terbatas `OCR_MAKS_HALAMAN_DAFTAR_DOKTER` halaman (default 30); bila PDF lebih panjang,
+  halaman SDM menampilkan peringatan agar dokter di halaman sisanya ditambahkan manual.
+- **Nilai jumlah dokter umum**: 1–5 = 1; lebih dari 6 = 2; **tepat 6 = PERLU KONFIRMASI** (aturan belum
+  ada, tidak diberi nilai); 0 juga belum ada aturan (PERLU KONFIRMASI).
+- **Dokter spesialis** per 17 kategori: jumlah > 0 → Ada (1), 0 → Tidak (0); jumlah sebenarnya ditampilkan.
+- Butir 3–8 tenaga kesehatan (Ada/Tidak), tenaga lainnya (Ya/Tidak), dan sertifikasi (Ya/Tidak) dipilih
+  manual. "Dokter di Ruang gawat darurat" tidak disimpulkan dari daftar dokter.
+- **Simpan Draft**: boleh belum upload, OCR belum selesai, tahap 1/2 belum selesai, pilihan belum lengkap.
+- **Simpan & Lanjutkan**: semua pilihan manual dijawab, daftar dokter FINAL, jumlah dokter umum bukan 6
+  (atau 0). Bila lolos, Nilai Aspek (a) dihitung dan dicatat, status kredensial tidak berubah, lalu
+  kembali ke ringkasan: "Data SDM berhasil disimpan. Tahap Sarana dan Prasarana belum tersedia."
+- Hanya subtotal **Nilai Aspek (a)** yang dihitung. a × 4, total nilai akhir, /319, dan kategori
+  belum dibuat (tahap scoring keseluruhan).
 
 ## 3d. OCR lokal (Tesseract) — opsional
 
@@ -214,7 +260,8 @@ Sebagian besar test memakai file Excel sintetis di folder temporary. Test bertag
 `dataset_asli` membaca dataset asli, dan satu test di `apps/documents` membaca PDF resmi;
 keduanya hanya membaca dan otomatis dilewati bila file tidak tersedia. Test dokumen memakai
 PDF/JPG/PNG **sintetis** yang dibuat saat test berjalan, storage di folder temporary, dan
-ekstraktor palsu (tidak bergantung pada OCR engine). Test bertag `ocr_engine` memakai Tesseract
+ekstraktor palsu (tidak bergantung pada OCR engine). Test daftar dokter hanya memakai nama dokter
+**fiktif** (mis. "dr. Andi Fiktif"). Test bertag `ocr_engine` memakai Tesseract
 asli dan otomatis dilewati bila belum terpasang.
 
 ---
@@ -235,8 +282,11 @@ apps/
                         upload, storage privat, workflow, view upload/konfirmasi/unduh, system check
                         template PDF resmi
   ocr/                  engine ekstraksi lokal tanpa database: text layer PDF, Tesseract CLI,
-                        render PDF scan, parser field
-  scoring/              kerangka (tahap berikutnya)
+                        render PDF scan, parser field, parser daftar dokter (parser_daftar_dokter.py)
+  scoring/              aturan nilai murni: sdm.py (Nilai Aspek SDM a); scoring keseluruhan menyusul
+  sdm/                  AspekSDM, KandidatDokter, VerifikasiDaftarDokter (snapshot Tahap 1/final),
+                        DokterTerverifikasi, LogDaftarDokter; katalog 17 spesialisasi, deteksi duplikat,
+                        services alur dua tahap, halaman SDM & Review Final
 data/
   raw/                  dataset asli (manual, tidak masuk Git)
   processed/            hasil olahan dataset (jika diperlukan)
