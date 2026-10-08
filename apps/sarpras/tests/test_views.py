@@ -130,6 +130,34 @@ class SimpanDraftTests(SarprasViewTestBase):
         self.assertEqual(self.muat().ambulans, BELUM)  # tidak ada yang tersimpan sebagian
 
 
+    def test_tempat_parkir_post_ganda_ditolak_draft_dan_lanjut(self):
+        dasar = {f"sarpras-{k}": v for k, v in jawaban_min().items()}
+        for aksi in ("simpan_draft", "simpan_lanjut"):
+            for nilai in (["RODA_DUA", "RODA_EMPAT"], ["RODA_DUA_DAN_EMPAT", "TIDAK_ADA"], ["RODA_DUA", "RODA_DUA"]):
+                with self.subTest(aksi=aksi, nilai=nilai):
+                    response = self.client.post(self.url, {
+                        **dasar, "aksi": aksi, "sarpras-tempat_parkir": nilai,
+                    })
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.context["form"].errors, {"tempat_parkir": ["Pilihan tidak valid."]})
+                    self.assertEqual(set(self.muat().jawaban().values()), {BELUM})
+                    self.assertIsNone(self.muat().nilai_aspek_b)
+                    self.assertFalse(LogSarpras.objects.filter(kredensial=self.kredensial).exists())
+
+    def test_tempat_parkir_nilai_buatan_ditolak_draft_dan_lanjut(self):
+        dasar = {f"sarpras-{k}": v for k, v in jawaban_min().items()}
+        for aksi in ("simpan_draft", "simpan_lanjut"):
+            for nilai in ("3", "RODA_DUA+RODA_EMPAT", "TIDAK_DIKENAL"):
+                with self.subTest(aksi=aksi, nilai=nilai):
+                    response = self.client.post(self.url, {
+                        **dasar, "aksi": aksi, "sarpras-tempat_parkir": nilai,
+                    })
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.context["form"].errors, {"tempat_parkir": ["Pilihan tidak valid."]})
+                    self.assertEqual(self.muat().tempat_parkir, BELUM)
+                    self.assertIsNone(self.muat().nilai_aspek_b)
+
+
 class SimpanLanjutkanTests(SarprasViewTestBase):
     def test_lanjut_gagal_bila_belum_lengkap(self):
         response = self.kirim("simpan_lanjut", jawaban_maks(genset=BELUM, apar=BELUM))

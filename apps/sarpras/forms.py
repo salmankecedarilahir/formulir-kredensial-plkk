@@ -41,6 +41,10 @@ class AspekSarprasForm(forms.Form):
         cleaned = super().clean()
         if any(kode in self.errors for kode in AspekSarpras.ITEM):
             return cleaned
+        # Radio tempat parkir hanya boleh mengirim satu nilai, termasuk pada POST buatan.
+        if hasattr(self.data, "getlist") and len(self.data.getlist(self.add_prefix("tempat_parkir"))) > 1:
+            self.add_error("tempat_parkir", services.PESAN_PILIHAN_TIDAK_VALID)
+            return cleaned
         for kode, pesan in services.validasi_jawaban(self.jawaban(), lengkap=self.lengkap).items():
             self.add_error(kode if kode in self.fields else None, pesan)
         return cleaned
