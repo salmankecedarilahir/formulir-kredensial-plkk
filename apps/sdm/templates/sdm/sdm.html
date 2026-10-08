@@ -128,8 +128,8 @@
         perbaiki nama, kategori, dan spesialisasi; hapus baris yang bukan dokter; tambahkan dokter yang tidak terbaca.
         Teks mentah OCR tidak ikut berubah.</p>
       <p class="ringkas">Sementara: Dokter umum <strong>{{ ringkasan_kerja.dokter_umum }}</strong> &middot;
-        Dokter spesialis <strong>{{ ringkasan_kerja.dokter_spesialis }}</strong> &middot;
-        Dokter lainnya <strong>{{ ringkasan_kerja.dokter_lainnya }}</strong> &middot;
+        Dokter spesialis kategori resmi <strong>{{ ringkasan_kerja.dokter_spesialis_resmi }}</strong> &middot;
+        Dokter lainnya / dokter gigi / di luar kategori resmi <strong>{{ ringkasan_kerja.dokter_lainnya_tampilan }}</strong> &middot;
         Belum terklasifikasi <strong>{{ ringkasan_kerja.belum_terklasifikasi }}</strong> &middot;
         Total aktif <strong>{{ ringkasan_kerja.total }}</strong></p>
 
@@ -239,8 +239,8 @@
       <p>Dikonfirmasi {% if daftar_final.diverifikasi_oleh %}oleh <strong>{{ daftar_final.diverifikasi_oleh.get_username }}</strong> {% endif %}pada {{ daftar_final.diverifikasi_pada|date:"d M Y H:i" }}.</p>
       <div class="stats stats--kecil">
         <div class="card stat"><span class="stat__label">Dokter Umum</span><span class="stat__value">{{ ringkasan_final.dokter_umum }}</span></div>
-        <div class="card stat"><span class="stat__label">Dokter Spesialis</span><span class="stat__value">{{ ringkasan_final.dokter_spesialis }}</span></div>
-        {% if ringkasan_final.dokter_lainnya %}<div class="card stat"><span class="stat__label">Dokter lainnya</span><span class="stat__value">{{ ringkasan_final.dokter_lainnya }}</span></div>{% endif %}
+        <div class="card stat"><span class="stat__label">Dokter Spesialis Kategori Resmi</span><span class="stat__value">{{ ringkasan_final.dokter_spesialis_resmi }}</span></div>
+        <div class="card stat"><span class="stat__label">Dokter Lainnya / Dokter Gigi / Spesialisasi di Luar Kategori Resmi</span><span class="stat__value">{{ ringkasan_final.dokter_lainnya_tampilan }}</span></div>
         <div class="card stat"><span class="stat__label">Total Dokter Aktif</span><span class="stat__value">{{ ringkasan_final.total }}</span></div>
       </div>
       <div class="form-actions form-actions--kiri">

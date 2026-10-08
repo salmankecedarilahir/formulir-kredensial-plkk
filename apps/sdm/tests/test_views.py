@@ -318,6 +318,7 @@ class KeamananTests(SDMViewTestBase):
     def test_unduh_daftar_dokter_hanya_admin_dan_tidak_publik(self):
         dokumen = Dokumen.objects.get(kredensial=self.kredensial)
         response = self.client.get(reverse("documents:unduh", args=[self.kredensial.pk, dokumen.pk]))
+        self.addCleanup(response.close)  # Close download before Windows TEMP cleanup.
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Cache-Control"], "no-store, private")
         self.client.logout()

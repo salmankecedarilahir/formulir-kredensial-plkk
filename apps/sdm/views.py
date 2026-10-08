@@ -88,6 +88,18 @@ def _panel_dokumen(dokumen, jumlah_kandidat, bisa_diedit):
     }
 
 
+def _ringkasan_tampilan(ringkasan):
+    """Pisahkan hitungan UI; data sumber, snapshot, dan aturan nilai tetap sama."""
+    if ringkasan is None:
+        return None
+    resmi = sum(ringkasan["per_spesialisasi"].values())
+    return {
+        **ringkasan,
+        "dokter_spesialis_resmi": resmi,
+        "dokter_lainnya_tampilan": ringkasan["dokter_lainnya"] + ringkasan["dokter_spesialis"] - resmi,
+    }
+
+
 def _baris_spesialis(ringkasan):
     """17 baris dokter spesialis resmi: jumlah sebenarnya, Ada/Tidak, nilai."""
     baris = []
@@ -193,10 +205,10 @@ def render_sdm(request, kredensial, *, form=None, form_kandidat=None, form_tamba
         "masalah_tahap_1": services.masalah_tahap_1(kredensial, kandidat=semua_kandidat, dokumen=dokumen, duplikat=duplikat)
         if tahap_1_terbuka
         else [],
-        "ringkasan_kerja": services.hitung_ringkasan(k for k in dipakai if k.status_aktif),
+        "ringkasan_kerja": _ringkasan_tampilan(services.hitung_ringkasan(k for k in dipakai if k.status_aktif)),
         "snapshot_tahap_1": aspek.verifikasi_tahap_1,
         "daftar_final": aspek.daftar_final,
-        "ringkasan_final": ringkasan_final,
+        "ringkasan_final": _ringkasan_tampilan(ringkasan_final),
         "alur": alur,
         "nilai_umum": nilai_butir["jumlah_dokter_umum"],
         "baris_spesialis": _baris_spesialis(ringkasan_final),
@@ -292,7 +304,7 @@ class ReviewFinalView(View):
             "final": aspek.daftar_final_id is not None,
             "dihitung": dihitung,
             "tidak_dihitung": [b for b in baris if not b.dihitung],
-            "ringkasan": ringkasan,
+            "ringkasan": _ringkasan_tampilan(ringkasan),
             "baris_spesialis": _baris_spesialis(ringkasan),
             "nilai_umum": {"nilai": nilai, "status": status_nilai, "keterangan": keterangan},
             "LABEL_STATUS": aturan.LABEL_STATUS,

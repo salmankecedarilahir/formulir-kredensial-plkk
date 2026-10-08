@@ -84,7 +84,7 @@ class ParserDaftarDokterTests(SimpleTestCase):
                 self.assertTrue(hasil["catatan"])
 
     def test_dokter_gigi_tanpa_spesialis_adalah_dokter_lainnya(self):
-        self.assertEqual(saran("1 drg. Hana Uji"), (LAINNYA, ""))
+        self.assertEqual(saran("1 drg. Fiktif Satu"), (LAINNYA, ""))
 
     def test_kolom_keterangan_dipisah_dari_nama(self):
         hasil = parse_baris("12  dr. Lina Sintetis  Penyakit Dalam  Aktif")
@@ -112,3 +112,18 @@ class ParserDaftarDokterTests(SimpleTestCase):
         hasil = parse_daftar_dokter("Halaman kosong\n\n")
         self.assertEqual(hasil["dokter"], [])
         self.assertTrue(hasil["catatan"])
+
+    def test_drg_sp_bm_dan_bmm_termasuk_saran_bedah_mulut(self):
+        for gelar in ("Sp.BM", "SpBM", "Sp.BMM", "SpBMM"):
+            with self.subTest(gelar=gelar):
+                hasil = parse_baris(f"drg. Fiktif Dua, {gelar}")
+                self.assertEqual((hasil["kategori"], hasil["spesialisasi"]), (SPESIALIS, "BEDAH_MULUT"))
+                self.assertNotEqual(hasil["kategori"], UMUM)
+
+    def test_spesialisasi_gigi_tidak_dikenal_tidak_dipaksa_ke_kategori_resmi(self):
+        hasil = parse_baris("drg. Fiktif Lima, Sp.Ort")
+        self.assertEqual((hasil["kategori"], hasil["spesialisasi"]), (BELUM, ""))
+        self.assertTrue(hasil["catatan"])
+
+    def test_dokter_medis_sp_b_tetap_disarankan_bedah(self):
+        self.assertEqual(saran("dr. Fiktif Empat, Sp.B"), (SPESIALIS, "BEDAH"))
