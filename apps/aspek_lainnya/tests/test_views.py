@@ -12,7 +12,7 @@ from apps.kredensial.models import Kredensial, StatusKredensial
 
 from .base import BELUM, AspekLainnyaTestMixin, jawaban, jawaban_maks, jawaban_min
 
-PESAN_LANJUT = "Data Aspek Lainnya berhasil disimpan. Tahap Review belum tersedia."
+PESAN_LANJUT = "Data Aspek Lainnya berhasil disimpan. Lanjutkan ke Review."
 
 
 def pesan(response):
@@ -69,25 +69,25 @@ class HalamanAspekLainnyaTests(AspekLainnyaViewTestBase):
                     pola = rf'value="{kode}"[^>]*id="id_lainnya-{b.kode}_\d+"[^>]*> <span>{label}</span> <span class="nilai-pilihan">{nilai}</span>'
                     self.assertRegex(html, pola)
 
-    def test_stepper_aspek_lainnya_aktif_review_belum_tersedia(self):
+    def test_stepper_aspek_lainnya_aktif_review_tersedia(self):
+        # Tahap 7: Review tersedia (sebelumnya "Belum tersedia").
         response = self.client.get(self.url)
         langkah = response.context["langkah"]
         self.assertEqual(
             [l["label"] for l in langkah], ["Identitas", "Legalitas", "SDM", "Sarana & Prasarana", "Aspek Lainnya", "Review"]
         )
         self.assertEqual([l["aktif"] for l in langkah], [False, False, False, False, True, False])
-        self.assertEqual([l["tersedia"] for l in langkah], [True, True, True, True, True, False])
-        self.assertEqual(langkah[5]["keterangan"], "Belum tersedia")
+        self.assertEqual([l["tersedia"] for l in langkah], [True] * 6)
+        self.assertEqual(langkah[5]["keterangan"], "Belum siap dinilai")
         self.assertContains(response, 'aria-current="step"', count=1)
-        self.assertContains(response, 'aria-disabled="true"', count=1)
-        self.assertContains(response, "Belum tersedia", count=1)
-        for url_name in ("kredensial:identitas", "kredensial:legalitas", "sdm:sdm", "sarpras:sarpras"):
+        self.assertNotContains(response, 'aria-disabled="true"')
+        self.assertNotContains(response, "Belum tersedia")
+        for url_name in ("kredensial:identitas", "kredensial:legalitas", "sdm:sdm", "sarpras:sarpras", "kredensial:review"):
             self.assertContains(response, f'href="{reverse(url_name, args=[self.kredensial.pk])}"')
-        self.assertNotContains(response, "/review/")
 
-    def test_tidak_ada_halaman_review_dummy_dan_tidak_ada_scoring_keseluruhan(self):
-        for path in ("review", "lainnya"):
-            self.assertEqual(self.client.get(f"{self.url_detail}{path}/").status_code, 404)
+    def test_halaman_aspek_lainnya_dan_detail_tidak_menghitung_scoring_keseluruhan(self):
+        # Scoring keseluruhan hanya di halaman Review (Tahap 7), bukan di halaman Aspek Lainnya/ringkasan.
+        self.assertEqual(self.client.get(f"{self.url_detail}lainnya/").status_code, 404)
         self.kirim("simpan_lanjut", jawaban_maks())
         for url in (self.url, self.url_detail):
             response = self.client.get(url)
@@ -165,11 +165,11 @@ class SimpanLanjutkanTests(AspekLainnyaViewTestBase):
         response = self.kirim("simpan_lanjut")
         self.assertEqual(len(response.context["form"].errors), 4)
 
-    def test_lanjut_berhasil_menghitung_c_status_tetap_dan_kembali_ke_detail(self):
+    def test_lanjut_berhasil_menghitung_c_status_tetap_dan_menuju_review(self):
         Kredensial.objects.filter(pk=self.kredensial.pk).update(status=StatusKredensial.IN_PROGRESS)
         response = self.kirim("simpan_lanjut", jawaban_maks(), follow=True)
 
-        self.assertEqual(response.redirect_chain, [(self.url_detail, 302)])
+        self.assertEqual(response.redirect_chain, [(reverse("kredensial:review", args=[self.kredensial.pk]), 302)])
         self.assertEqual(pesan(response), [PESAN_LANJUT])
         aspek = self.muat()
         self.assertEqual(aspek.nilai_aspek_c, 8)
@@ -178,9 +178,10 @@ class SimpanLanjutkanTests(AspekLainnyaViewTestBase):
         langkah = response.context["langkah"]
         self.assertTrue(langkah[4]["selesai"])
         self.assertEqual(langkah[4]["keterangan"], "Lengkap")
-        self.assertEqual(langkah[5]["keterangan"], "Belum tersedia")
-        self.assertContains(response, "Ubah Aspek Lainnya")
-        self.assertContains(response, '8 <span class="muted">/ maks. 8</span>', html=False)
+        self.assertTrue(langkah[5]["aktif"])
+        self.assertEqual(langkah[5]["keterangan"], "Belum siap dinilai")  # bagian lain belum lengkap
+        self.assertContains(response, "Edit Aspek Lainnya")
+        self.assertContains(response, '<span class="nilai-aspek__angka">8</span> / 8', html=False)
 
     def test_lanjut_minimum_menghasilkan_0_dan_tetap_lengkap(self):
         self.kirim("simpan_lanjut", jawaban_min())

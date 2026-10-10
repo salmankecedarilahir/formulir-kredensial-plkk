@@ -88,7 +88,7 @@ class HalamanIdentitasTests(IdentitasViewTestBase):
         self.assertContains(response, "Simpan Draft")
         self.assertContains(response, "Simpan &amp; Lanjutkan")
 
-    def test_stepper_identitas_aktif_sampai_aspek_lainnya_tersedia_review_belum(self):
+    def test_stepper_identitas_aktif_semua_langkah_tersedia(self):
         response = self.client.get(self.url)
 
         langkah = response.context["langkah"]
@@ -96,17 +96,18 @@ class HalamanIdentitasTests(IdentitasViewTestBase):
             [l["label"] for l in langkah],
             ["Identitas", "Legalitas", "SDM", "Sarana & Prasarana", "Aspek Lainnya", "Review"],
         )
-        self.assertEqual([l["tersedia"] for l in langkah], [True] * 5 + [False])  # Tahap 6: Aspek Lainnya tersedia
+        self.assertEqual([l["tersedia"] for l in langkah], [True] * 6)  # Tahap 7: Review tersedia
         self.assertEqual([l["aktif"] for l in langkah], [True] + [False] * 5)
-        self.assertEqual(langkah[5]["keterangan"], "Belum tersedia")
-        self.assertContains(response, "Belum tersedia", count=1)
-        self.assertContains(response, 'aria-disabled="true"', count=1)
+        self.assertEqual(langkah[5]["keterangan"], "Belum siap dinilai")
+        self.assertNotContains(response, "Belum tersedia")
+        self.assertNotContains(response, 'aria-disabled="true"')
         self.assertContains(response, 'aria-current="step"', count=1)
         self.assertContains(response, f'href="{self.url_legalitas}"')
         self.assertContains(response, f'href="{self.url_detail}sdm/"')  # Tahap 4: halaman SDM tersedia
         self.assertContains(response, f'href="{self.url_detail}sarana-prasarana/"')  # Tahap 5
         self.assertContains(response, f'href="{self.url_detail}aspek-lainnya/"')  # Tahap 6
-        for path in ("sarana", "lainnya", "review"):  # tidak ada halaman dummy untuk tahap berikutnya
+        self.assertContains(response, f'href="{self.url_detail}review/"')  # Tahap 7
+        for path in ("sarana", "lainnya"):  # tidak ada halaman dummy
             self.assertNotContains(response, f"/{path}/")
 
     def test_halaman_yang_tidak_ada_404(self):
@@ -247,13 +248,14 @@ class SimpanLanjutkanTests(IdentitasViewTestBase):
         self.assertNotEqual(kredensial.status, StatusKredensial.COMPLETED)
         self.assertEqual(plkk.alamat, "Jl. Baru 2")
 
-    def test_menuju_legalitas_dan_tahap_berikutnya_belum_dibuat(self):
+    def test_menuju_legalitas_dan_halaman_tahap_berikutnya(self):
         response = self.kirim("simpan_lanjut", IDENTITAS_LENGKAP)
         self.assertEqual(response.url, self.url_legalitas)
         self.assertEqual(self.client.get(self.url_legalitas).status_code, 200)
         self.assertEqual(self.client.get(f"{self.url_detail}sdm/").status_code, 200)  # tersedia sejak Tahap 4
         self.assertEqual(self.client.get(f"{self.url_detail}sarana-prasarana/").status_code, 200)  # Tahap 5
-        for path in ("sarana", "lainnya", "review"):
+        self.assertEqual(self.client.get(f"{self.url_detail}review/").status_code, 200)  # Tahap 7
+        for path in ("sarana", "lainnya"):
             self.assertEqual(self.client.get(f"{self.url_detail}{path}/").status_code, 404)
 
 
@@ -418,7 +420,9 @@ class HalamanDetailTests(IdentitasViewTestBase):
             self.assertContains(response, teks)
         self.assertContains(response, f'href="{self.url}"')  # langkah Identitas dapat dibuka
         self.assertContains(response, "Belum lengkap")
-        self.assertContains(response, "Belum tersedia", count=1)  # hanya Review
+        self.assertNotContains(response, "Belum tersedia")  # Tahap 7: Review tersedia
+        self.assertContains(response, "Belum siap dinilai")
+        self.assertContains(response, f'href="{reverse("kredensial:review", args=[self.kredensial.pk])}"')
         self.assertEqual(response.context["langkah"][0]["aktif"], False)
 
     def test_detail_memakai_snapshot_dan_memberi_catatan_bila_master_berubah(self):

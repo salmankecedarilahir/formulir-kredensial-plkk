@@ -241,9 +241,9 @@ class HalamanLegalitasTests(LegalitasTestBase):
             self.assertContains(response, f'name="legalitas-{nama}" value="YA" form="form-legalitas"')
         langkah = response.context["langkah"]
         self.assertEqual([l["aktif"] for l in langkah], [False, True, False, False, False, False])
-        self.assertEqual([l["tersedia"] for l in langkah], [True, True, True, True, True, False])
+        self.assertEqual([l["tersedia"] for l in langkah], [True] * 6)  # Tahap 7: Review tersedia
         self.assertContains(response, 'aria-current="step"', count=1)
-        self.assertContains(response, "Belum tersedia", count=1)
+        self.assertNotContains(response, "Belum tersedia")
         self.assertContains(response, "Upload Surat Izin Operasional")
         self.assertContains(response, "Upload SIP")
         self.assertContains(response, 'enctype="multipart/form-data"', count=2)

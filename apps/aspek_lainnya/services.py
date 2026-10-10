@@ -18,7 +18,7 @@ from apps.scoring import aspek_lainnya as aturan
 from . import katalog
 from .models import AksiLogAspekLainnya, AspekLainnya, LogAspekLainnya
 
-PESAN_LANJUT = "Data Aspek Lainnya berhasil disimpan. Tahap Review belum tersedia."
+PESAN_LANJUT = "Data Aspek Lainnya berhasil disimpan. Lanjutkan ke Review."
 PESAN_PILIHAN_TIDAK_VALID = "Pilihan tidak valid."
 PESAN_WAJIB = "Pilih salah satu jawaban."
 

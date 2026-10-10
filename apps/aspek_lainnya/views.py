@@ -61,8 +61,7 @@ class AspekLainnyaView(View):
 
       - "Simpan Draft"       : boleh belum lengkap; nilai c tidak dicatat.
       - "Simpan & Lanjutkan" : semua butir wajib dijawab; Nilai Aspek (c) dihitung ulang di server dan
-                               dicatat; status kredensial tidak berubah; kembali ke ringkasan
-                               (tahap Review belum tersedia).
+                               dicatat; status kredensial tidak berubah; lanjut ke halaman Review.
     Aksi yang tidak dikenal dianggap Simpan Draft.
     """
 
@@ -101,6 +100,6 @@ class AspekLainnyaView(View):
 
         if lanjut:
             messages.success(request, services.PESAN_LANJUT)
-            return redirect("kredensial:detail", pk=kredensial.pk)
+            return redirect("kredensial:review", pk=kredensial.pk)
         messages.success(request, "Draft Aspek Lainnya berhasil disimpan.")
         return redirect("aspek_lainnya:aspek_lainnya", pk=kredensial.pk)

@@ -19,7 +19,9 @@ from apps.sarpras import services as sarpras_services
 from apps.sarpras.models import AspekSarpras
 from apps.sdm import services as sdm_services
 
-from . import legalitas, services
+from apps.scoring import kredensial as aturan_kredensial
+
+from . import legalitas, review, services
 from .forms import ID_FORM_LEGALITAS, AspekLegalitasForm, IdentitasPemilikForm, IdentitasPLKKForm, KredensialBaruForm
 from .models import AspekLegalitas, IdentitasPemilik, IdentitasPLKK, JawabanLegalitas, Kredensial, StatusKredensial
 from .steps import susun_langkah
@@ -406,3 +408,35 @@ class LegalitasView(View):
                 "ditolak saat Simpan & Lanjutkan.",
             )
         return redirect("kredensial:legalitas", pk=kredensial.pk)
+
+
+# ---------------------------------------------------------------------------
+# Review keseluruhan + nilai kredensial (Tahap 7)
+# ---------------------------------------------------------------------------
+
+
+class ReviewView(View):
+    """Review keseluruhan: ringkasan tiap bagian + nilai kredensial (a x 4 + b x 3 + c x 2) / 319.
+
+    Hanya GET (POST dan metode lain -> 405): tidak ada nilai, total, persentase, atau kategori yang
+    diterima dari browser; semuanya dihitung ulang di server dari data tiap bagian setiap kali
+    halaman dibuka. Kredensial dari URL (lain -> 404). Halaman tetap dapat dibuka walau data belum
+    lengkap; hasil akhir hanya FINAL bila seluruh prasyarat terpenuhi (apps/kredensial/review.py).
+    Status kredensial tidak diubah; tidak ada export/tanda tangan/arsip pada tahap ini.
+    """
+
+    http_method_names = ["get", "head", "options"]
+
+    def get(self, request, pk):
+        kredensial = _ambil_kredensial(pk)
+        hasil_review = review.susun_review(kredensial)
+        context = {
+            "kredensial": kredensial,
+            "langkah": susun_langkah(kredensial, aktif="review", review=hasil_review),
+            "review": hasil_review,
+            "bagian": hasil_review.per_kode,
+            "hasil": hasil_review.hasil,
+            "bisa_diedit": kredensial.formulir_bisa_diedit,
+            "KRITERIA": aturan_kredensial.KRITERIA,
+        }
+        return render(request, "kredensial/review.html", context)

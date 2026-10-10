@@ -1,0 +1,10 @@
+{# Baris nilai aspek (a/b/c) pada Review: Nilai Aspek / maks, bobot, nilai berbobot. Belum final = tanpa angka (bukan 0). #}
+<div class="nilai-aspek{% if k.final %} nilai-aspek--final{% endif %}" data-komponen="{{ k.kode }}">
+  <span>Nilai Aspek ({{ k.kode }})</span>
+  <span>{% if k.final %}<span class="nilai-aspek__angka">{{ k.nilai }}</span> / {{ k.nilai_maks }}{% else %}<span class="muted">Belum final</span> / {{ k.nilai_maks }}{% endif %}</span>
+</div>
+<dl class="info">
+  <dt>Bobot</dt><dd>{{ k.bobot }}</dd>
+  <dt>Nilai berbobot ({{ k.kode }} &times; {{ k.bobot }})</dt>
+  <dd>{% if k.final %}<strong>{{ k.nilai_berbobot }}</strong> <span class="muted">/ maks. {{ k.nilai_berbobot_maks }}</span>{% else %}<span class="muted">- (maks. {{ k.nilai_berbobot_maks }})</span>{% endif %}</dd>
+</dl>
