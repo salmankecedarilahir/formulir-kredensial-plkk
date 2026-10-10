@@ -71,8 +71,7 @@ class SarprasView(View):
 
       - "Simpan Draft"       : boleh belum lengkap; nilai b tidak dicatat.
       - "Simpan & Lanjutkan" : semua butir wajib dijawab; Nilai Aspek (b) dihitung ulang di server dan
-                               dicatat; status kredensial tidak berubah; kembali ke ringkasan
-                               (tahap Aspek Lainnya belum tersedia).
+                               dicatat; status kredensial tidak berubah; lanjut ke halaman Aspek Lainnya.
     Aksi yang tidak dikenal dianggap Simpan Draft.
     """
 
@@ -111,6 +110,6 @@ class SarprasView(View):
 
         if lanjut:
             messages.success(request, services.PESAN_SARPRAS_LANJUT)
-            return redirect("kredensial:detail", pk=kredensial.pk)
+            return redirect("aspek_lainnya:aspek_lainnya", pk=kredensial.pk)
         messages.success(request, "Draft Sarana dan Prasarana berhasil disimpan.")
         return redirect("sarpras:sarpras", pk=kredensial.pk)
