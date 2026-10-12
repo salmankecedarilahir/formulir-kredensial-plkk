@@ -125,7 +125,9 @@ def buat_export(kredensial, *, oleh):
                 raise ExportError(f"PDF resmi gagal dibuat: {exc}") from exc
 
             try:
-                nama_tersimpan = penyimpanan.save(nama_file_internal(SUBFOLDER_GENERATED, "pdf"), ContentFile(hasil.data))
+                # Catat tujuan sebelum save: disk penuh dapat menyisakan file parsial.
+                nama_tersimpan = penyimpanan.get_available_name(nama_file_internal(SUBFOLDER_GENERATED, "pdf"))
+                nama_tersimpan = penyimpanan.save(nama_tersimpan, ContentFile(hasil.data))
             except OSError as exc:
                 raise ExportError("PDF resmi gagal disimpan ke storage; tidak ada versi yang dibuat.") from exc
 
@@ -186,7 +188,8 @@ def upload_pdf_bertanda_tangan(export, berkas, *, oleh):
     berkas.seek(0)
     nama_tersimpan = None
     try:
-        nama_tersimpan = penyimpanan.save(nama_file_internal(SUBFOLDER_SIGNED, "pdf"), berkas)
+        nama_tersimpan = penyimpanan.get_available_name(nama_file_internal(SUBFOLDER_SIGNED, "pdf"))
+        nama_tersimpan = penyimpanan.save(nama_tersimpan, berkas)
         with transaction.atomic():
             export = ExportPDF.objects.select_related("kredensial").get(pk=export.pk)
             Kredensial.objects.select_for_update().get(pk=export.kredensial_id)  # serialkan nomor revisi

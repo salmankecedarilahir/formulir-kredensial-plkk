@@ -483,6 +483,18 @@ class KegagalanExportTests(ExportBase):
                 self.export()
         self.assertTanpaEfek()
 
+    def test_penyimpanan_gagal_setelah_chunk_pertama_file_parsial_dihapus(self):
+        from django.core.files.base import ContentFile
+
+        def potongan_gagal(berkas, *args, **kwargs):
+            yield b"%PDF-file-parsial"
+            raise OSError("disk penuh setelah chunk pertama (uji)")
+
+        with mock.patch.object(ContentFile, "chunks", potongan_gagal):
+            with self.assertRaisesMessage(services.ExportError, "gagal disimpan ke storage"):
+                self.export()
+        self.assertTanpaEfek()
+
     def test_database_gagal_setelah_file_tersimpan_file_dihapus(self):
         with mock.patch("apps.export_pdf.services.ExportPDF.objects.create", side_effect=IntegrityError("uji")):
             with self.assertRaises(services.ExportError):

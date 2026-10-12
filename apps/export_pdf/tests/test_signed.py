@@ -185,6 +185,39 @@ class RiwayatUploadTests(SignedBase):
             response = self.upload_ttd()
         self.assertDitolak(response, "gagal disimpan")
 
+    def test_storage_gagal_setelah_chunk_pertama_file_parsial_dihapus(self):
+        berkas = unggah_pdf_ttd()
+        chunks_asli = berkas.chunks
+        panggilan = 0
+
+        def potongan_gagal(*args, **kwargs):
+            nonlocal panggilan
+            panggilan += 1
+            if panggilan == 1:  # pembacaan hash saat validasi masih berhasil
+                yield from chunks_asli(*args, **kwargs)
+            else:  # penulisan storage gagal setelah file dibuat
+                yield b"%PDF-file-parsial"
+                raise OSError("disk penuh setelah chunk pertama (uji)")
+
+        with mock.patch.object(berkas, "chunks", potongan_gagal):
+            with self.assertRaisesMessage(services.ExportError, "gagal disimpan ke storage"):
+                services.upload_pdf_bertanda_tangan(self.v1, berkas, oleh=self.admin)
+        self.assertEqual(PDFBertandaTangan.objects.count(), 0)
+        self.assertEqual(self.file_signed(), [])
+
+    def test_peringatan_revisi_lama_tetap_terlihat_setelah_pengganti_normal(self):
+        for jumlah in (3, 5):
+            self.upload_ttd(berkas=unggah_pdf_ttd(jumlah_halaman=jumlah))
+        lama = self.ttd()
+        self.upload_ttd(berkas=unggah_pdf_ttd(jumlah_halaman=4))
+        self.assertTrue(self.ttd()[-1].jumlah_halaman_sesuai)
+        for halaman in ("review", "detail"):
+            response = self.client.get(reverse(f"kredensial:{halaman}", args=[self.kredensial.pk]))
+            for dokumen in lama:
+                with self.subTest(halaman=halaman, revisi=dokumen.revisi):
+                    self.assertContains(response, dokumen.peringatan[0])
+            self.assertContains(response, "halaman berbeda", count=2)
+
     def test_database_gagal_file_dihapus(self):
         with mock.patch("apps.export_pdf.services.PDFBertandaTangan.objects.create", side_effect=RuntimeError("uji")):
             with self.assertRaises(RuntimeError):

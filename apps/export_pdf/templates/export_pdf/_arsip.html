@@ -89,6 +89,8 @@
                             {{ r.diupload_pada|date:"d M Y H:i" }}{% if r.diupload_oleh_nama %} oleh {{ r.diupload_oleh_nama }}{% endif %}
                             &middot; <span class="mono" title="SHA-256: {{ r.sha256 }}">{{ r.sha256|slice:":12" }}&hellip;</span>
                             {% if r.revisi == ttd.revisi %}<span class="tag">berlaku</span>{% endif %}
+                            {% if not r.jumlah_halaman_sesuai %}<span class="tag tag--warning">halaman berbeda</span>{% endif %}
+                            {% for p in r.peringatan %}<p class="field__error">PDF bertanda tangan revisi {{ r.revisi }}: {{ p }}</p>{% endfor %}
                           </li>
                         {% endfor %}
                       </ul>
