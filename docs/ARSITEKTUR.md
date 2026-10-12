@@ -1,7 +1,8 @@
 # Arsitektur — Kredensial PLKK Rumah Sakit
 
 Dokumen ini mencatat fondasi yang sudah dibuat (Tahap 1, 1.5, 2: identitas, 3: legalitas, 4: SDM,
-5: sarana & prasarana, 6: aspek lainnya, 7: review + nilai kredensial) dan
+5: sarana & prasarana, 6: aspek lainnya, 7: review + nilai kredensial, 8: export PDF resmi + PDF bertanda
+tangan + arsip) dan
 bagaimana fitur berikutnya akan menempel tanpa perubahan arsitektur besar. Bagian
 "rencana" **belum diimplementasikan**.
 
@@ -29,9 +30,13 @@ Login admin → Dashboard → Buat Kredensial Baru (wilayah → faskes → kode 
 |---|---|
 | `DRAFT` | Baru dibuat; juga setelah "Simpan Draft" identitas |
 | `IN_PROGRESS` | Identitas sudah disimpan lengkap ("Simpan & Lanjutkan"); formulir sedang diisi |
-| `READY_FOR_EXPORT` | Review selesai, nilai terhitung, siap export |
-| `WAITING_SIGNED_DOCUMENT` | PDF sudah diexport, menunggu PDF bertanda tangan |
-| `COMPLETED` | PDF bertanda tangan sudah diupload |
+| `READY_FOR_EXPORT` | Review selesai, nilai terhitung, siap export (belum dipakai) |
+| `WAITING_SIGNED_DOCUMENT` | PDF sudah diexport, menunggu PDF bertanda tangan (belum dipakai) |
+| `COMPLETED` | PDF bertanda tangan sudah diupload (belum dipakai) |
+
+Tahap 8 sengaja **tidak** memakai tiga status terakhir: status di luar `DRAFT`/`IN_PROGRESS` mengunci formulir,
+padahal revisi setelah export harus tetap mungkin (export berikutnya = versi baru). Status dokumen akhir disimpan per
+versi export (`GENERATED` / `SIGNED_UPLOADED`, bagian 19).
 
 Transisi status dijalankan oleh fungsi service di `apps/kredensial/services.py`
 (bukan diubah langsung dari view), agar aturan transisi terpusat dan teruji. Pada
@@ -52,6 +57,7 @@ yang tidak pernah melangkah lebih jauh dan tidak memundurkan status.
 | `sarpras` | `AspekSarpras`, `LogSarpras`, katalog 42 butir (`katalog.py`: butir, pilihan, nilai), services, halaman Sarana & Prasarana | - |
 | `aspek_lainnya` | `AspekLainnya`, `LogAspekLainnya`, katalog 4 butir (`katalog.py`), services, halaman Aspek Lainnya | - |
 | `scoring` | `sdm.py`: nilai jumlah dokter umum, Ada/Tidak, Nilai Aspek SDM (a); `sarpras.py`: Nilai Aspek Sarpras (b); `aspek_lainnya.py`: Nilai Aspek Lainnya (c); `kredensial.py`: bobot ×4/×3/×2, /319, kategori A/B/C — fungsi murni | - |
+| `export_pdf` | `mapping.py` (koordinat isian), `snapshot.py`, `overlay.py` (reportlab + pypdf), `ExportPDF`, `PDFBertandaTangan`, validasi upload PDF, unduh admin, section Dokumen Akhir / Arsip | - |
 
 ## 4. Skema saat ini
 
@@ -157,6 +163,19 @@ LogAspekLainnya (aspek_lainnya_logaspeklainnya)    APPEND-ONLY jejak audit
   kredensial_id (PROTECT), aksi (SIMPAN_DRAFT|SIMPAN_LANJUT), perubahan (JSON {butir: [lama, baru]}),
   nilai_aspek_c, nilai_sebelumnya, oleh_id, pada
 
+ExportPDF (export_pdf_exportpdf)                   APPEND-ONLY, N—1 Kredensial (PROTECT), related_name export_pdf
+  versi (≥ 1), dibuat_oleh_id (SET NULL), dibuat_oleh_nama, dibuat_pada,
+  nilai_a/b/c, nilai_berbobot_a/b/c, total_nilai_akhir, nilai_maksimum (319), persentase_exact (Fraction "p/q"),
+  persentase_tampil ("79,94%"), kategori (A|B|C), snapshot (JSON), file (generated_pdf/<uuid>.pdf), nama_file,
+  ukuran_byte, sha256, jumlah_halaman, template_sha256, versi_mapping, peringatan (JSON)
+  UNIQUE (kredensial_id, versi); CHECK versi ≥ 1, kategori valid, ukuran > 0, total ≤ nilai_maksimum
+
+PDFBertandaTangan (export_pdf_pdfbertandatangan)   APPEND-ONLY, N—1 ExportPDF (PROTECT), related_name pdf_bertanda_tangan
+  revisi (≥ 1), menggantikan_id → self (PROTECT, null), file (signed_pdf/<uuid>.pdf), nama_file_asli, ukuran_byte,
+  sha256, jumlah_halaman, jumlah_halaman_sesuai, peringatan (JSON), diupload_oleh_id (SET NULL), diupload_oleh_nama,
+  diupload_pada
+  UNIQUE (export_id, revisi); CHECK revisi ≥ 1, ukuran > 0
+
 User (accounts_user) — turunan AbstractUser
 ```
 
@@ -183,8 +202,8 @@ Semua model baru mengacu ke `Kredensial`, sehingga tidak ada perubahan pada mode
   dan nilai keseluruhan di `scoring/kredensial.py` (Tahap 7, bagian 18). **Keputusan Tahap 7:** nilai
   keseluruhan TIDAK disimpan sebagai snapshot saat Review (rencana lama); dihitung ulang setiap kali
   Review dibuka. Snapshot nilai dibuat bersama dokumen final pada tahap export (Tahap 8).
-- **Export PDF** (`documents`): overlay teks ke salinan template resmi (mis. pypdf +
-  reportlab). Template dibaca saja; hasil ke `storage/generated_pdf/`.
+- **Export PDF**: sudah dibuat pada Tahap 8 (bagian 19, app `export_pdf`) dengan overlay pypdf + reportlab;
+  template dibaca saja, hasil ke `storage/generated_pdf/`, PDF bertanda tangan ke `storage/signed_pdf/`.
 
 ## 6. Dataset sumber & master faskes (Tahap 1.5)
 
@@ -539,6 +558,14 @@ Aturan legalitas Tahap 3 tidak berubah.
     eksplisit); (b) formulir tidak mengatur konsekuensi jawaban **Tidak** pada Legalitas (mis. tanpa Izin Operasional):
     saat ini jawaban Tidak yang sah menurut aturan Tahap 3 tidak menahan nilai; (c) nilai a/b/c wajib sudah dicatat lewat
     "Simpan & Lanjutkan" sebelum nilai kredensial FINAL; (d) persentase ditampilkan dengan koma desimal (locale Indonesia).
+15. **Tahap 8 — perlu dikonfirmasi (keputusan sementara, mudah diubah di `mapping.py`/`snapshot.py`):** (a) pilihan
+    ditandai dengan ✓ di kiri label (bukan dilingkari); (b) catatan kendali dokumen kecil di margin bawah setiap halaman
+    (kode faskes, periode, versi export, waktu, nomor halaman) — di luar tabel formulir, dapat dihapus dari mapping bila
+    tidak dikehendaki; (c) jumlah dokter umum ditulis "(jumlah dokter umum: N)" di samping pilihan 1-5 / > 6; (d) e-mail
+    kosong (opsional sejak Tahap 2) ditulis "-"; (e) nilai butir yang terpotong pergantian halaman (Orthopedi, Koran)
+    ditulis di potongan sel pertama; (f) blok tempat/tanggal, nama, dan jabatan penandatangan diisi tangan; (g) status
+    kredensial tidak diubah oleh export/upload; (h) batas PDF bertanda tangan 20 MB / 20 halaman; (i) teks yang harus
+    dipotong tetap boleh diexport tetapi versinya ditandai PERLU REVIEW.
 
 ## 15. Aspek SDM, daftar dokter aktif, dan verifikasi dua tahap (Tahap 4)
 
@@ -698,7 +725,8 @@ saat "Simpan & Lanjutkan" harus sama dengan hasil hitung ulang (SDM juga untuk d
 disimpan lewat Simpan Draft membuat bagian "Lengkap" di stepper tetapi Review meminta Simpan & Lanjutkan. Nilai yang
 dipakai selalu hasil hitung ulang.
 
-**Persistensi & status.** Tidak ada model/migrasi baru; nilai keseluruhan tidak disimpan. Status kredensial tidak
+**Persistensi & status.** Tidak ada model/migrasi baru; nilai keseluruhan tidak disimpan oleh Review (snapshot nilai
+dibuat bersama dokumen pada export PDF resmi, Tahap 8, bagian 19). Status kredensial tidak
 diubah (transisi ke `READY_FOR_EXPORT` belum diimplementasikan karena akan mengunci formulir dan butuh aksi eksplisit
 pada tahap export). Review tetap dapat dibuka pada status terkunci (tanpa tautan Edit).
 
@@ -707,3 +735,75 @@ Review ("Data Aspek Lainnya berhasil disimpan. Lanjutkan ke Review."); ringkasan
 
 **Keamanan.** Admin-only (middleware); kredensial dari URL (tidak ada → 404); hanya GET (metode lain → 405); tidak
 ada nilai yang dibaca dari request; GET tidak menulis ke database.
+
+## 19. Dokumen akhir: export PDF resmi, PDF bertanda tangan, arsip (Tahap 8)
+
+**Prinsip.** Template resmi tetap dokumen dasar dan **immutable**: hanya dibuka `rb`, SHA-256 dicek terhadap
+`settings.OFFICIAL_PDF_TEMPLATE_SHA256` sebelum setiap export (berbeda/hilang → export ditolak), dan setiap export
+menghasilkan file **baru**. PDF tidak dibuat ulang dari HTML dan tidak dirasterisasi.
+
+```
+POST generate ─ kunci baris Kredensial (select_for_update; nomor versi serial)
+              ─ review.susun_review(tanggal acuan hari ini)  ── tidak FINAL → ditolak (alasan = alasan Review)
+              ─ snapshot.susun_snapshot(Review)               ── data yang DINILAI Review (BagianReview.data/evaluasi)
+              ─ baca template (rb) + cek SHA-256
+              ─ overlay.buat_pdf: reportlab menggambar 1 halaman transparan per halaman template (koordinat dari
+                mapping.py) → pypdf merge_page ke salinan template → baca ulang: jumlah & ukuran halaman = template
+              ─ simpan storage/generated_pdf/<uuid>.pdf → ExportPDF(versi n+1)  [gagal → file dihapus, tidak ada baris]
+```
+
+| Lapis | Modul | Isi |
+|---|---|---|
+| Koordinat | `export_pdf/mapping.py` | data saja: `Teks`, `Multibaris`, `Tanda`, `Pilihan` (+ sel nilai), `Area` tanda tangan, `FOOTER`; `VERSI_MAPPING` |
+| Data | `export_pdf/snapshot.py` | `susun_snapshot` (Review FINAL → JSON) dan `isian` (snapshot → {kunci mapping: nilai}) |
+| Rendering | `export_pdf/overlay.py` | fungsi murni bytes → bytes; font standar PDF Helvetica (tanpa file font), tanda ✓ vektor |
+| Workflow | `export_pdf/services.py` | `buat_export`, `upload_pdf_bertanda_tangan`, `konteks_arsip` |
+| UI | `export_pdf/views.py` + `_arsip.html` | Generate (POST, hanya di Review), unduh, upload; section di Review & Ringkasan |
+
+**Mapping.** Koordinat (pt, asal kiri-bawah) diukur dari teks dan garis tabel template, dicek pada render, dan
+diverifikasi otomatis oleh `tests/test_mapping.py` dengan pypdfium2: teks di kanan setiap tanda = label pilihan yang
+benar (dari katalog Tahap 2-7), di kirinya ":", sel nilai kosong pada template, kunci lengkap (13 identitas, 8 legalitas,
+1 + 17 + 14 SDM, 42 Sarpras, 4 Aspek Lainnya, nilai/tabel akhir/kategori), tidak ada elemen yang tumpang tindih atau masuk
+area tanda tangan. Daftar isian per halaman:
+
+| Halaman | Isian |
+|---|---|
+| 1 | Identitas PLKK (Nama, Alamat 2 baris, Kode Pos, Telepon, e-mail, NPWP, ✓ Jenis, ✓ Status Kepemilikan, dokter PJ + telepon), Identitas Pemilik (3), A. Legalitas ✓ Ya/Tidak (8), B. SDM: ✓ + nilai dokter umum (+ jumlah), spesialis Penyakit dalam s.d. Orthopedi (✓ Tidak) |
+| 2 | Orthopedi (✓ Ada), spesialis Urologi s.d. Gizi klinik, tenaga kesehatan 3-8, tenaga lainnya 1-3, sertifikasi 1-5, Nilai Aspek (a); C. Sarpras Bangunan 1-4 |
+| 3 | Sarpras Bangunan 5-8, Ruangan 1-19, Prasarana ruang tunggu 1-6 (Koran: ✓ Tidak + nilai) |
+| 4 | Koran (✓ Ya), Prasarana ruang tunggu 7-9, Prasarana lainnya 1-3, Layanan tambahan 1-3, Nilai Aspek (b); D. Aspek Lainnya 1-4, Nilai Aspek (c); tabel (r) a/b/c, (t) a×4/b×3/c×2, Total Nilai Akhir, Nilai Kredensial, ✓ kategori A/B/C. Blok tanda tangan: **kosong** |
+| 1-4 | catatan kendali dokumen di margin bawah (y 40 pt) |
+
+**Teks panjang.** Satu baris: diperkecil 0,25 pt per langkah sampai `ukuran_min`, lalu dipotong "..." + peringatan.
+Alamat: dibungkus per kata ke 2 baris formulir (kata sangat panjang dipecah), diperkecil, lalu dipotong + peringatan.
+Karakter di luar WinAnsi diganti "?" + peringatan. Peringatan disimpan di `ExportPDF.peringatan` dan versi ditandai
+PERLU REVIEW; layout tidak pernah rusak.
+
+**Nilai.** Tidak ada rumus di Tahap 8: a/b/c, nilai berbobot, total, persentase eksak (`Fraction`, disimpan sebagai
+"p/q"), persentase tampil (2 desimal, koma), dan kategori disalin dari `HasilNilaiKredensial` Tahap 7; nilai per butir dari
+hasil aturan Tahap 4-6 (`BagianReview.evaluasi`). `snapshot.py` hanya memeriksa konsistensi (jumlah nilai butir = nilai
+aspek). `review.py` hanya ditambah `BagianReview.data`/`evaluasi` (data yang dinilai), tanpa perubahan aturan.
+
+**Versi, snapshot, status.** `ExportPDF` dan `PDFBertandaTangan` memakai `_AppendOnlyModel` (save ulang, update/delete
+massal, dan delete ditolak). Export ulang = versi baru; revisi PDF bertanda tangan = baris baru (`menggantikan`), yang
+berlaku = revisi terakhir. Status versi dihitung: `GENERATED` bila belum ada PDF bertanda tangan, `SIGNED_UPLOADED` bila
+ada — tidak ada kolom yang di-UPDATE. Status Kredensial tidak diubah (lihat bagian 2).
+
+**Upload PDF bertanda tangan.** `validators.periksa_pdf_bertanda_tangan`: ekstensi .pdf → validasi Tahap 3
+(`periksa_file_upload`: kosong, ukuran, magic bytes `%PDF-`, struktur pypdf, SHA-256) → dapat dibuka (PDF berpassword
+ditolak), 1 s.d. `PDF_BERTANDA_TANGAN_MAKS_HALAMAN` halaman. Semua sebelum menulis ke storage. Peringatan (tetap diterima):
+jumlah halaman ≠ PDF export, file identik dengan PDF export, identik dengan revisi sebelumnya, versi bukan yang terbaru.
+Keaslian tanda tangan tidak diperiksa.
+
+**Keamanan.** Admin-only (middleware). URL: `/kredensial/<pk>/dokumen-akhir/generate/` (POST),
+`v<versi>/unduh/`, `v<versi>/bertanda-tangan/upload/` (POST), `v<versi>/bertanda-tangan/r<revisi>/unduh/`; export dicari
+dengan kredensial **dan** versi, PDF bertanda tangan dengan export **dan** revisi (lain → 404). Body POST tidak dibaca untuk
+nilai/versi/kredensial. File di storage privat tanpa URL publik, nama UUID (nama dari user hanya metadata), unduh dengan
+`Cache-Control: no-store` + `nosniff`, tanpa path storage.
+
+**Atomik.** Semua pemeriksaan dan pembuatan PDF terjadi sebelum menulis apa pun; file disimpan lalu baris dibuat di dalam
+transaksi; error apa pun (generasi, storage, database, bentrok versi) → file yang terlanjur tersimpan dihapus, tidak ada baris.
+
+**Catatan.** pypdf mencatat peringatan "Object 2 0 not defined." saat membaca template: berasal dari struktur internal file
+template (dibuat Google Sheets), tidak memengaruhi hasil, dan template sengaja tidak diperbaiki/diubah.
+

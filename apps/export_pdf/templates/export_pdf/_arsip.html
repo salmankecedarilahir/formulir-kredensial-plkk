@@ -1,0 +1,112 @@
+{# Dokumen Akhir / Arsip (Tahap 8). Context: kredensial, arsip (apps.export_pdf.services.konteks_arsip). #}
+{# Tidak ada nilai yang dikirim dari halaman ini: Generate hanya mengirim CSRF + tujuan kembali. #}
+<section class="card dokumen-akhir" id="dokumen-akhir">
+  <div class="card__head">
+    <h2>Dokumen Akhir / Arsip</h2>
+  </div>
+
+  {% if arsip.dari_review %}
+    {% if arsip.bisa_generate %}
+      <form method="post" action="{% url 'export_pdf:generate' kredensial.pk %}" class="form-actions form-actions--kiri" data-generate>
+        {% csrf_token %}
+        <input type="hidden" name="kembali" value="{{ arsip.kembali }}">
+        <button class="btn btn--primary" type="submit">Generate PDF Resmi</button>
+      </form>
+      <p class="muted kecil">PDF dibuat dari template resmi (tidak diubah) dengan data dan nilai yang dihitung ulang server saat
+        tombol ditekan. Export ulang setelah revisi data membuat <strong>versi baru</strong>; versi lama tetap tersimpan dan dapat diunduh.</p>
+    {% else %}
+      <p><button class="btn" type="button" disabled data-generate-nonaktif>Generate PDF Resmi</button></p>
+      <p class="muted">PDF resmi belum dapat dibuat karena Review masih <strong>BELUM SIAP DINILAI</strong>
+        ({{ arsip.alasan|length }} alasan pada bagian F. Hasil Akhir).</p>
+    {% endif %}
+  {% else %}
+    <p class="muted">PDF resmi dibuat dari halaman <a href="{% url 'kredensial:review' kredensial.pk %}#dokumen-akhir">Review</a>
+      setelah nilai kredensial FINAL.</p>
+  {% endif %}
+
+  <p class="note">Alur: Generate PDF resmi &rarr; unduh &amp; cetak &rarr; tanda tangan <strong>manual</strong> (Tim Penilai dan
+    Kepala Kantor Cabang, beserta nama, jabatan, tempat, dan tanggal) &rarr; scan menjadi PDF &rarr; upload pada kolom
+    "PDF bertanda tangan" di versi yang sama. Sistem tidak membuat atau menempelkan tanda tangan.</p>
+
+  {% if arsip.export %}
+    <div class="table-wrap">
+      <table class="table table--arsip">
+        <thead>
+          <tr>
+            <th>Versi</th><th>Dibuat</th><th>Oleh</th><th>Nilai</th><th>Kategori</th>
+            <th>PDF resmi</th><th>PDF bertanda tangan</th><th>Tanggal upload</th><th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for e in arsip.export %}
+            {% with ttd=e.pdf_bertanda_tangan_terakhir %}
+            <tr id="export-v{{ e.versi }}" data-export-versi="{{ e.versi }}">
+              <td><strong>v{{ e.versi }}</strong>{% if forloop.first %} <span class="tag">terbaru</span>{% endif %}</td>
+              <td>{{ e.dibuat_pada|date:"d M Y H:i" }}</td>
+              <td>{{ e.dibuat_oleh_nama|default:"-" }}</td>
+              <td>{{ e.persentase_tampil }} <span class="muted kecil">({{ e.total_nilai_akhir }}/{{ e.nilai_maksimum }})</span></td>
+              <td><strong>{{ e.kategori }}</strong></td>
+              <td>
+                <a href="{% url 'export_pdf:unduh' kredensial.pk e.versi %}">Unduh PDF v{{ e.versi }}</a>
+                <div class="mono kecil muted" title="SHA-256 PDF hasil export: {{ e.sha256 }}">{{ e.sha256|slice:":12" }}&hellip;</div>
+              </td>
+              <td>
+                {% if ttd %}
+                  <a href="{% url 'export_pdf:unduh_ttd' kredensial.pk e.versi ttd.revisi %}">Unduh bertanda tangan</a>
+                  <div class="muted kecil">revisi {{ ttd.revisi }} &middot; {{ ttd.jumlah_halaman }} hal.</div>
+                {% else %}
+                  <span class="muted">Belum ada</span>
+                {% endif %}
+                <form method="post" enctype="multipart/form-data" action="{% url 'export_pdf:upload_ttd' kredensial.pk e.versi %}"
+                      class="upload upload--inline">
+                  {% csrf_token %}
+                  <input type="hidden" name="kembali" value="{{ arsip.kembali }}">
+                  <input type="file" name="berkas" accept=".pdf,application/pdf" required
+                         aria-label="PDF bertanda tangan untuk export v{{ e.versi }}">
+                  <button class="btn btn--sm" type="submit">{% if ttd %}Ganti (revisi baru){% else %}Upload{% endif %}</button>
+                </form>
+              </td>
+              <td>{% if ttd %}{{ ttd.diupload_pada|date:"d M Y H:i" }}{% if ttd.diupload_oleh_nama %} <span class="muted kecil">oleh {{ ttd.diupload_oleh_nama }}</span>{% endif %}{% else %}<span class="muted">-</span>{% endif %}</td>
+              <td>
+                <span class="badge badge--{{ e.status|lower }}">{{ e.get_status_display }}</span>
+                {% if e.perlu_review %}<span class="tag tag--warning">PERLU REVIEW</span>{% endif %}
+                {% if ttd and not ttd.jumlah_halaman_sesuai %}<span class="tag tag--warning">halaman berbeda</span>{% endif %}
+              </td>
+            </tr>
+            {% if e.peringatan or ttd.peringatan or e.pdf_bertanda_tangan.all|length > 1 %}
+              <tr class="baris-sub">
+                <td colspan="9">
+                  {% for p in e.peringatan %}<p class="field__error">Export v{{ e.versi }}: {{ p }}</p>{% endfor %}
+                  {% for p in ttd.peringatan %}<p class="field__error">PDF bertanda tangan revisi {{ ttd.revisi }}: {{ p }}</p>{% endfor %}
+                  {% if e.pdf_bertanda_tangan.all|length > 1 %}
+                    <details class="histori">
+                      <summary>Riwayat PDF bertanda tangan v{{ e.versi }} ({{ e.pdf_bertanda_tangan.all|length }} revisi; revisi lama tetap tersimpan)</summary>
+                      <ul>
+                        {% for r in e.pdf_bertanda_tangan.all %}
+                          <li>
+                            <a href="{% url 'export_pdf:unduh_ttd' kredensial.pk e.versi r.revisi %}">Revisi {{ r.revisi }}</a>
+                            &middot; {{ r.nama_file_asli }} &middot; {{ r.jumlah_halaman }} hal. &middot;
+                            {{ r.diupload_pada|date:"d M Y H:i" }}{% if r.diupload_oleh_nama %} oleh {{ r.diupload_oleh_nama }}{% endif %}
+                            &middot; <span class="mono" title="SHA-256: {{ r.sha256 }}">{{ r.sha256|slice:":12" }}&hellip;</span>
+                            {% if r.revisi == ttd.revisi %}<span class="tag">berlaku</span>{% endif %}
+                            {% if not r.jumlah_halaman_sesuai %}<span class="tag tag--warning">halaman berbeda</span>{% endif %}
+                            {% for p in r.peringatan %}<p class="field__error">PDF bertanda tangan revisi {{ r.revisi }}: {{ p }}</p>{% endfor %}
+                          </li>
+                        {% endfor %}
+                      </ul>
+                    </details>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endif %}
+            {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="muted kecil">Setiap versi menyimpan snapshot data dan nilai saat export, hash SHA-256 PDF hasil export dan template
+      resmi, serta siapa dan kapan membuatnya. Mengganti PDF bertanda tangan membuat revisi baru; file lama tidak ditimpa.</p>
+  {% else %}
+    <p class="muted" data-arsip-kosong>Belum ada PDF resmi yang dibuat untuk kredensial ini.</p>
+  {% endif %}
+</section>

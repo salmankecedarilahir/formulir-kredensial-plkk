@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     "apps.sdm",
     "apps.sarpras",
     "apps.aspek_lainnya",
+    "apps.export_pdf",
 ]
 
 MIDDLEWARE = [
@@ -193,6 +194,12 @@ MEDIA_URL = "/media/"
 
 # Batas ukuran satu file dokumen yang diupload (PDF/JPG/JPEG/PNG).
 DOKUMEN_UKURAN_MAKS_BYTE = int(os.environ.get("DOKUMEN_UKURAN_MAKS_MB", "10")) * 1024 * 1024
+
+# PDF bertanda tangan (hasil scan formulir 4 halaman setelah ditandatangani manual, Tahap 8).
+# Batas ukuran lebih longgar dari dokumen biasa karena scan berwarna/beresolusi tinggi bisa besar.
+PDF_BERTANDA_TANGAN_UKURAN_MAKS_BYTE = int(os.environ.get("PDF_BERTANDA_TANGAN_UKURAN_MAKS_MB", "20")) * 1024 * 1024
+# Jumlah halaman yang masih wajar untuk formulir 4 halaman; lebih dari ini ditolak (salah pilih file).
+PDF_BERTANDA_TANGAN_MAKS_HALAMAN = int(os.environ.get("PDF_BERTANDA_TANGAN_MAKS_HALAMAN", "20"))
 
 
 # ---------------------------------------------------------------------------

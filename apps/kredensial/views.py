@@ -18,6 +18,7 @@ from apps.aspek_lainnya.models import AspekLainnya
 from apps.sarpras import services as sarpras_services
 from apps.sarpras.models import AspekSarpras
 from apps.sdm import services as sdm_services
+from apps.export_pdf import services as export_services
 
 from apps.scoring import kredensial as aturan_kredensial
 
@@ -122,6 +123,7 @@ class KredensialDetailView(View):
             "nilai_sarpras": sarpras_services.evaluasi_sarpras(aspek=aspek_sarpras),
             "aspek_lainnya": aspek_lainnya,
             "nilai_lainnya": aspek_lainnya_services.evaluasi_aspek_lainnya(aspek=aspek_lainnya),
+            "arsip": export_services.konteks_arsip(kredensial, kembali="detail"),
         }
         return render(request, "kredensial/kredensial_detail.html", context)
 
@@ -422,7 +424,8 @@ class ReviewView(View):
     diterima dari browser; semuanya dihitung ulang di server dari data tiap bagian setiap kali
     halaman dibuka. Kredensial dari URL (lain -> 404). Halaman tetap dapat dibuka walau data belum
     lengkap; hasil akhir hanya FINAL bila seluruh prasyarat terpenuhi (apps/kredensial/review.py).
-    Status kredensial tidak diubah; tidak ada export/tanda tangan/arsip pada tahap ini.
+    Status kredensial tidak diubah. Section "Dokumen Akhir / Arsip" (Tahap 8) menampilkan tombol Generate PDF
+    Resmi (POST ke export_pdf:generate, yang menghitung ulang Review sendiri) hanya bila hasil FINAL.
     """
 
     http_method_names = ["get", "head", "options"]
@@ -438,5 +441,6 @@ class ReviewView(View):
             "hasil": hasil_review.hasil,
             "bisa_diedit": kredensial.formulir_bisa_diedit,
             "KRITERIA": aturan_kredensial.KRITERIA,
+            "arsip": export_services.konteks_arsip(kredensial, hasil_review=hasil_review.hasil, kembali="review"),
         }
         return render(request, "kredensial/review.html", context)

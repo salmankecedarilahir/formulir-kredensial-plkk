@@ -5,7 +5,8 @@
     nilai_kredensial_final       True bila seluruh prasyarat terpenuhi (dipakai stepper)
 
 Nilai SELALU dihitung ulang di server dari data tiap bagian setiap kali Review dibuka (deterministik);
-tidak ada tabel/snapshot nilai keseluruhan dan status kredensial tidak diubah. Aturan tiap bagian
+tidak ada tabel/snapshot nilai keseluruhan di sini (snapshot dibuat saat export PDF resmi, Tahap 8:
+apps/export_pdf/snapshot.py) dan status kredensial tidak diubah. Aturan tiap bagian
 TIDAK ditulis ulang di sini: memakai aturan Tahap 2-6 (identitas `field_kosong`,
 legalitas.validasi_jawaban, sdm/sarpras/aspek_lainnya services + apps.scoring).
 
@@ -69,6 +70,10 @@ class BagianReview:
     butir: list = field(default_factory=list)  # rincian butir (Legalitas, Aspek Lainnya)
     nilai: int | None = None  # Nilai Aspek a/b/c bila bagian SIAP; None = belum final (bukan 0)
     komponen: aturan.KomponenNilai | None = None  # baris a/b/c pada tabel penilaian akhir
+    # Data tersimpan yang DINILAI Review (kode jawaban/isian apa adanya) + hasil aturan nilai bagian itu.
+    # Dipakai snapshot export PDF (Tahap 8) agar dokumen akhir memakai data yang sama persis.
+    data: dict = field(default_factory=dict)
+    evaluasi: object = None
 
     @property
     def siap(self):
@@ -100,6 +105,21 @@ def _status(alasan, perlu_konfirmasi=False):
 # ---------------------------------------------------------------------------
 
 
+# Isian identitas yang disalin ke data Review (urutan formulir). "Nama" PLKK = snapshot Kredensial.
+_FIELD_IDENTITAS_PLKK = (
+    "alamat",
+    "kode_pos",
+    "nomor_telepon",
+    "email",
+    "npwp",
+    "jenis",
+    "status_kepemilikan",
+    "nama_dokter_penanggung_jawab",
+    "nomor_telepon_dokter_penanggung_jawab",
+)
+_FIELD_IDENTITAS_PEMILIK = ("nama_pemilik_pimpinan", "nomor_telepon", "email")
+
+
 def _label_field(model, nama):
     return str(model._meta.get_field(nama).verbose_name)
 
@@ -122,6 +142,10 @@ def _review_identitas(kredensial):
         url_name="kredensial:identitas",
         status=_status(alasan),
         alasan=alasan,
+        data={
+            "plkk": {nama: getattr(plkk, nama) for nama in _FIELD_IDENTITAS_PLKK},
+            "pemilik": {nama: getattr(pemilik, nama) for nama in _FIELD_IDENTITAS_PEMILIK},
+        },
         ringkasan=[
             ("Nama PLKK", kredensial.nama_faskes_snapshot),
             ("Kode Faskes", kredensial.kode_faskes_snapshot),
@@ -192,6 +216,8 @@ def _review_legalitas(kredensial, tanggal_acuan):
         status=_status(alasan),
         alasan=alasan,
         peringatan=_peringatan_dokumen(evaluasi, tanggal_acuan),
+        data={"jawaban": jawaban},
+        evaluasi=evaluasi,
         ringkasan=[
             ("Butir terjawab", f"{len(aspek.ITEM) - len(belum)} / {len(aspek.ITEM)}"),
             ("Ya", jumlah_ya),
@@ -250,6 +276,8 @@ def _review_sdm(kredensial):
         alasan=alasan,
         ringkasan=items,
         nilai=hasil.nilai_aspek if status == STATUS_SIAP else None,
+        data={"jawaban": aspek.jawaban(), "ringkasan": ringkasan, "daftar_final_id": aspek.daftar_final_id},
+        evaluasi=hasil,
     )
 
 
@@ -288,6 +316,8 @@ def _review_sarpras(kredensial):
         alasan=alasan,
         ringkasan=items,
         nilai=hasil.nilai_aspek if status == STATUS_SIAP else None,
+        data={"jawaban": aspek.jawaban()},
+        evaluasi=hasil,
     )
 
 
@@ -326,6 +356,8 @@ def _review_lainnya(kredensial):
             for b in hasil.butir
         ],
         nilai=hasil.nilai_aspek if status == STATUS_SIAP else None,
+        data={"jawaban": aspek.jawaban()},
+        evaluasi=hasil,
     )
 
 
