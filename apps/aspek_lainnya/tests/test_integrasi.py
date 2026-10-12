@@ -64,15 +64,15 @@ class AlurTahap1Sampai6Tests(SDMTestMixin, TestCase):
         self.assertEqual([l["selesai"] for l in langkah], [True, True, True, True, False, False])
         self.assertEqual([l["aktif"] for l in langkah], [False, False, False, False, True, False])
 
-        # 5. Aspek Lainnya -> ringkasan; Review tetap belum tersedia
+        # 5. Aspek Lainnya -> Review (Tahap 7)
         data = {f"lainnya-{k}": v for k, v in jawaban_maks().items()}
         response = self.client.post(self.url_lainnya, {"aksi": "simpan_lanjut", **data}, follow=True)
-        self.assertEqual(response.redirect_chain, [(self.url_detail, 302)])
-        self.assertEqual(pesan(response), ["Data Aspek Lainnya berhasil disimpan. Tahap Review belum tersedia."])
+        self.assertEqual(response.redirect_chain, [(reverse("kredensial:review", args=[self.kredensial.pk]), 302)])
+        self.assertEqual(pesan(response), ["Data Aspek Lainnya berhasil disimpan. Lanjutkan ke Review."])
         langkah = response.context["langkah"]
-        self.assertEqual([l["selesai"] for l in langkah], [True] * 5 + [False])
-        self.assertEqual([l["keterangan"] for l in langkah], ["Lengkap"] * 5 + ["Belum tersedia"])
-        self.assertEqual([l["tersedia"] for l in langkah], [True] * 5 + [False])
+        self.assertEqual([l["selesai"] for l in langkah], [True] * 6)
+        self.assertEqual([l["keterangan"] for l in langkah], ["Lengkap"] * 5 + ["Siap dinilai"])
+        self.assertEqual([l["tersedia"] for l in langkah], [True] * 6)
 
         self.assertEqual(Kredensial.objects.get(pk=self.kredensial.pk).status, StatusKredensial.IN_PROGRESS)
         self.assertEqual(AspekLainnya.objects.get(kredensial=self.kredensial).nilai_aspek_c, 8)

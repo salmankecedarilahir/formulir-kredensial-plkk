@@ -1,7 +1,7 @@
 # Arsitektur — Kredensial PLKK Rumah Sakit
 
 Dokumen ini mencatat fondasi yang sudah dibuat (Tahap 1, 1.5, 2: identitas, 3: legalitas, 4: SDM,
-5: sarana & prasarana, 6: aspek lainnya) dan
+5: sarana & prasarana, 6: aspek lainnya, 7: review + nilai kredensial) dan
 bagaimana fitur berikutnya akan menempel tanpa perubahan arsitektur besar. Bagian
 "rencana" **belum diimplementasikan**.
 
@@ -51,7 +51,7 @@ yang tidak pernah melangkah lebih jauh dan tidak memundurkan status.
 | `sdm` | `AspekSDM`, `KandidatDokter`, `VerifikasiDaftarDokter`, `DokterTerverifikasi`, `LogDaftarDokter`, katalog 17 spesialisasi, deteksi duplikat, services verifikasi dua tahap, halaman SDM & Review Final | tautan dokter ↔ SIP (dikonfirmasi admin) |
 | `sarpras` | `AspekSarpras`, `LogSarpras`, katalog 42 butir (`katalog.py`: butir, pilihan, nilai), services, halaman Sarana & Prasarana | - |
 | `aspek_lainnya` | `AspekLainnya`, `LogAspekLainnya`, katalog 4 butir (`katalog.py`), services, halaman Aspek Lainnya | - |
-| `scoring` | `sdm.py`: nilai jumlah dokter umum, Ada/Tidak, Nilai Aspek SDM (a); `sarpras.py`: Nilai Aspek Sarpras (b); `aspek_lainnya.py`: Nilai Aspek Lainnya (c) — fungsi murni | bobot ×4/×3/×2, /319, kategori |
+| `scoring` | `sdm.py`: nilai jumlah dokter umum, Ada/Tidak, Nilai Aspek SDM (a); `sarpras.py`: Nilai Aspek Sarpras (b); `aspek_lainnya.py`: Nilai Aspek Lainnya (c); `kredensial.py`: bobot ×4/×3/×2, /319, kategori A/B/C — fungsi murni | - |
 
 ## 4. Skema saat ini
 
@@ -180,9 +180,9 @@ Semua model baru mengacu ke `Kredensial`, sehingga tidak ada perubahan pada mode
 - **Scoring** (`scoring`): fungsi murni. Nilai Aspek SDM (a) sudah ada di `scoring/sdm.py` (Tahap 4),
   Nilai Aspek Sarpras (b) di `scoring/sarpras.py` (Tahap 5), Nilai Aspek Lainnya (c) di
   `scoring/aspek_lainnya.py` (Tahap 6);
-  berikutnya `nilai_tertimbang(a, b, c)` (bobot SDM ×4, Sarana ×3, Lainnya ×2),
-  `persentase_kredensial(total)` (= total / 319 × 100%). Hasil perhitungan disimpan
-  sebagai snapshot pada kredensial saat review.
+  dan nilai keseluruhan di `scoring/kredensial.py` (Tahap 7, bagian 18). **Keputusan Tahap 7:** nilai
+  keseluruhan TIDAK disimpan sebagai snapshot saat Review (rencana lama); dihitung ulang setiap kali
+  Review dibuka. Snapshot nilai dibuat bersama dokumen final pada tahap export (Tahap 8).
 - **Export PDF** (`documents`): overlay teks ke salinan template resmi (mis. pypdf +
   reportlab). Template dibaca saja; hasil ke `storage/generated_pdf/`.
 
@@ -276,7 +276,7 @@ Faskes A
   waktu dibuat (paling lama = versi 1) sebelum constraint unik dipasang, mengisi snapshot dari
   master saat ini, dan membuat baris identitas kosong. Sudah diuji pada database sementara.
 
-## 9. Business rule yang sudah dikunci (belum diimplementasikan)
+## 9. Business rule yang sudah dikunci (diimplementasikan Tahap 4-7)
 
 ```
 Total Nilai Akhir = (Nilai Aspek a × 4) + (Nilai Aspek b × 3) + (Nilai Aspek c × 2)
@@ -535,6 +535,10 @@ Aturan legalitas Tahap 3 tidak berubah.
 13. **Tahap 6:** tidak ada aturan nilai Aspek Lainnya yang berstatus PERLU KONFIRMASI dan tidak ditemukan salah
     ketik pada bagian D. Catatan kecil: bagian D tidak memiliki baris judul tabel (Kategori/Pemantauan/Bobot/Nilai);
     angka di samping pilihan diperlakukan sebagai nilai pilihan, sama seperti bagian C (bagian 17).
+14. **Tahap 7 — perlu dikonfirmasi:** (a) rentang B "50% - 75%" dibaca inklusif (formulir tidak menyatakannya
+    eksplisit); (b) formulir tidak mengatur konsekuensi jawaban **Tidak** pada Legalitas (mis. tanpa Izin Operasional):
+    saat ini jawaban Tidak yang sah menurut aturan Tahap 3 tidak menahan nilai; (c) nilai a/b/c wajib sudah dicatat lewat
+    "Simpan & Lanjutkan" sebelum nilai kredensial FINAL; (d) persentase ditampilkan dengan koma desimal (locale Indonesia).
 
 ## 15. Aspek SDM, daftar dokter aktif, dan verifikasi dua tahap (Tahap 4)
 
@@ -655,7 +659,7 @@ pilihan tanpa nilai = NEEDS_REVIEW (tidak ada pada formulir saat ini). Nilai c h
 
 **Alur.** Simpan Draft: boleh kosong/sebagian/lengkap; nilai tercatat dikosongkan. Simpan & Lanjutkan: 4 butir
 wajib, tidak ada NEEDS_REVIEW; nilai c dihitung ulang di server lalu dicatat (`nilai_aspek_c`, `rincian_nilai`,
-`dinilai_pada/oleh`); status kredensial tidak berubah; kembali ke ringkasan ("Tahap Review belum tersedia").
+`dinilai_pada/oleh`); status kredensial tidak berubah; sejak Tahap 7 menuju halaman Review (bagian 18).
 Sarpras "Simpan & Lanjutkan" kini menuju halaman Aspek Lainnya (aturan Sarpras tidak berubah). Kredensial lama
 mendapat baris kosong lewat migrasi `aspek_lainnya.0002`; `buat_kredensial` membuatnya untuk kredensial baru.
 
@@ -665,3 +669,41 @@ dan lebih dari satu nilai untuk satu butir ditolak ("Pilihan tidak valid."), jug
 di luar DRAFT/IN_PROGRESS dikunci (view mengalihkan ke ringkasan, service menolak). Admin Django hanya-baca.
 Audit: `LogAspekLainnya` append-only (perubahan lama → baru, nilai, siapa, kapan); draft tanpa perubahan tidak
 dicatat (pola sama dengan `LogSarpras`).
+
+## 18. Review keseluruhan + nilai kredensial (Tahap 7)
+
+**Sumber.** Tabel penilaian akhir template PDF resmi (halaman 4), dibaca dengan pypdf/pdftotext dan dicek visual:
+kolom (p) No, (q) Nilai Aspek a/b/c, (r) Total Nilai, (s) Bobot 4/3/2, (t) = (r) × (s); "Total Nilai Akhir";
+"Nilai Kredensial = (Total Nilai Akhir/319) * 100%"; kriteria "> 75%" A, "50% - 75%" B, "< 50%" C. Formulir tidak
+menulis eksplisit apakah 50% dan 75% inklusif; rentang "50% - 75%" dibaca inklusif (tepat 50% dan tepat 75% = B),
+sesuai keputusan bisnis. Untuk total integer 0-319 tidak ada total yang tepat 50% atau 75% (159 → 49,84% C,
+160 → 50,16% B, 239 → 74,92% B, 240 → 75,24% A). Formulir tidak menyebut Legalitas pada tabel ini.
+
+**Struktur.**
+
+| Lapis | Modul | Isi |
+|---|---|---|
+| Aturan murni | `apps/scoring/kredensial.py` | konstanta bobot/maksimum (33/57/8, 319), `hitung_nilai_kredensial(a, b, c, alasan_belum_siap)`, `kategori_kredensial(persentase)`, `persentase_kredensial(total)`, `bulatkan_persentase` |
+| Prasyarat + ringkasan | `apps/kredensial/review.py` | `susun_review(kredensial)`: satu `BagianReview` per bagian (status, alasan, peringatan, ringkasan) memakai aturan Tahap 2-6 yang ada; `nilai_kredensial_final` untuk stepper |
+| Halaman | `kredensial:review` (`ReviewView`, GET saja) + `kredensial/review.html` | tidak ada rumus di view/template |
+
+**Presisi.** Persentase disimpan sebagai `fractions.Fraction` (eksak); kategori dari nilai eksak. Tampilan memakai
+`Decimal` 2 desimal (ROUND_HALF_UP), tidak pernah dipakai menentukan kategori. Float ditolak (`TypeError`).
+
+**Prasyarat FINAL.** Identitas PLKK & Pemilik lengkap (`field_kosong`); Legalitas `validasi_jawaban(lengkap=True)`
+pada tanggal hari ini (aturan Tahap 3 tidak ditulis ulang; dokumen yang belum VERIFIED/kedaluwarsa pada butir berjawaban
+Tidak hanya menjadi **peringatan**); SDM `validasi_jawaban` + `evaluasi_sdm` final (0/6 dokter umum = PERLU KONFIRMASI,
+tanpa nilai otomatis); Sarpras/Aspek Lainnya semua butir terjawab dan final. Selain itu nilai a/b/c yang **tercatat**
+saat "Simpan & Lanjutkan" harus sama dengan hasil hitung ulang (SDM juga untuk daftar final yang sama): jawaban yang hanya
+disimpan lewat Simpan Draft membuat bagian "Lengkap" di stepper tetapi Review meminta Simpan & Lanjutkan. Nilai yang
+dipakai selalu hasil hitung ulang.
+
+**Persistensi & status.** Tidak ada model/migrasi baru; nilai keseluruhan tidak disimpan. Status kredensial tidak
+diubah (transisi ke `READY_FOR_EXPORT` belum diimplementasikan karena akan mengunci formulir dan butuh aksi eksplisit
+pada tahap export). Review tetap dapat dibuka pada status terkunci (tanpa tautan Edit).
+
+**Navigasi.** Stepper: langkah Review tersedia ("Siap dinilai" bila FINAL); Aspek Lainnya "Simpan & Lanjutkan" menuju
+Review ("Data Aspek Lainnya berhasil disimpan. Lanjutkan ke Review."); ringkasan kredensial menautkan Review.
+
+**Keamanan.** Admin-only (middleware); kredensial dari URL (tidak ada → 404); hanya GET (metode lain → 405); tidak
+ada nilai yang dibaca dari request; GET tidak menulis ke database.

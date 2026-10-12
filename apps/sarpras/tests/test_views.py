@@ -72,24 +72,22 @@ class HalamanSarprasTests(SarprasViewTestBase):
             self.assertContains(response, benar)
             self.assertNotContains(response, salah)
 
-    def test_stepper_sarpras_aktif_aspek_lainnya_tersedia_review_belum(self):
+    def test_stepper_sarpras_aktif_aspek_lainnya_dan_review_tersedia(self):
         response = self.client.get(self.url)
         langkah = response.context["langkah"]
         self.assertEqual(
             [l["label"] for l in langkah], ["Identitas", "Legalitas", "SDM", "Sarana & Prasarana", "Aspek Lainnya", "Review"]
         )
         self.assertEqual([l["aktif"] for l in langkah], [False, False, False, True, False, False])
-        self.assertEqual([l["tersedia"] for l in langkah], [True, True, True, True, True, False])  # Tahap 6
-        self.assertEqual([l["keterangan"] for l in langkah][4:], ["Belum lengkap", "Belum tersedia"])
+        self.assertEqual([l["tersedia"] for l in langkah], [True] * 6)  # Tahap 7: Review tersedia
+        self.assertEqual([l["keterangan"] for l in langkah][4:], ["Belum lengkap", "Belum siap dinilai"])
         self.assertContains(response, 'aria-current="step"', count=1)
-        self.assertContains(response, 'aria-disabled="true"', count=1)
-        for url_name in ("kredensial:identitas", "kredensial:legalitas", "sdm:sdm", "aspek_lainnya:aspek_lainnya"):
+        self.assertNotContains(response, 'aria-disabled="true"')
+        for url_name in ("kredensial:identitas", "kredensial:legalitas", "sdm:sdm", "aspek_lainnya:aspek_lainnya", "kredensial:review"):
             self.assertContains(response, f'href="{reverse(url_name, args=[self.kredensial.pk])}"')
-        self.assertNotContains(response, "/review/")
 
-    def test_tidak_ada_halaman_review_dummy(self):
-        for path in ("lainnya", "review"):
-            self.assertEqual(self.client.get(f"{self.url_detail}{path}/").status_code, 404)
+    def test_tidak_ada_halaman_dummy(self):
+        self.assertEqual(self.client.get(f"{self.url_detail}lainnya/").status_code, 404)
 
 
 class SimpanDraftTests(SarprasViewTestBase):

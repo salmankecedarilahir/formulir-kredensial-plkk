@@ -3,7 +3,7 @@
 Website lokal (Django) untuk digitalisasi **Formulir Kredensial PLKK Rumah Sakit**.
 MVP hanya digunakan oleh **admin** dan dijalankan di **localhost** melalui browser.
 
-> **Status: Tahap 6 — Aspek Lainnya.** Sudah ada:
+> **Status: Tahap 7 — Review keseluruhan + nilai kredensial.** Sudah ada:
 > login admin, dashboard, master wilayah & faskes dengan klasifikasi cakupan rumah sakit, command
 > import Excel, validasi template PDF resmi, "Buat Kredensial Baru", halaman Identitas, snapshot
 > faskes, versi kredensial, halaman Aspek Legalitas (8 butir) dengan dokumen Izin Operasional & SIP,
@@ -12,9 +12,9 @@ MVP hanya digunakan oleh **admin** dan dijalankan di **localhost** melalui brows
 > umum/spesialis dari daftar final, pilihan manual tenaga kesehatan/tenaga lainnya/sertifikasi, dan
 > subtotal Nilai Aspek (a)**, dan **halaman Aspek Sarana dan Prasarana (42 butir dalam 5 kelompok
 > sesuai formulir) dengan subtotal Nilai Aspek (b)**, dan **halaman Aspek Lainnya (4 butir bagian D
-> formulir) dengan subtotal Nilai Aspek (c)**.
-> Belum ada: Review keseluruhan, scoring keseluruhan (a × 4, b × 3, c × 2, /319, kategori), export
-> PDF, upload PDF bertanda tangan. Rancangan dan keputusan ada di [docs/ARSITEKTUR.md](docs/ARSITEKTUR.md).
+> formulir) dengan subtotal Nilai Aspek (c)**, dan **halaman Review keseluruhan dengan nilai kredensial
+> (a × 4 + b × 3 + c × 2, /319, kategori A/B/C) yang hanya FINAL bila semua prasyarat terpenuhi**.
+> Belum ada: export PDF resmi, tanda tangan, upload PDF bertanda tangan, arsip final. Rancangan dan keputusan ada di [docs/ARSITEKTUR.md](docs/ARSITEKTUR.md).
 
 ---
 
@@ -78,7 +78,7 @@ Dashboard → Buat Kredensial Baru → pilih Wilayah → pilih Faskes → Kode F
   → halaman Aspek SDM (/kredensial/<id>/sdm/) → Simpan Draft  atau  Simpan & Lanjutkan
   → halaman Aspek Sarana & Prasarana (/kredensial/<id>/sarana-prasarana/) → Simpan Draft  atau  Simpan & Lanjutkan
   → halaman Aspek Lainnya (/kredensial/<id>/aspek-lainnya/) → Simpan Draft  atau  Simpan & Lanjutkan
-  → kembali ke ringkasan (Review belum tersedia)
+  → halaman Review (/kredensial/<id>/review/): ringkasan semua bagian + nilai kredensial
 ```
 
 - **Simpan Draft**: menyimpan tanpa harus lengkap; tetap di halaman Identitas; status tetap `DRAFT`.
@@ -89,7 +89,7 @@ Dashboard → Buat Kredensial Baru → pilih Wilayah → pilih Faskes → Kode F
 - Nama faskes pada Identitas PLKK otomatis dari faskes yang dipilih dan tidak dapat diubah;
   Kode Faskes tampil di bagian atas halaman sebagai metadata kredensial.
 - Untuk faskes + periode yang sama, kredensial tidak dibuat dua kali (revisi/versi belum tersedia).
-- Langkah Review tampil sebagai "Belum tersedia".
+- Langkah Review tersedia sejak Tahap 7 ("Siap dinilai" / "Belum siap dinilai").
   Langkah yang lengkap diberi tanda ✓.
 
 ## 3c. Aspek Legalitas & dokumen (Tahap 3)
@@ -208,11 +208,38 @@ aplikasi PLKK**, **Kesediaan memasang logo PLKK dan media informasi**. Setiap bu
   kode jawaban; angka/field lain dari browser tidak dipakai.
 - **Simpan Draft**: boleh kosong/sebagian/lengkap; nilai c tidak dicatat; subtotal yang tampil "sementara".
 - **Simpan & Lanjutkan**: 4 butir wajib dijawab. Bila lolos, Nilai Aspek (c) dicatat, status kredensial tidak
-  berubah, lalu kembali ke ringkasan: "Data Aspek Lainnya berhasil disimpan. Tahap Review belum tersedia."
+  berubah, lalu menuju halaman Review: "Data Aspek Lainnya berhasil disimpan. Lanjutkan ke Review."
 - Setiap penyimpanan yang mengubah data tercatat di **Log Aspek Lainnya** (append-only; Admin Data hanya-baca).
-- Hanya subtotal **(c)** yang dihitung; c × 2, total nilai akhir, /319, dan kategori belum dibuat.
+- Halaman ini hanya menghitung subtotal **(c)**; c × 2, total nilai akhir, /319, dan kategori ada di halaman Review.
 - Setelah menarik perubahan Tahap 6 jalankan `manage.py migrate`: kredensial lama otomatis mendapat baris
   Aspek Lainnya kosong ("Belum dijawab"); data Tahap 1–5 tidak berubah.
+
+## 3h. Review keseluruhan & nilai kredensial (Tahap 7)
+
+Halaman `/kredensial/<id>/review/` (langkah 6 stepper) menampilkan **A. Identitas**, **B. Aspek Legalitas**,
+**C. SDM**, **D. Sarana dan Prasarana**, **E. Aspek Lainnya**, dan **F. Hasil Akhir**, masing-masing dengan status
+(Lengkap / Belum lengkap / PERLU KONFIRMASI), alasan, dan tautan **Edit**/**Perbaiki** ke halaman bagian itu.
+
+Rumus (tabel penilaian akhir formulir resmi, halaman 4):
+
+```
+Total Nilai Akhir = (a × 4) + (b × 3) + (c × 2)        a maks. 33, b maks. 57, c maks. 8  → maks. 132 + 171 + 16 = 319
+Nilai Kredensial  = (Total Nilai Akhir / 319) × 100%
+Kategori          : > 75% = A;  50%–75% = B (tepat 50% dan tepat 75% termasuk B);  < 50% = C
+```
+
+- **Legalitas tidak dinilai dengan angka** dan tidak masuk pembilang maupun pembagi 319; Legalitas adalah prasyarat.
+- Hasil akhir hanya **FINAL** bila: Identitas PLKK & Pemilik lengkap; Legalitas lengkap dan lolos aturan Tahap 3
+  (tanggal hari ini); daftar dokter FINAL + semua pilihan SDM terjawab; tidak ada PERLU KONFIRMASI (mis. dokter umum
+  **0** atau **6**); 42 butir Sarpras dan 4 butir Aspek Lainnya terjawab; dan nilai a/b/c sudah dicatat lewat
+  **Simpan & Lanjutkan** masing-masing (sama dengan hitung ulang). Bila belum: **BELUM SIAP DINILAI** + daftar alasan;
+  total, persentase, dan kategori tidak ditampilkan; bagian kosong tidak pernah dianggap 0.
+- Semua angka dihitung ulang di server setiap kali halaman dibuka (tidak disimpan, tidak ada tabel baru). Halaman hanya
+  menerima GET; POST/PUT/PATCH/DELETE ditolak (405), sehingga nilai/kategori tidak dapat dikirim dari browser.
+- Kategori ditentukan dari persentase **eksak** (pecahan, tanpa float); persentase ditampilkan 2 desimal dengan koma
+  (locale Indonesia), mis. `79,94%`.
+- Status kredensial **tidak** berubah. Bila siap, halaman menampilkan "Siap untuk proses dokumen akhir"; export PDF,
+  tanda tangan, dan arsip adalah tahap berikutnya.
 
 ## 3d. OCR lokal (Tesseract) — opsional
 
@@ -320,15 +347,15 @@ apps/
   faskes/               Wilayah, Faskes (+ klasifikasi cakupan RS), API dropdown, import_faskes,
                         pembaca XLSX streaming (xlsx_stream.py)
   kredensial/           Kredensial (snapshot, versi), IdentitasPLKK, IdentitasPemilik, AspekLegalitas,
-                        services, aturan legalitas (legalitas.py), stepper, dashboard, halaman
-                        identitas & legalitas
+                        services, aturan legalitas (legalitas.py), prasyarat & ringkasan Review (review.py),
+                        stepper, dashboard, halaman identitas, legalitas & Review
   documents/            Dokumen, HasilEkstraksi (mentah), VerifikasiDokumen (terverifikasi), validasi
                         upload, storage privat, workflow, view upload/konfirmasi/unduh, system check
                         template PDF resmi
   ocr/                  engine ekstraksi lokal tanpa database: text layer PDF, Tesseract CLI,
                         render PDF scan, parser field, parser daftar dokter (parser_daftar_dokter.py)
   scoring/              aturan nilai murni: sdm.py (Nilai Aspek SDM a), sarpras.py (Nilai Aspek Sarpras b),
-                        aspek_lainnya.py (Nilai Aspek Lainnya c); scoring keseluruhan menyusul
+                        aspek_lainnya.py (Nilai Aspek Lainnya c), kredensial.py (a×4 + b×3 + c×2, /319, kategori)
   sdm/                  AspekSDM, KandidatDokter, VerifikasiDaftarDokter (snapshot Tahap 1/final),
                         DokterTerverifikasi, LogDaftarDokter; katalog 17 spesialisasi, deteksi duplikat,
                         services alur dua tahap, halaman SDM & Review Final

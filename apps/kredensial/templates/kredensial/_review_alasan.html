@@ -1,0 +1,18 @@
+{# Alasan (menahan hasil akhir), peringatan (informasi), dan tautan Edit/Perbaiki untuk satu bagian Review. #}
+{% if b.alasan %}
+  <div class="alert alert--warning">
+    <strong>{% if b.status == "NEEDS_REVIEW" %}PERLU KONFIRMASI{% else %}Belum lengkap{% endif %}:</strong>
+    <ul class="daftar-masalah">{% for a in b.alasan %}<li>{{ a }}</li>{% endfor %}</ul>
+  </div>
+{% endif %}
+{% if b.peringatan %}
+  <div class="alert">
+    <strong>Peringatan dokumen:</strong>
+    <ul class="daftar-masalah">{% for p in b.peringatan %}<li>{{ p }}</li>{% endfor %}</ul>
+  </div>
+{% endif %}
+{% if bisa_diedit %}
+  <p class="review-aksi">
+    <a class="btn btn--sm {% if b.siap %}btn--ghost{% else %}btn--primary{% endif %}" data-edit="{{ b.kode }}" href="{% url b.url_name kredensial.pk %}">{% if b.siap %}Edit{% else %}Perbaiki{% endif %} {{ b.judul }}</a>
+  </p>
+{% endif %}

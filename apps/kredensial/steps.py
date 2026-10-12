@@ -1,7 +1,8 @@
 """Daftar langkah (progress step) alur kredensial.
 
-Tahap 6: "Identitas", "Legalitas", "SDM", "Sarana & Prasarana", dan "Aspek Lainnya" aktif;
-"Review" tampil tetapi dinonaktifkan ("Belum tersedia") dan belum memiliki halaman.
+Sejak Tahap 7 keenam langkah tersedia: "Identitas", "Legalitas", "SDM", "Sarana & Prasarana",
+"Aspek Lainnya", dan "Review". Langkah Review "Siap dinilai" hanya bila seluruh prasyarat nilai
+kredensial terpenuhi (apps/kredensial/review.py).
 """
 
 from dataclasses import dataclass
@@ -11,6 +12,9 @@ from apps.sarpras.services import sarpras_lengkap
 from apps.sdm.services import sdm_lengkap
 
 from .legalitas import legalitas_lengkap
+from .review import nilai_kredensial_final
+
+KETERANGAN_REVIEW = {True: "Siap dinilai", False: "Belum siap dinilai"}
 
 
 @dataclass(frozen=True)
@@ -26,7 +30,7 @@ LANGKAH = (
     Langkah("sdm", "SDM", "sdm:sdm"),
     Langkah("sarana", "Sarana & Prasarana", "sarpras:sarpras"),
     Langkah("lainnya", "Aspek Lainnya", "aspek_lainnya:aspek_lainnya"),
-    Langkah("review", "Review"),
+    Langkah("review", "Review", "kredensial:review"),
 )
 
 
@@ -45,21 +49,34 @@ def _selesai(kredensial, kode):
     if kode == "lainnya":
         # Semua butir Aspek Lainnya terjawab + Nilai Aspek (c) dapat difinalisasi.
         return aspek_lainnya_lengkap(kredensial)
+    if kode == "review":
+        # Seluruh prasyarat nilai kredensial terpenuhi (termasuk nilai a/b/c sudah dicatat).
+        return nilai_kredensial_final(kredensial)
     return False
 
 
-def susun_langkah(kredensial, aktif=None):
+def susun_langkah(kredensial, aktif=None, *, review=None):
     """Data tampilan stepper untuk satu kredensial.
 
     `aktif` adalah kode langkah pada halaman yang sedang dibuka (atau None
-    untuk halaman ringkasan).
+    untuk halaman ringkasan). `review` = hasil review.susun_review yang sudah dihitung
+    halaman Review (agar tidak dihitung dua kali).
     """
     hasil = []
     for nomor, langkah in enumerate(LANGKAH, start=1):
         tersedia = langkah.url_name is not None
-        selesai = tersedia and _selesai(kredensial, langkah.kode)
+        if langkah.kode == "review":
+            # Review hanya dapat siap bila kelima langkah pengisian lengkap (hemat perhitungan).
+            if review is not None:
+                selesai = review.hasil.is_final
+            else:
+                selesai = tersedia and all(l["selesai"] for l in hasil) and _selesai(kredensial, langkah.kode)
+        else:
+            selesai = tersedia and _selesai(kredensial, langkah.kode)
         if not tersedia:
             keterangan = "Belum tersedia"
+        elif langkah.kode == "review":
+            keterangan = KETERANGAN_REVIEW[selesai]
         else:
             keterangan = "Lengkap" if selesai else "Belum lengkap"
         hasil.append(

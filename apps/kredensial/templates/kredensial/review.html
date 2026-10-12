@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+
+{% block title %}Review &middot; {{ kredensial.nama_faskes_snapshot }}{% endblock %}
+
+{% block content %}
+{% include "kredensial/_kepala.html" %}
+
+{# Semua angka di halaman ini dihitung ulang di server (apps/kredensial/review.py + apps/scoring/kredensial.py). #}
+
+{% with b=bagian.identitas %}
+<section class="card review-bagian" id="review-identitas">
+  <div class="card__head">
+    <h2>A. Identitas</h2>
+    <span class="review-status review-status--{{ b.status|lower }}">{{ b.label_status }}</span>
+  </div>
+  <dl class="info">
+    {% for label, nilai in b.ringkasan %}<dt>{{ label }}</dt><dd class="pre">{{ nilai }}</dd>{% endfor %}
+  </dl>
+  {% include "kredensial/_review_alasan.html" %}
+</section>
+{% endwith %}
+
+{% with b=bagian.legalitas %}
+<section class="card review-bagian" id="review-legalitas">
+  <div class="card__head">
+    <h2>B. Aspek Legalitas</h2>
+    <span class="review-status review-status--{{ b.status|lower }}">{{ b.label_status }}</span>
+  </div>
+  <p class="note">Legalitas adalah <strong>prasyarat</strong>: tidak memiliki bobot nilai dan tidak dihitung dalam Total
+    Nilai Akhir maupun pembagi 319.</p>
+  <dl class="info">
+    {% for label, nilai in b.ringkasan %}<dt>{{ label }}</dt><dd>{{ nilai }}</dd>{% endfor %}
+  </dl>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>No</th><th>Butir</th><th>Jawaban</th><th>Keterangan dokumen</th></tr></thead>
+      <tbody>
+        {% for item in b.butir %}
+          <tr>
+            <td>{{ item.nomor }}</td>
+            <td>{{ item.label }}</td>
+            <td>{% if item.dijawab %}<strong>{{ item.jawaban }}</strong>{% if not item.valid %} <span class="sementara">(belum valid)</span>{% endif %}{% else %}<span class="muted">{{ item.jawaban }}</span>{% endif %}</td>
+            <td>{% if item.keterangan %}{{ item.keterangan }}{% else %}<span class="muted">-</span>{% endif %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "kredensial/_review_alasan.html" %}
+</section>
+{% endwith %}
+
+{% with b=bagian.sdm %}
+<section class="card review-bagian" id="review-sdm">
+  <div class="card__head">
+    <h2>C. Sumber Daya Manusia</h2>
+    <span class="review-status review-status--{{ b.status|lower }}">{{ b.label_status }}</span>
+  </div>
+  <dl class="info">
+    {% for label, nilai in b.ringkasan %}<dt>{{ label }}</dt><dd>{{ nilai }}</dd>{% endfor %}
+  </dl>
+  {% include "kredensial/_review_komponen.html" with k=b.komponen %}
+  {% include "kredensial/_review_alasan.html" %}
+</section>
+{% endwith %}
+
+{% with b=bagian.sarana %}
+<section class="card review-bagian" id="review-sarana">
+  <div class="card__head">
+    <h2>D. Sarana dan Prasarana</h2>
+    <span class="review-status review-status--{{ b.status|lower }}">{{ b.label_status }}</span>
+  </div>
+  <dl class="info">
+    {% for label, nilai in b.ringkasan %}<dt>{{ label }}</dt><dd>{{ nilai }}</dd>{% endfor %}
+  </dl>
+  {% include "kredensial/_review_komponen.html" with k=b.komponen %}
+  {% include "kredensial/_review_alasan.html" %}
+</section>
+{% endwith %}
+
+{% with b=bagian.lainnya %}
+<section class="card review-bagian" id="review-lainnya">
+  <div class="card__head">
+    <h2>E. Aspek Lainnya</h2>
+    <span class="review-status review-status--{{ b.status|lower }}">{{ b.label_status }}</span>
+  </div>
+  <dl class="info">
+    {% for label, nilai in b.ringkasan %}<dt>{{ label }}</dt><dd>{{ nilai }}</dd>{% endfor %}
+    {% for item in b.butir %}<dt>{{ item.label }}</dt><dd>{% if item.nilai is None %}<span class="muted">{{ item.jawaban }}</span>{% else %}{{ item.jawaban }} <span class="muted">(nilai {{ item.nilai }})</span>{% endif %}</dd>{% endfor %}
+  </dl>
+  {% include "kredensial/_review_komponen.html" with k=b.komponen %}
+  {% include "kredensial/_review_alasan.html" %}
+</section>
+{% endwith %}
+
+<section class="card hasil-akhir{% if hasil.is_final %} hasil-akhir--final{% endif %}" id="hasil-akhir" aria-live="polite">
+  <h2>F. Hasil Akhir</h2>
+  {% if hasil.is_final %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>No</th><th>Nilai Aspek</th><th>Total Nilai</th><th>Bobot</th><th>Nilai Akhir</th></tr></thead>
+        <tbody>
+          {% for k in hasil.komponen %}
+            <tr><td>{{ forloop.counter }}</td><td>{{ k.kode }} &mdash; {{ k.label }}</td><td>{{ k.nilai }} / {{ k.nilai_maks }}</td><td>{{ k.bobot }}</td><td>{{ k.nilai_berbobot }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="hasil-akhir__angka">
+      <div class="stat"><span class="stat__label">Total Nilai Akhir</span><span class="stat__value" data-total>{{ hasil.total }} / {{ hasil.maksimum }}</span></div>
+      <div class="stat"><span class="stat__label">Nilai Kredensial</span><span class="stat__value" data-persentase>{{ hasil.persentase_tampil }}%</span></div>
+      <div class="stat"><span class="stat__label">Kategori</span><span class="stat__value hasil-akhir__kategori" data-kategori>{{ hasil.kategori }}</span></div>
+    </div>
+    <p class="muted kecil">Nilai Kredensial = (Total Nilai Akhir / {{ hasil.maksimum }}) &times; 100%. Persentase ditampilkan
+      2 desimal; kategori ditentukan dari nilai eksak (tidak dibulatkan).</p>
+    <div class="alert alert--success"><strong>Siap untuk proses dokumen akhir.</strong>
+      Export PDF resmi, tanda tangan, dan arsip dilakukan pada tahap berikutnya (belum tersedia).</div>
+  {% else %}
+    <p class="hasil-akhir__belum"><strong>BELUM SIAP DINILAI</strong></p>
+    <p>Total Nilai Akhir, Nilai Kredensial, dan Kategori belum dihitung karena prasyarat berikut belum terpenuhi.
+      Bagian yang belum lengkap <strong>tidak</strong> dianggap bernilai 0.</p>
+    <p><strong>Alasan:</strong></p>
+    <ul class="daftar-masalah" data-alasan>
+      {% for a in hasil.alasan_belum_siap %}<li>{{ a }}</li>{% endfor %}
+    </ul>
+  {% endif %}
+  <div class="table-wrap">
+    <table class="table kriteria">
+      <thead><tr><th>No</th><th>Nilai Kredensial</th><th>Kriteria</th></tr></thead>
+      <tbody>
+        {% for kategori, rentang in KRITERIA %}
+          <tr{% if hasil.is_final and kategori == hasil.kategori %} class="kriteria--terpilih"{% endif %}><td>{{ forloop.counter }}</td><td>{{ rentang }}</td><td>{{ kategori }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted kecil">Rentang B "50% - 75%" mencakup tepat 50% dan tepat 75%.</p>
+</section>
+
+<a class="btn btn--ghost" href="{% url 'kredensial:detail' kredensial.pk %}">Kembali ke Ringkasan</a>
+{% endblock %}

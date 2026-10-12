@@ -62,7 +62,7 @@ class AlurTahap1Sampai5Tests(SDMTestMixin, TestCase):
         self.assertEqual(pesan(response), ["Data Sarana dan Prasarana berhasil disimpan. Lanjutkan pengisian Aspek Lainnya."])
         langkah = response.context["langkah"]
         self.assertEqual([l["selesai"] for l in langkah], [True, True, True, True, False, False])
-        self.assertEqual([l["keterangan"] for l in langkah], ["Lengkap"] * 4 + ["Belum lengkap", "Belum tersedia"])
+        self.assertEqual([l["keterangan"] for l in langkah], ["Lengkap"] * 4 + ["Belum lengkap", "Belum siap dinilai"])
         self.assertEqual(Kredensial.objects.get(pk=self.kredensial.pk).status, StatusKredensial.IN_PROGRESS)
         self.assertEqual(AspekSarpras.objects.get(kredensial=self.kredensial).nilai_aspek_b, 57)
         self.assertEqual(AspekSDM.objects.get(kredensial=self.kredensial).nilai_aspek_a, 17)  # SDM tidak tersentuh

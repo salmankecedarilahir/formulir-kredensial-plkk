@@ -243,3 +243,17 @@ a.step__isi:hover { border-color: var(--primary); }
 .radio-group--kolom { flex-direction: column; gap: .3rem; }
 .nilai-pilihan { display: inline-block; min-width: 1.6rem; padding: 0 .35rem; border: 1px solid var(--border); border-radius: 999px; font-size: .8rem; text-align: center; color: var(--muted); }
 .riwayat { margin: .5rem 0 0; padding-left: 1.25rem; font-size: .9rem; }
+
+/* Review keseluruhan (Tahap 7) */
+.review-status { font-weight: 700; font-size: .85rem; padding: .15rem .6rem; border-radius: 999px; border: 1px solid var(--border); background: #f0f3f6; white-space: nowrap; }
+.review-status--siap { background: var(--success-bg); border-color: var(--success-border); }
+.review-status--belum_lengkap { background: var(--warning-bg); border-color: var(--warning-border); }
+.review-status--needs_review { background: var(--warning-bg); border-color: var(--warning-border); color: #92400e; }
+.review-aksi { margin: .75rem 0 0; }
+.hasil-akhir { border-width: 2px; }
+.hasil-akhir--final { border-color: var(--success-border); }
+.hasil-akhir__angka { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .75rem; margin: 1rem 0; }
+.hasil-akhir__kategori { font-size: 2.2rem; }
+.hasil-akhir__belum { font-size: 1.4rem; color: #92400e; margin: .25rem 0 .5rem; }
+.kriteria { max-width: 420px; margin-top: 1rem; }
+.kriteria--terpilih td { font-weight: 700; background: var(--success-bg); }

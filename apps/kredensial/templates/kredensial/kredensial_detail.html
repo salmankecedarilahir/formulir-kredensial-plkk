@@ -125,5 +125,14 @@
   </dl>
 </section>
 
+<section class="card">
+  <div class="card__head">
+    <h2>Review &amp; Penilaian Keseluruhan</h2>
+    <a class="btn btn--primary btn--sm" href="{% url 'kredensial:review' kredensial.pk %}">Buka Review</a>
+  </div>
+  <p class="muted">Pembobotan, persentase, dan kategori kredensial dihitung dan ditampilkan hanya pada halaman Review
+    ({{ langkah.5.keterangan|lower }}).</p>
+</section>
+
 <a class="btn btn--ghost" href="{% url 'kredensial:dashboard' %}">Kembali ke Dashboard</a>
 {% endblock %}
