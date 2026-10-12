@@ -3,7 +3,7 @@
 Website lokal (Django) untuk digitalisasi **Formulir Kredensial PLKK Rumah Sakit**.
 MVP hanya digunakan oleh **admin** dan dijalankan di **localhost** melalui browser.
 
-> **Status: Tahap 7 — Review keseluruhan + nilai kredensial.** Sudah ada:
+> **Status: Tahap 8 — Export PDF resmi + tanda tangan offline + arsip.** Sudah ada:
 > login admin, dashboard, master wilayah & faskes dengan klasifikasi cakupan rumah sakit, command
 > import Excel, validasi template PDF resmi, "Buat Kredensial Baru", halaman Identitas, snapshot
 > faskes, versi kredensial, halaman Aspek Legalitas (8 butir) dengan dokumen Izin Operasional & SIP,
@@ -13,8 +13,10 @@ MVP hanya digunakan oleh **admin** dan dijalankan di **localhost** melalui brows
 > subtotal Nilai Aspek (a)**, dan **halaman Aspek Sarana dan Prasarana (42 butir dalam 5 kelompok
 > sesuai formulir) dengan subtotal Nilai Aspek (b)**, dan **halaman Aspek Lainnya (4 butir bagian D
 > formulir) dengan subtotal Nilai Aspek (c)**, dan **halaman Review keseluruhan dengan nilai kredensial
-> (a × 4 + b × 3 + c × 2, /319, kategori A/B/C) yang hanya FINAL bila semua prasyarat terpenuhi**.
-> Belum ada: export PDF resmi, tanda tangan, upload PDF bertanda tangan, arsip final. Rancangan dan keputusan ada di [docs/ARSITEKTUR.md](docs/ARSITEKTUR.md).
+> (a × 4 + b × 3 + c × 2, /319, kategori A/B/C) yang hanya FINAL bila semua prasyarat terpenuhi**, dan
+> **dokumen akhir: export PDF resmi (overlay di atas template resmi, berversi + snapshot nilai), cetak & tanda tangan
+> manual/offline, upload PDF bertanda tangan per versi, serta arsip/riwayat**.
+> Rancangan dan keputusan ada di [docs/ARSITEKTUR.md](docs/ARSITEKTUR.md).
 
 ---
 
@@ -49,6 +51,9 @@ python -m venv .venv
 .\.venv\Scripts\python.exe manage.py createsuperuser
 ```
 
+> Setelah menarik perubahan Tahap 8: jalankan lagi `pip install -r requirements.txt` (paket baru: **reportlab**,
+> untuk menggambar lapisan isian PDF) dan `manage.py migrate` (tabel export PDF & PDF bertanda tangan; data lama tidak berubah).
+
 > Setelah menarik perubahan Tahap 3 pada instalasi lama: jalankan lagi `pip install -r requirements.txt`
 > (paket baru: Pillow, pypdfium2) dan `manage.py migrate` (tabel Aspek Legalitas & dokumen; kredensial
 > lama otomatis mendapat baris legalitas kosong "Belum dijawab").
@@ -79,6 +84,7 @@ Dashboard → Buat Kredensial Baru → pilih Wilayah → pilih Faskes → Kode F
   → halaman Aspek Sarana & Prasarana (/kredensial/<id>/sarana-prasarana/) → Simpan Draft  atau  Simpan & Lanjutkan
   → halaman Aspek Lainnya (/kredensial/<id>/aspek-lainnya/) → Simpan Draft  atau  Simpan & Lanjutkan
   → halaman Review (/kredensial/<id>/review/): ringkasan semua bagian + nilai kredensial
+  → [Generate PDF Resmi] → unduh & cetak → tanda tangan manual → scan PDF → upload (Dokumen Akhir / Arsip)
 ```
 
 - **Simpan Draft**: menyimpan tanpa harus lengkap; tetap di halaman Identitas; status tetap `DRAFT`.
@@ -238,8 +244,63 @@ Kategori          : > 75% = A;  50%–75% = B (tepat 50% dan tepat 75% termasuk 
   menerima GET; POST/PUT/PATCH/DELETE ditolak (405), sehingga nilai/kategori tidak dapat dikirim dari browser.
 - Kategori ditentukan dari persentase **eksak** (pecahan, tanpa float); persentase ditampilkan 2 desimal dengan koma
   (locale Indonesia), mis. `79,94%`.
-- Status kredensial **tidak** berubah. Bila siap, halaman menampilkan "Siap untuk proses dokumen akhir"; export PDF,
-  tanda tangan, dan arsip adalah tahap berikutnya.
+- Status kredensial **tidak** berubah. Bila siap, halaman menampilkan "Siap untuk proses dokumen akhir" dan tombol
+  **Generate PDF Resmi** pada bagian Dokumen Akhir / Arsip (Tahap 8, bagian 3i).
+
+## 3i. Dokumen akhir: export PDF resmi, tanda tangan offline, arsip (Tahap 8)
+
+```
+Review FINAL → [Generate PDF Resmi] → PDF baru = template resmi + lapisan isian (versi v1, v2, ...)
+  → unduh → cetak → tanda tangan MANUAL (Tim Penilai & Kepala Kantor Cabang) → scan menjadi PDF
+  → upload "PDF bertanda tangan" pada versi yang sama → arsip/riwayat
+```
+
+- **Template resmi tidak pernah diubah.** File hanya dibaca (`rb`), hash SHA-256 dicek sebelum setiap export (berbeda →
+  export ditolak), dan hasilnya selalu **file baru** di `storage/generated_pdf/<uuid>.pdf`. Isi template tidak
+  dirasterisasi/digambar ulang: isian ditempel sebagai lapisan transparan di atasnya (4 halaman A4 tetap 4 halaman A4).
+- **Hanya bila Review FINAL.** Tombol tampil aktif hanya bila Review "Siap dinilai"; server menghitung ulang Review saat
+  tombol ditekan dan menolak dengan alasan yang sama seperti halaman Review (mis. Legalitas tidak valid, dokter umum 0/6,
+  nilai belum dicatat). Nilai/total/persentase/kategori **tidak pernah** diterima dari browser.
+- **Isi PDF** (koordinat terpusat di `apps/export_pdf/mapping.py`): Identitas PLKK & Pemilik (dari snapshot kredensial;
+  e-mail kosong ditulis "-"), tanda ✓ pada Jenis/Status Kepemilikan, 8 butir Legalitas (Ya/Tidak), SDM (pilihan
+  jumlah dokter umum + "jumlah dokter umum: N", 17 spesialisasi Ada/Tidak, 14 pilihan manual) beserta nilai per butir,
+  42 butir Sarpras, 4 butir Aspek Lainnya, Nilai Aspek (a)/(b)/(c), tabel penilaian akhir (a/b/c, a×4, b×3, c×2, Total
+  Nilai Akhir), Nilai Kredensial (mis. `79,94%`), dan ✓ pada kategori A/B/C di tabel kriteria. Margin bawah setiap
+  halaman berisi catatan kendali dokumen kecil (kode faskes, periode, versi export, waktu, halaman) agar cetakan/scan
+  dapat dicocokkan dengan versinya. Pilihan lain pada template tidak dihapus.
+- **Blok tanda tangan dibiarkan kosong** (tempat/tanggal, nama, jabatan, tanda tangan). Sistem tidak membuat, menempel,
+  atau memverifikasi tanda tangan.
+- **Versi & snapshot.** Setiap export = versi baru (v1, v2, ...) dengan snapshot data & nilai saat itu, waktu, admin,
+  SHA-256 PDF dan template. Export lama tidak pernah ditimpa dan tetap dapat diunduh. Revisi data setelah export → Review
+  menghitung nilai baru → export berikutnya menjadi versi baru.
+- **Teks terlalu panjang** diperkecil sampai batas minimum (alamat dibungkus ke 2 baris formulir), lalu dipotong dengan
+  "..."; versi tersebut ditandai **PERLU REVIEW** beserta peringatannya. Teks tidak pernah keluar dari kotaknya.
+- **PDF bertanda tangan**: hanya PDF (magic bytes + dapat dibuka pypdf; PDF berpassword ditolak), maks. 20 MB
+  (`PDF_BERTANDA_TANGAN_UKURAN_MAKS_MB`) dan 20 halaman (`PDF_BERTANDA_TANGAN_MAKS_HALAMAN`), disimpan di
+  `storage/signed_pdf/<uuid>.pdf`. Selalu terkait **satu versi export**. Mengganti file = revisi baru (revisi lama tetap
+  ada di riwayat). Jumlah halaman berbeda dari PDF export, file identik dengan PDF export, atau upload ke versi yang bukan
+  terbaru → diterima dengan **peringatan** (bukan dianggap sama diam-diam).
+- **Arsip** tampil di halaman Review dan Ringkasan Kredensial: Versi, Dibuat, Oleh, Nilai, Kategori, PDF resmi, PDF
+  bertanda tangan, Tanggal upload, Status (`Menunggu PDF bertanda tangan` / `PDF bertanda tangan sudah diupload`).
+  Unduh hanya untuk admin, dicek kredensial + versi (+ revisi) dari URL; tidak ada path storage yang terlihat.
+- Status kredensial (`DRAFT`/`IN_PROGRESS`/...) **tidak** diubah oleh export/upload, agar revisi data tetap mungkin.
+- Admin Data menampilkan export dan PDF bertanda tangan **hanya-baca**.
+
+**Pemeriksaan wajib di localhost (Windows) sebelum dipakai resmi** — Cloud hanya memeriksa posisi secara otomatis
+terhadap teks template, tidak pixel-perfect di printer/viewer Anda. Buat satu export dengan data uji, buka di viewer
+PDF (mis. Edge/Acrobat) dan cetak di printer yang dipakai, lalu periksa:
+
+1. 4 halaman A4, tidak ada skala/potongan saat dicetak ("Actual size"/100%);
+2. setiap isian Identitas lurus dengan barisnya setelah ":", alamat panjang terbungkus di 2 baris tanpa keluar kotak;
+3. tanda ✓ tepat di kiri pilihan yang benar (Jenis, Status Kepemilikan, Legalitas Ya/Tidak, SDM, Sarpras termasuk
+   Tempat parkir 4 pilihan, Aspek Lainnya, kategori A/B/C);
+4. angka nilai di tengah kolom "Nilai", termasuk butir yang terpotong halaman (Orthopedi hal. 1-2, Koran hal. 3-4:
+   nilai di potongan sel pertama);
+5. Nilai Aspek (a)/(b)/(c), tabel penilaian akhir, Total Nilai Akhir, Nilai Kredensial (`79,94%` dsb.) dan ✓ kategori;
+6. blok tanda tangan halaman 4 benar-benar kosong dan cukup ruang untuk tanda tangan + nama + jabatan;
+7. catatan kendali dokumen di margin bawah terbaca dan tidak terpotong printer;
+8. teks sangat panjang (nama/alamat/telepon) tetap di dalam kotak dan versi ditandai PERLU REVIEW;
+9. hasil scan bertanda tangan dapat diupload, diunduh kembali, dan riwayat revisinya tampil.
 
 ## 3d. OCR lokal (Tesseract) — opsional
 
@@ -331,7 +392,9 @@ Sebagian besar test memakai file Excel sintetis di folder temporary. Test bertag
 (pembanding katalog Sarpras dengan bagian C formulir), dan satu di `apps/aspek_lainnya` (pembanding katalog
 dengan bagian D) membaca PDF resmi; semuanya hanya membaca dan otomatis dilewati bila file tidak tersedia. Test dokumen memakai
 PDF/JPG/PNG **sintetis** yang dibuat saat test berjalan, storage di folder temporary, dan
-ekstraktor palsu (tidak bergantung pada OCR engine). Test daftar dokter hanya memakai nama dokter
+ekstraktor palsu (tidak bergantung pada OCR engine). Test export PDF (Tahap 8) membaca template resmi (hanya baca;
+hash dicek sebelum/sesudah), menulis PDF hasil export dan "scan" sintetis hanya ke folder temporary, dan memeriksa
+posisi mapping terhadap teks template dengan pypdfium2. Test daftar dokter hanya memakai nama dokter
 **fiktif** (mis. "dr. Andi Fiktif"). Test bertag `ocr_engine` memakai Tesseract
 asli dan otomatis dilewati bila belum terpasang.
 
@@ -362,6 +425,9 @@ apps/
   sarpras/              AspekSarpras, LogSarpras; katalog 42 butir/pilihan/nilai (katalog.py), services,
                         halaman Sarana & Prasarana
   aspek_lainnya/        AspekLainnya, LogAspekLainnya; katalog 4 butir (katalog.py), services, halaman Aspek Lainnya
+  export_pdf/           Dokumen akhir (Tahap 8): mapping.py (SATU-SATUNYA koordinat isian PDF), snapshot.py (Review
+                        FINAL -> snapshot), overlay.py (reportlab + pypdf, template hanya dibaca), ExportPDF (versi +
+                        snapshot), PDFBertandaTangan (revisi), validasi upload PDF, unduh admin, section arsip
 data/
   raw/                  dataset asli (manual, tidak masuk Git)
   processed/            hasil olahan dataset (jika diperlukan)
