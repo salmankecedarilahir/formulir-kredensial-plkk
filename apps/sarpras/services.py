@@ -13,6 +13,7 @@ diambil view dari URL. Nilai/skor dari browser tidak pernah dibaca: hanya kode j
 from django.db import transaction
 from django.utils import timezone
 
+from apps.kredensial import services as kredensial_services
 from apps.scoring import sarpras as aturan
 
 from . import katalog
@@ -116,7 +117,8 @@ def simpan_aspek_sarpras(kredensial, jawaban, *, oleh, lengkap):
     - lengkap=False (Simpan Draft): boleh belum lengkap; catatan nilai b yang tercatat dikosongkan.
     - lengkap=True (Simpan & Lanjutkan): semua butir wajib; Nilai Aspek (b) dihitung ulang di server
       dan dicatat. Status kredensial TIDAK diubah.
-    Setiap penyimpanan yang mengubah sesuatu dicatat di LogSarpras.
+    Setiap penyimpanan yang mengubah sesuatu dicatat di LogSarpras. Perubahan jawaban/nilai tercatat pada kredensial yang
+    sudah punya dokumen akhir mengembalikan status ke IN_PROGRESS (kredensial.services.tandai_data_berubah).
     """
     _pastikan_bisa_diedit(kredensial)
     jawaban = _normalisasi(jawaban)
@@ -147,6 +149,8 @@ def simpan_aspek_sarpras(kredensial, jawaban, *, oleh, lengkap):
             aspek.dinilai_pada = None
             aspek.dinilai_oleh = None
         aspek.save()
+        if perubahan or nilai_sebelumnya != aspek.nilai_aspek_b:  # jawaban berubah, atau nilai tercatat berubah/ter-reset
+            kredensial_services.tandai_data_berubah(kredensial)
 
         if perubahan or lengkap or nilai_sebelumnya is not None:
             LogSarpras.objects.create(

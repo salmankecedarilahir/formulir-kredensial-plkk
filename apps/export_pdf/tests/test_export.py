@@ -178,13 +178,14 @@ class KesiapanExportTests(ExportBase):
         semua = " ".join(pesan_redirect(self.client, response))
         self.assertIn("PDF resmi export v1 berhasil dibuat", semua)
 
-    def test_status_kredensial_tidak_berubah(self):
+    def test_status_kredensial_mengikuti_dokumen_akhir(self):
+        # Matriks lengkap (gagal, ulang, revisi, dashboard) ada di test_status_kredensial.py.
         self.lengkapi()
-        sebelum = self.segar().status
+        self.assertEqual(self.segar().status, StatusKredensial.IN_PROGRESS)
         self.export()
+        self.assertEqual(self.segar().status, StatusKredensial.WAITING_SIGNED_DOCUMENT)
         self.upload_ttd()
-        self.assertEqual(self.segar().status, sebelum)
-        self.assertEqual(sebelum, StatusKredensial.IN_PROGRESS)
+        self.assertEqual(self.segar().status, StatusKredensial.COMPLETED)
 
 
 # ---------------------------------------------------------------------------

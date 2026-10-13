@@ -193,8 +193,11 @@ class IdentitasView(View):
             return self._render(request, kredensial, form_plkk, form_pemilik, status=200)
 
         with transaction.atomic():
+            berubah = form_plkk.has_changed() or form_pemilik.has_changed()
             form_plkk.save()
             form_pemilik.save()
+            if berubah:  # isian benar-benar berbeda: dokumen akhir lama tidak lagi mewakili data terkini
+                services.tandai_data_berubah(kredensial)
             if lanjut:
                 services.tandai_identitas_selesai(kredensial)
 

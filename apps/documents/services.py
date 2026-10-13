@@ -20,6 +20,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.utils.module_loading import import_string
 
+from apps.kredensial import services as kredensial_services
 from apps.ocr import parsers
 from apps.ocr.engines import EkstraksiGagal, EngineTidakTersedia
 from apps.ocr.pipeline import teks_usable
@@ -27,6 +28,7 @@ from apps.ocr.pipeline import teks_usable
 from .models import (
     EKSTENSI_TIPE_FILE,
     FIELD_DATA,
+    JENIS_LEGALITAS,
     SUBFOLDER_JENIS,
     Dokumen,
     HasilEkstraksi,
@@ -112,6 +114,8 @@ def upload_dokumen(*, kredensial, jenis, berkas, oleh, menggantikan=None):
                 diupload_pada=sekarang,
                 menggantikan=lama[0] if lama else None,
             )
+            if jenis in JENIS_LEGALITAS:  # dokumen legalitas baru memengaruhi dukungan jawaban Ya (Daftar dokter: tidak)
+                kredensial_services.tandai_data_berubah(kredensial)
     except IntegrityError as exc:
         penyimpanan.delete(nama_tersimpan)
         raise DokumenError("Dokumen sedang diubah bersamaan oleh admin lain. Silakan muat ulang halaman.") from exc
@@ -288,6 +292,7 @@ def konfirmasi_dokumen(dokumen, data, *, oleh):
     dikoreksi = [field for field in field_data if _normal(nilai[field]) != _normal(nilai_ocr[field])]
 
     with transaction.atomic():
+        sebelumnya = dokumen.verifikasi_terakhir if dokumen.status_verifikasi == StatusVerifikasi.VERIFIED else None
         verifikasi = VerifikasiDokumen.objects.create(
             dokumen=dokumen,
             hasil_ekstraksi=hasil,
@@ -305,5 +310,8 @@ def konfirmasi_dokumen(dokumen, data, *, oleh):
         )
         dokumen.status_verifikasi = StatusVerifikasi.VERIFIED
         dokumen.save(update_fields=["status_verifikasi", "updated_at"])
+        kolom = ("nomor", "nama_dokter", "tanggal_terbit", "tanggal_mulai_berlaku", "tanggal_berakhir")
+        if sebelumnya is None or any(getattr(sebelumnya, k) != getattr(verifikasi, k) for k in kolom):
+            kredensial_services.tandai_data_berubah(dokumen.kredensial)  # data terverifikasi baru/berbeda
     logger.info("Dokumen %s dikonfirmasi (dikoreksi: %s).", dokumen.pk, ", ".join(dikoreksi) or "-")
     return verifikasi

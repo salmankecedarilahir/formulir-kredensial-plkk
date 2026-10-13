@@ -389,7 +389,7 @@ class AksesDokumenTests(DokumenViewTestBase):
         self.assertEqual(self.client.get(self.url_unduh).status_code, 404)
 
     def test_kredensial_terkunci_menolak_perubahan_dokumen_tetapi_boleh_membaca(self):
-        Kredensial.objects.filter(pk=self.kredensial.pk).update(status=StatusKredensial.COMPLETED)
+        Kredensial.objects.filter(pk=self.kredensial.pk).update(status=StatusKredensial.READY_FOR_EXPORT)
         url_detail = reverse("kredensial:detail", args=[self.kredensial.pk])
 
         for url, data in (

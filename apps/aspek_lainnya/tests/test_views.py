@@ -304,7 +304,7 @@ class KeamananAspekLainnyaTests(AspekLainnyaViewTestBase):
         self.assertEqual(self.muat(self.lain).nilai_aspek_c, 8)
 
     def test_kredensial_terkunci_dialihkan_ke_detail(self):
-        for status in (StatusKredensial.READY_FOR_EXPORT, StatusKredensial.WAITING_SIGNED_DOCUMENT, StatusKredensial.COMPLETED):
+        for status in (StatusKredensial.READY_FOR_EXPORT,):  # WAITING/COMPLETED tetap dapat diedit (revisi + export ulang)
             with self.subTest(status=status):
                 Kredensial.objects.filter(pk=self.kredensial.pk).update(status=status)
                 for response in (self.client.get(self.url), self.kirim("simpan_lanjut", jawaban_maks()), self.kirim("simpan_draft", jawaban_maks())):

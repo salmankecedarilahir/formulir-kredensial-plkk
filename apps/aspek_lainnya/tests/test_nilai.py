@@ -181,7 +181,7 @@ class SimpanAspekLainnyaTests(AspekLainnyaTestCase):
         self.assertIsNone(aspek.dinilai_oleh)
 
     def test_kredensial_terkunci_tidak_dapat_diubah(self):
-        for status in (StatusKredensial.READY_FOR_EXPORT, StatusKredensial.WAITING_SIGNED_DOCUMENT, StatusKredensial.COMPLETED):
+        for status in (StatusKredensial.READY_FOR_EXPORT,):  # WAITING/COMPLETED tetap dapat diedit (revisi + export ulang)
             with self.subTest(status=status):
                 Kredensial.objects.filter(pk=self.kredensial.pk).update(status=status)
                 self.kredensial.refresh_from_db()

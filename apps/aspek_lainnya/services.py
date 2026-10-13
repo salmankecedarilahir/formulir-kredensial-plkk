@@ -13,6 +13,7 @@ diambil view dari URL. Nilai/skor dari browser tidak pernah dibaca: hanya kode j
 from django.db import transaction
 from django.utils import timezone
 
+from apps.kredensial import services as kredensial_services
 from apps.scoring import aspek_lainnya as aturan
 
 from . import katalog
@@ -113,7 +114,8 @@ def simpan_aspek_lainnya(kredensial, jawaban, *, oleh, lengkap):
     - lengkap=False (Simpan Draft): boleh belum lengkap; catatan nilai c yang tercatat dikosongkan.
     - lengkap=True (Simpan & Lanjutkan): semua butir wajib; Nilai Aspek (c) dihitung ulang di server
       dan dicatat. Status kredensial TIDAK diubah.
-    Setiap penyimpanan yang mengubah sesuatu dicatat di LogAspekLainnya.
+    Setiap penyimpanan yang mengubah sesuatu dicatat di LogAspekLainnya. Perubahan jawaban/nilai tercatat pada kredensial
+    yang sudah punya dokumen akhir mengembalikan status ke IN_PROGRESS (kredensial.services.tandai_data_berubah).
     """
     _pastikan_bisa_diedit(kredensial)
     jawaban = _normalisasi(jawaban)
@@ -144,6 +146,8 @@ def simpan_aspek_lainnya(kredensial, jawaban, *, oleh, lengkap):
             aspek.dinilai_pada = None
             aspek.dinilai_oleh = None
         aspek.save()
+        if perubahan or nilai_sebelumnya != aspek.nilai_aspek_c:  # jawaban berubah, atau nilai tercatat berubah/ter-reset
+            kredensial_services.tandai_data_berubah(kredensial)
 
         if perubahan or lengkap or nilai_sebelumnya is not None:
             LogAspekLainnya.objects.create(

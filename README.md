@@ -244,7 +244,7 @@ Kategori          : > 75% = A;  50%–75% = B (tepat 50% dan tepat 75% termasuk 
   menerima GET; POST/PUT/PATCH/DELETE ditolak (405), sehingga nilai/kategori tidak dapat dikirim dari browser.
 - Kategori ditentukan dari persentase **eksak** (pecahan, tanpa float); persentase ditampilkan 2 desimal dengan koma
   (locale Indonesia), mis. `79,94%`.
-- Status kredensial **tidak** berubah. Bila siap, halaman menampilkan "Siap untuk proses dokumen akhir" dan tombol
+- Membuka Review **tidak** mengubah status kredensial. Bila siap, halaman menampilkan "Siap untuk proses dokumen akhir" dan tombol
   **Generate PDF Resmi** pada bagian Dokumen Akhir / Arsip (Tahap 8, bagian 3i).
 
 ## 3i. Dokumen akhir: export PDF resmi, tanda tangan offline, arsip (Tahap 8)
@@ -283,7 +283,20 @@ Review FINAL → [Generate PDF Resmi] → PDF baru = template resmi + lapisan is
 - **Arsip** tampil di halaman Review dan Ringkasan Kredensial: Versi, Dibuat, Oleh, Nilai, Kategori, PDF resmi, PDF
   bertanda tangan, Tanggal upload, Status (`Menunggu PDF bertanda tangan` / `PDF bertanda tangan sudah diupload`).
   Unduh hanya untuk admin, dicek kredensial + versi (+ revisi) dari URL; tidak ada path storage yang terlihat.
-- Status kredensial (`DRAFT`/`IN_PROGRESS`/...) **tidak** diubah oleh export/upload, agar revisi data tetap mungkin.
+- **Status kredensial mengikuti dokumen akhir**, ditetapkan server hanya setelah operasi berhasil (gagal → status tidak
+  berubah): export berhasil → **Menunggu PDF bertanda tangan** (`WAITING_SIGNED_DOCUMENT`); upload PDF bertanda tangan
+  berhasil untuk versi export **terbaru** → **Selesai** (`COMPLETED`). Export ulang setelah revisi data membuat versi
+  terbaru yang belum bertanda tangan, sehingga status kembali ke Menunggu PDF bertanda tangan (riwayat export/PDF
+  bertanda tangan lama tidak diubah); upload ke versi lama tidak menyelesaikan kredensial bila versi terbaru belum
+  bertanda tangan. Kredensial berstatus ini **tetap dapat diedit**; bila data yang memengaruhi PDF/Review
+  **benar-benar berubah dan tersimpan** (Identitas, Legalitas + dokumennya, SDM, Sarpras, Aspek Lainnya; Save Draft atau
+  Simpan & Lanjutkan), status kembali ke **Sedang diisi** (`IN_PROGRESS`) dan riwayat export/PDF bertanda tangan tetap
+  utuh; lalu Generate (→ Menunggu) dan upload versi terbaru (→ Selesai). Membuka halaman/Review, unduh, validasi gagal,
+  atau menyimpan tanpa perubahan nilai tidak mengubah status. Upload bertanda tangan saat data sudah diedit tidak
+  menyelesaikan kredensial. Counter dashboard memakai status ini. Status `READY_FOR_EXPORT` belum dipakai.
+- **Keterbatasan SQLite (development saja):** beberapa permintaan Generate/Upload yang benar-benar bersamaan pada
+  SQLite dapat menghasilkan HTTP 500 "database is locked" (data tetap konsisten, tanpa file yatim). Pada PostgreSQL
+  (deployment demo berikutnya) baris kredensial dikunci `select_for_update` sehingga permintaan antre.
 - Admin Data menampilkan export dan PDF bertanda tangan **hanya-baca**.
 
 **Pemeriksaan wajib di localhost (Windows) sebelum dipakai resmi** — Cloud hanya memeriksa posisi secara otomatis

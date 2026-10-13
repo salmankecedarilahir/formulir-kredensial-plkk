@@ -24,9 +24,12 @@ Tanggal berakhir == hari ini masih berlaku sampai akhir hari.
 
 from dataclasses import dataclass, field
 
+from django.db import transaction
+
 from apps.documents.masa_berlaku import StatusBerlaku
 from apps.documents.models import Dokumen, JenisDokumen
 
+from . import services as kredensial_services
 from .models import AspekLegalitas, JawabanLegalitas
 
 BUTIR_IZIN = "izin_operasional"
@@ -173,16 +176,21 @@ def masalah_jawaban_tersimpan(kredensial, *, tanggal_acuan=None, evaluasi=None):
 def simpan_legalitas(kredensial, jawaban, *, oleh, lengkap, tanggal_acuan=None):
     """Simpan 8 jawaban setelah divalidasi ulang di layer aturan (tidak bergantung pada form/UI).
 
-    Tidak mengubah status kredensial: transisi DRAFT -> IN_PROGRESS tetap milik tahap Identitas.
+    Tidak menaikkan status (DRAFT -> IN_PROGRESS tetap milik tahap Identitas); jawaban yang benar-benar berubah pada
+    kredensial yang sudah punya dokumen akhir mengembalikan status ke IN_PROGRESS (tandai_data_berubah).
     """
     if not kredensial.formulir_bisa_diedit:
         raise LegalitasTidakValid({"__all__": [f"Kredensial berstatus {kredensial.get_status_display()}."]})
     errors = validasi_jawaban(jawaban, kredensial, lengkap=lengkap, tanggal_acuan=tanggal_acuan)
     if errors:
         raise LegalitasTidakValid(errors)
-    aspek, _ = AspekLegalitas.objects.get_or_create(kredensial=kredensial)
-    for nama in AspekLegalitas.ITEM:
-        setattr(aspek, nama, jawaban.get(nama) or JawabanLegalitas.BELUM_DIJAWAB)
-    aspek.diperbarui_oleh = oleh
-    aspek.save()
+    with transaction.atomic():
+        aspek, _ = AspekLegalitas.objects.get_or_create(kredensial=kredensial)
+        sebelum = aspek.jawaban()
+        for nama in AspekLegalitas.ITEM:
+            setattr(aspek, nama, jawaban.get(nama) or JawabanLegalitas.BELUM_DIJAWAB)
+        aspek.diperbarui_oleh = oleh
+        aspek.save()
+        if sebelum != aspek.jawaban():
+            kredensial_services.tandai_data_berubah(kredensial)
     return aspek

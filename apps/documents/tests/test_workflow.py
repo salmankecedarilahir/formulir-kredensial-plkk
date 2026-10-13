@@ -186,7 +186,7 @@ class UploadTests(WorkflowTestBase):
         self.assertEqual(self.kredensial.dokumen.count(), 0)
 
     def test_kredensial_terkunci_menolak_upload(self):
-        Kredensial.objects.filter(pk=self.kredensial.pk).update(status=StatusKredensial.COMPLETED)
+        Kredensial.objects.filter(pk=self.kredensial.pk).update(status=StatusKredensial.READY_FOR_EXPORT)
         self.kredensial.refresh_from_db()
         with self.assertRaises(services.DokumenError):
             self.upload()

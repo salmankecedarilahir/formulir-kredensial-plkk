@@ -262,11 +262,9 @@ class SimpanLanjutkanTests(IdentitasViewTestBase):
 class IdentitasTerkunciTests(IdentitasViewTestBase):
     """Kredensial yang sudah melewati tahap pengisian tidak dapat diubah identitasnya."""
 
-    STATUS_TERKUNCI = (
-        StatusKredensial.READY_FOR_EXPORT,
-        StatusKredensial.WAITING_SIGNED_DOCUMENT,
-        StatusKredensial.COMPLETED,
-    )
+    # WAITING_SIGNED_DOCUMENT dan COMPLETED tetap dapat diedit (revisi data lalu export ulang; lihat
+    # apps/export_pdf/tests/test_status_kredensial.py). READY_FOR_EXPORT belum dipakai alur mana pun dan tetap terkunci.
+    STATUS_TERKUNCI = (StatusKredensial.READY_FOR_EXPORT,)
 
     def test_get_dan_post_dialihkan_ke_detail_tanpa_mengubah_data(self):
         for status in self.STATUS_TERKUNCI:

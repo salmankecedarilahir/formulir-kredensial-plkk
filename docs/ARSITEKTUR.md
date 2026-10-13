@@ -31,17 +31,38 @@ Login admin → Dashboard → Buat Kredensial Baru (wilayah → faskes → kode 
 | `DRAFT` | Baru dibuat; juga setelah "Simpan Draft" identitas |
 | `IN_PROGRESS` | Identitas sudah disimpan lengkap ("Simpan & Lanjutkan"); formulir sedang diisi |
 | `READY_FOR_EXPORT` | Review selesai, nilai terhitung, siap export (belum dipakai) |
-| `WAITING_SIGNED_DOCUMENT` | PDF sudah diexport, menunggu PDF bertanda tangan (belum dipakai) |
-| `COMPLETED` | PDF bertanda tangan sudah diupload (belum dipakai) |
+| `WAITING_SIGNED_DOCUMENT` | PDF resmi sudah diexport; versi export terbaru menunggu PDF bertanda tangan |
+| `COMPLETED` | Versi export terbaru sudah memiliki PDF bertanda tangan |
 
-Tahap 8 sengaja **tidak** memakai tiga status terakhir: status di luar `DRAFT`/`IN_PROGRESS` mengunci formulir,
-padahal revisi setelah export harus tetap mungkin (export berikutnya = versi baru). Status dokumen akhir disimpan per
-versi export (`GENERATED` / `SIGNED_UPLOADED`, bagian 19).
+Status dokumen akhir juga tetap disimpan per versi export (`GENERATED` / `SIGNED_UPLOADED`, bagian 19). Sejak patch
+sinkronisasi status (pasca Tahap 8), `Kredensial.status` mengikuti **versi export terbaru** lewat
+`apps/kredensial/services.py: tetapkan_status_dokumen_akhir`, dipanggil `apps/export_pdf/services.py` hanya setelah
+export / upload berhasil dan di dalam transaksi yang sama (gagal → rollback, status tidak berubah):
+
+| Kejadian | Status sesudahnya |
+|---|---|
+| Export PDF resmi berhasil (versi baru = terbaru, belum bertanda tangan) | `WAITING_SIGNED_DOCUMENT` |
+| Upload PDF bertanda tangan berhasil untuk versi export terbaru (revisi baru termasuk) | `COMPLETED` |
+| Upload untuk versi lama sementara versi terbaru belum bertanda tangan | tidak berubah (`WAITING_SIGNED_DOCUMENT`) |
+| Upload bertanda tangan saat data sudah diedit setelah export (status `IN_PROGRESS`) | tidak berubah (bukan `COMPLETED`); export ulang dulu |
+| Data BERUBAH setelah dokumen akhir dibuat (Identitas, Legalitas + dokumennya, SDM, Sarpras, Aspek Lainnya; Save Draft maupun Simpan & Lanjutkan) | **`IN_PROGRESS`** (`tandai_data_berubah`); riwayat export/PDF bertanda tangan tidak disentuh |
+| Export ulang sesudahnya (v2, ...) | `WAITING_SIGNED_DOCUMENT`; lalu upload bertanda tangan versi terbaru → `COMPLETED` |
+| Membuka halaman/Review, unduh, validasi gagal, POST ditolak, simpan tanpa perubahan nilai, OCR/ekstraksi, daftar dokter Tahap 1 | tidak mengubah status |
+
+Titik sentral invalidasi: `apps/kredensial/services.py: tandai_data_berubah` (UPDATE bersyarat hanya untuk
+`WAITING_SIGNED_DOCUMENT`/`COMPLETED`), dipanggil service tiap section di dalam transaksi penyimpanan yang sama dan
+hanya bila ada perubahan persisted (jawaban berbeda, atau nilai tercatat berubah/ter-reset; `has_changed` pada Identitas;
+data terverifikasi dokumen legalitas baru/berbeda; daftar dokter final dikonfirmasi/dibuka kembali). Save Draft yang
+mengosongkan nilai tercatat dihitung sebagai perubahan karena Review menjadi BELUM SIAP.
+
+`WAITING_SIGNED_DOCUMENT` dan `COMPLETED` **tetap dapat diedit** (`Kredensial.STATUS_IDENTITAS_BISA_DIEDIT`), karena
+revisi data setelah export harus tetap mungkin (export berikutnya = versi baru). `READY_FOR_EXPORT` belum dipakai alur
+mana pun dan tetap terkunci. Kredensial yang sudah memiliki export sebelum patch ini tetap berstatus lamanya (mis.
+`IN_PROGRESS`) sampai export/upload berikutnya; tidak ada migrasi data.
 
 Transisi status dijalankan oleh fungsi service di `apps/kredensial/services.py`
-(bukan diubah langsung dari view), agar aturan transisi terpusat dan teruji. Pada
-Tahap 2 satu-satunya transisi adalah `DRAFT → IN_PROGRESS` (`tandai_identitas_selesai`),
-yang tidak pernah melangkah lebih jauh dan tidak memundurkan status.
+(bukan diubah langsung dari view), agar aturan transisi terpusat dan teruji. `DRAFT → IN_PROGRESS`
+(`tandai_identitas_selesai`) tidak pernah melangkah lebih jauh dan tidak memundurkan status.
 
 ## 3. Modul
 
@@ -564,7 +585,7 @@ Aturan legalitas Tahap 3 tidak berubah.
     tidak dikehendaki; (c) jumlah dokter umum ditulis "(jumlah dokter umum: N)" di samping pilihan 1-5 / > 6; (d) e-mail
     kosong (opsional sejak Tahap 2) ditulis "-"; (e) nilai butir yang terpotong pergantian halaman (Orthopedi, Koran)
     ditulis di potongan sel pertama; (f) blok tempat/tanggal, nama, dan jabatan penandatangan diisi tangan; (g) status
-    kredensial tidak diubah oleh export/upload; (h) batas PDF bertanda tangan 20 MB / 20 halaman; (i) teks yang harus
+    kredensial diubah server hanya setelah export/upload berhasil (patch sinkronisasi status, bagian 2; semula tidak diubah); (h) batas PDF bertanda tangan 20 MB / 20 halaman; (i) teks yang harus
     dipotong tetap boleh diexport tetapi versinya ditandai PERLU REVIEW.
 
 ## 15. Aspek SDM, daftar dokter aktif, dan verifikasi dua tahap (Tahap 4)
@@ -787,7 +808,7 @@ aspek). `review.py` hanya ditambah `BagianReview.data`/`evaluasi` (data yang din
 **Versi, snapshot, status.** `ExportPDF` dan `PDFBertandaTangan` memakai `_AppendOnlyModel` (save ulang, update/delete
 massal, dan delete ditolak). Export ulang = versi baru; revisi PDF bertanda tangan = baris baru (`menggantikan`), yang
 berlaku = revisi terakhir. Status versi dihitung: `GENERATED` bila belum ada PDF bertanda tangan, `SIGNED_UPLOADED` bila
-ada — tidak ada kolom yang di-UPDATE. Status Kredensial tidak diubah (lihat bagian 2).
+ada — tidak ada kolom yang di-UPDATE. `Kredensial.status` ikut ditetapkan setelah export/upload berhasil (lihat bagian 2).
 
 **Upload PDF bertanda tangan.** `validators.periksa_pdf_bertanda_tangan`: ekstensi .pdf → validasi Tahap 3
 (`periksa_file_upload`: kosong, ukuran, magic bytes `%PDF-`, struktur pypdf, SHA-256) → dapat dibuka (PDF berpassword

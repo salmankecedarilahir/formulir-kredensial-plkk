@@ -285,7 +285,7 @@ class HalamanLegalitasTests(LegalitasTestBase):
         self.assertNotContains(response, 'name="legalitas-surat_izin_praktik" value="YA" form="form-legalitas" id="id_legalitas-surat_izin_praktik_0" disabled')
 
     def test_kredensial_terkunci_dialihkan_ke_detail(self):
-        Kredensial.objects.filter(pk=self.kredensial.pk).update(status=StatusKredensial.COMPLETED)
+        Kredensial.objects.filter(pk=self.kredensial.pk).update(status=StatusKredensial.READY_FOR_EXPORT)
         for response in (self.client.get(self.url), self.kirim("simpan_lanjut", self.jawaban())):
             self.assertRedirects(response, self.url_detail)
         self.assertEqual(set(self.aspek().jawaban().values()), {BELUM})
