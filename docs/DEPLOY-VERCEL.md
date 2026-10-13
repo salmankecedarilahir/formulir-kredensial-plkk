@@ -1,0 +1,160 @@
+# Deployment demo di Vercel (Neon PostgreSQL + Vercel Blob private)
+
+Dokumen ini menjelaskan **persiapan** deployment demo. Repositori ini sudah siap secara kode dan konfigurasi, tetapi
+**belum ada** database Neon, store Blob, project Vercel, maupun deploy. Semua langkah provisioning di bawah dijalankan
+manual pada tahap berikutnya, hanya setelah disetujui.
+
+> Demo ini memakai **data sintetis/fiktif**. Dataset klaim (`data/raw/`) dan dokumen rumah sakit nyata **tidak** boleh
+> ikut deployment (lihat `.gitignore` dan `.vercelignore`).
+
+## 1. Arsitektur
+
+```
+Browser ──HTTPS──▶ Vercel (satu Python Function: config/wsgi.py, Django)
+                       │  asset statis (/static) ← CDN Vercel (hasil collectstatic otomatis)
+                       ├──▶ Neon PostgreSQL        (DATABASE_URL, URL *pooled*)
+                       └──▶ Vercel Blob PRIVATE    (DOKUMEN_STORAGE=blob, BLOB_READ_WRITE_TOKEN)
+```
+
+| Komponen | Lokal (default) | Deployment demo |
+|---|---|---|
+| Database | SQLite `db.sqlite3` | Neon PostgreSQL lewat `DATABASE_URL` (driver `psycopg` 3) |
+| File dokumen / PDF | folder `storage/` | Vercel Blob **private** (`DOKUMEN_STORAGE=blob`) |
+| OCR | Tesseract lokal | **dimatikan eksplisit** (`OCR_DINONAKTIFKAN=1`) |
+| Static | `runserver` | `collectstatic` otomatis oleh Vercel, disajikan CDN |
+| Batas upload | 10 / 20 MB | 4 MB (env) |
+
+Tidak ada perubahan skema database: `makemigrations --check` bersih dan tidak ada migrasi baru. Jalur logis file tidak
+berubah (`legalitas/…`, `daftar_dokter/…`, `generated_pdf/<uuid>.pdf`, `signed_pdf/<uuid>.pdf`); hanya backend storage
+yang berganti, lewat satu pintu `apps.documents.storage.penyimpanan_dokumen()`.
+
+### Blob private
+
+- Semua objek dibuat dengan `access="private"`: **tidak ada URL publik** (`url()` ditolak). File hanya bisa dibuka lewat
+  view unduh aplikasi yang wajib login admin dan memeriksa kepemilikan kredensial (`Cache-Control: no-store, private`).
+- SDK Python `vercel` hanya mendukung **token statis** `BLOB_READ_WRITE_TOKEN` (tidak ada OIDC seperti SDK JavaScript).
+  Token itu rahasia: simpan hanya sebagai environment variable Vercel (ditandai sensitive), jangan di-commit, jangan di log.
+- `get` membaca seluruh isi file ke memori. Dengan batas upload 4 MB dan PDF hasil export berukuran kecil, ini aman.
+- Galat Blob dipetakan ke `OSError`/`FileNotFoundError` dengan pesan yang hanya memuat nama kelas galat (tidak ada token,
+  URL berotorisasi, atau isi file). Tes memakai klien Blob palsu; **perilaku nyata baru terverifikasi setelah provisioning**
+  (lihat checklist akseptansi).
+
+### OCR pada deployment demo (keterbatasan)
+
+Vercel tidak menyediakan Tesseract. Dengan `OCR_DINONAKTIFKAN=1`:
+
+- PDF **digital** (punya text layer) tetap dibaca otomatis.
+- PDF hasil scan dan foto **tidak** di-OCR. Ekstraksi dicatat GAGAL dengan pesan eksplisit:
+  *"OCR otomatis tidak tersedia pada deployment demo ini. Lakukan verifikasi/input data secara manual dari dokumen asli."*
+  Tidak ada keberhasilan palsu; admin mengisi/memverifikasi data secara manual (alur yang sama dengan OCR gagal di lokal).
+- Di localhost default-nya `OCR_DINONAKTIFKAN=0` sehingga seluruh fitur OCR tetap berjalan.
+
+### Batas upload 4 MB
+
+Body request Vercel Function dibatasi **4,5 MB**; request lebih besar ditolak platform (`FUNCTION_PAYLOAD_TOO_LARGE`)
+sebelum sampai ke Django, sehingga aplikasi tidak bisa menampilkan pesan yang ramah. Karena itu set:
+
+```
+DOKUMEN_UKURAN_MAKS_MB=4
+PDF_BERTANDA_TANGAN_UKURAN_MAKS_MB=4
+```
+
+Pesan validasi di UI membaca nilai ini (mis. "Ukuran file melebihi batas 4 MB"). Setiap upload membawa satu file.
+PDF bertanda tangan hasil scan yang lebih besar harus dikompres dulu pada demo ini.
+
+## 2. Variabel environment (Vercel → Settings → Environment Variables)
+
+| Variabel | Wajib | Nilai / keterangan |
+|---|---|---|
+| `DJANGO_SECRET_KEY` | ya | string acak panjang (≥ 50 karakter), **sensitive** |
+| `DATABASE_URL` | ya | URL Neon *pooled* (`postgresql://…-pooler…/db?sslmode=require`), **sensitive** |
+| `DOKUMEN_STORAGE` | ya | `blob` |
+| `BLOB_READ_WRITE_TOKEN` | ya | token store Blob private, **sensitive** |
+| `OCR_DINONAKTIFKAN` | ya | `1` |
+| `DOKUMEN_UKURAN_MAKS_MB` | ya | `4` |
+| `PDF_BERTANDA_TANGAN_UKURAN_MAKS_MB` | ya | `4` |
+| `DJANGO_ALLOWED_HOSTS` | domain kustom saja | domain tambahan, dipisah koma. Host `*.vercel.app` deployment ditambahkan otomatis dari `VERCEL_URL` / `VERCEL_BRANCH_URL` / `VERCEL_PROJECT_PRODUCTION_URL` |
+| `CSRF_TRUSTED_ORIGINS` | domain kustom saja | mis. `https://demo.contoh.example` (dengan skema) |
+| `DJANGO_DEBUG` | tidak | jangan diset. Di Vercel DEBUG otomatis mati; pada `VERCEL_ENV=production` DEBUG dipaksa mati walau variabel ini `True` |
+| `DJANGO_LOG_LEVEL` | tidak | default `INFO` |
+| `DEMO_ADMIN_USERNAME` / `DEMO_ADMIN_PASSWORD` | hanya saat menjalankan `ensure_demo_admin` | **tidak perlu** disimpan di Vercel; cukup di shell lokal saat menjalankan perintah |
+
+Pengaturan keamanan otomatis di Vercel: `SECURE_PROXY_SSL_HEADER` (`X-Forwarded-Proto`), `SESSION_COOKIE_SECURE`,
+`CSRF_COOKIE_SECURE`, `SESSION_COOKIE_HTTPONLY`. Tidak ada `SECRET_KEY` bawaan di produksi: tanpa `DJANGO_SECRET_KEY`
+aplikasi gagal start. `SECURE_SSL_REDIRECT` dan HSTS bersifat opsional (default mati; Vercel sudah mengalihkan HTTP→HTTPS),
+sehingga `check --deploy` hanya melaporkan `security.W004` dan `security.W008`.
+
+## 3. Konfigurasi proyek
+
+- `vercel.json` minimal: region (`sin1`), `maxDuration`, dan `includeFiles` agar `templates/**` (termasuk
+  `templates/official/Formulir_Kredensial_PLKK_Rumah_Sakit.pdf`) dan `static/**` ikut bundle. Entrypoint Django
+  (`config/wsgi.py`, `WSGI_APPLICATION`) terdeteksi otomatis; **tidak ada** `api/index.py`.
+- `.python-version` = `3.12`. `requirements.txt` memuat `psycopg[binary]` dan `vercel` (SDK Blob, hanya diimpor bila
+  `DOKUMEN_STORAGE=blob`).
+- `.vercelignore` (lapisan pertahanan tambahan): `data/`, `storage/`, `*.xlsx/*.csv`, `*.sqlite3`, `.env*`, artefak lokal.
+  Template PDF resmi dan kode **tidak** dikecualikan. Lapisan utama tetap `.gitignore` karena deploy lewat Git.
+- Static: `STATIC_ROOT=staticfiles/` dan `collectstatic --noinput` berhasil di bawah settings produksi (diuji). Vercel
+  menjalankannya otomatis; WhiteNoise tidak diperlukan.
+
+## 4. Urutan provisioning (TAHAP BERIKUTNYA — belum dijalankan)
+
+1. Buat project Neon (region berdekatan dengan `sin1`), catat URL **pooled** (runtime) dan **unpooled/direct** (migrate).
+2. Buat store Blob **private**; ambil `BLOB_READ_WRITE_TOKEN`.
+3. Buat project Vercel dari repositori ini; isi environment variable (bagian 2) untuk Production dan Preview.
+4. **Migrasi dan data demo dijalankan dari mesin lokal, bukan saat build** (PowerShell; ganti nilai placeholder):
+
+   ```powershell
+   $env:DATABASE_URL        = "<URL UNPOOLED Neon>"        # hanya untuk langkah ini
+   $env:DJANGO_SECRET_KEY   = "<nilai sama dengan produksi>"
+   $env:DJANGO_DEBUG        = "False"
+   $env:DOKUMEN_STORAGE     = "blob"
+   $env:BLOB_READ_WRITE_TOKEN = "<token>"                  # seed_demo menulis PDF ke Blob
+   $env:OCR_DINONAKTIFKAN   = "1"
+   $env:DEMO_ADMIN_USERNAME = "<username>"
+   $env:DEMO_ADMIN_PASSWORD = "<password kuat>"            # tidak ada nilai bawaan
+
+   .\.venv\Scripts\python.exe manage.py migrate
+   .\.venv\Scripts\python.exe manage.py ensure_demo_admin
+   .\.venv\Scripts\python.exe manage.py seed_demo
+   ```
+
+   - `ensure_demo_admin`: membuat/memperbarui admin (staff + superuser), idempotent, password divalidasi dan tidak pernah dicetak.
+   - `seed_demo`: idempotent; membuat wilayah **"DEMO (Data Fiktif)"** dan 5 faskes fiktif, lalu tiga kredensial:
+     **A** (DEMO-001) belum lengkap · **B** (DEMO-002) siap export (belum ada export) · **C** (DEMO-003) selesai dengan
+     arsip dua versi export dan PDF "bertanda tangan" **simulasi** (halaman bertuliskan *SIMULASI DEMO — BUKAN TANDA
+     TANGAN ASLI*). Tidak membaca Excel, tidak butuh Tesseract.
+5. Hapus variabel sementara dari shell (`Remove-Item Env:DEMO_ADMIN_PASSWORD`, dst.), lalu deploy.
+
+## 5. Checklist akseptansi online (setelah provisioning dan deploy)
+
+- [ ] Halaman login tampil dengan CSS; HTTP dialihkan ke HTTPS; cookie `sessionid`/`csrftoken` berstatus Secure.
+- [ ] Login admin demo berhasil (tidak ada error CSRF); tanpa login semua halaman mengarah ke login.
+- [ ] Dashboard menampilkan tiga kredensial demo (A, B, C) dengan status benar; arsip C berisi v1 dan v2.
+- [ ] Unduh PDF export v1/v2 dan PDF bertanda tangan simulasi berhasil (login), dan **gagal** tanpa login.
+- [ ] Generate PDF baru untuk B berhasil (template resmi ditemukan di runtime; file muncul di store Blob, **private**).
+- [ ] Upload PDF bertanda tangan ≤ 4 MB berhasil → status kredensial B menjadi selesai.
+- [ ] Upload > 4 MB ditolak dengan pesan "melebihi batas 4 MB" (atau 413 platform bila > 4,5 MB).
+- [ ] Upload dokumen scan/foto: ekstraksi GAGAL dengan pesan OCR demo; PDF digital terbaca; input manual berfungsi.
+- [ ] URL objek Blob tidak dapat dibuka langsung tanpa otorisasi; halaman tidak pernah menampilkan URL Blob.
+- [ ] Log fungsi tidak memuat token, `DATABASE_URL`, password, atau isi dokumen.
+- [ ] Halaman galat (mis. 404 acak) tidak menampilkan detail internal (DEBUG mati).
+
+## 6. Rollback
+
+- Aplikasi: Vercel → Deployments → promosikan deployment sebelumnya (atau *Instant Rollback*). Tidak ada migrasi baru
+  pada rilis ini sehingga rollback kode tidak membutuhkan perubahan skema.
+- Data demo: karena sintetis, cukup buat ulang database Neon (atau branch) lalu ulangi `migrate`, `ensure_demo_admin`,
+  `seed_demo`. Objek Blob yatim (mis. kegagalan di tengah seed) hanya berupa file tanpa baris dan aman dihapus.
+- Kembali ke lokal kapan saja: tanpa `DATABASE_URL`/`DOKUMEN_STORAGE` aplikasi memakai SQLite + folder `storage/`.
+
+## 7. Keterbatasan yang diketahui
+
+- OCR dimatikan pada demo (bagian 1); verifikasi manual diperlukan untuk dokumen scan/foto.
+- Batas upload 4 MB karena batas body Vercel Function (4,5 MB).
+- SDK Python Blob memakai token statis dan membaca file penuh ke memori; cocok untuk file kecil pada demo.
+- **F2 (SQLite lokal saja):** penulisan serempak dari beberapa proses/tab pada SQLite dapat memunculkan
+  `database is locked`; ini sengaja tidak ditambal (`transaction_mode=IMMEDIATE` tidak diterapkan) karena
+  deployment memakai PostgreSQL. Tidak berlaku pada Neon.
+- Cold start Python/Django pada Vercel dapat membuat request pertama lebih lambat.
+- Tes memakai klien Blob palsu dan PostgreSQL Docker sementara; interaksi dengan Neon dan Blob nyata baru bisa
+  dibuktikan pada tahap provisioning.

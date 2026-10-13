@@ -29,6 +29,12 @@ PESAN_SETUP_TESSERACT = (
 )
 
 
+PESAN_OCR_DINONAKTIFKAN = (
+    "OCR otomatis tidak tersedia pada deployment demo ini. Lakukan verifikasi/input data secara manual "
+    "dari dokumen asli. (PDF digital dengan text layer tetap dapat dibaca otomatis.)"
+)
+
+
 class EngineTidakTersedia(Exception):
     """Engine/dependency lokal belum terpasang. Pesan berisi petunjuk setup (tanpa isi dokumen)."""
 
@@ -247,3 +253,18 @@ def render_halaman_pdf(path, *, dpi, maks_halaman):
             yield gambar
     finally:
         pdf.close()
+
+
+class OcrDinonaktifkan:
+    """Pengganti TesseractCli saat settings.OCR_DINONAKTIFKAN (mode demo, mis. Vercel tanpa Tesseract).
+
+    Tidak pernah menjalankan program apa pun dan tidak pernah menghasilkan teks: setiap pemakaian gagal dengan
+    EngineTidakTersedia berpesan eksplisit sehingga dokumen berstatus FAILED dan admin mengisi data manual
+    (tidak ada OCR yang berpura-pura sukses). Teks digital PDF dibaca pypdf SEBELUM engine ini dipanggil.
+    """
+
+    def periksa(self):
+        raise EngineTidakTersedia(PESAN_OCR_DINONAKTIFKAN)
+
+    def baca_gambar(self, gambar):
+        raise EngineTidakTersedia(PESAN_OCR_DINONAKTIFKAN)

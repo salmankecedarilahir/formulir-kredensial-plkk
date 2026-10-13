@@ -17,6 +17,7 @@ MVP hanya digunakan oleh **admin** dan dijalankan di **localhost** melalui brows
 > **dokumen akhir: export PDF resmi (overlay di atas template resmi, berversi + snapshot nilai), cetak & tanda tangan
 > manual/offline, upload PDF bertanda tangan per versi, serta arsip/riwayat**.
 > Rancangan dan keputusan ada di [docs/ARSITEKTUR.md](docs/ARSITEKTUR.md).
+> Persiapan deployment demo (Vercel): [docs/DEPLOY-VERCEL.md](docs/DEPLOY-VERCEL.md).
 
 ---
 
@@ -457,9 +458,23 @@ docs/ARSITEKTUR.md      rancangan arsitektur & keputusan terbuka
 
 ## 8. Database & deployment
 
-Default SQLite (`db.sqlite3`). Untuk PostgreSQL: install `psycopg[binary]`, salin `.env.example`
-menjadi `.env`, set `DB_ENGINE=postgresql` beserta `DB_NAME/DB_USER/DB_PASSWORD/DB_HOST/DB_PORT`,
-lalu jalankan `migrate`. Tidak ada perubahan kode yang diperlukan.
+**Lokal (default):** SQLite (`db.sqlite3`), file di folder `storage/`, OCR Tesseract. Tidak perlu `.env`.
+
+**Database lewat URL:** set `DATABASE_URL=postgresql://USER:PASSWORD@HOST/DBNAME` (driver `psycopg` sudah ada di
+`requirements.txt`; password dengan karakter khusus harus di-percent-encode). Tanpa `DATABASE_URL`, aplikasi memakai
+SQLite; cara lama (`DB_ENGINE=postgresql` + `DB_NAME/DB_USER/...`) tetap didukung. Untuk URL non-lokal, `sslmode=require`
+dipasang otomatis dan koneksi dibuat tanpa persistensi (`CONN_MAX_AGE=0`, tanpa server-side cursor) agar cocok dengan
+pooler PostgreSQL serverless.
+
+**Deployment demo (Vercel + Neon PostgreSQL + Vercel Blob private):** lihat
+[docs/DEPLOY-VERCEL.md](docs/DEPLOY-VERCEL.md). Ringkasnya: `DOKUMEN_STORAGE=blob` memindahkan semua file (dokumen
+upload, PDF hasil export, PDF bertanda tangan) ke Blob **private** tanpa URL publik; `OCR_DINONAKTIFKAN=1` mematikan
+OCR secara eksplisit (PDF digital tetap terbaca, dokumen scan/foto diisi manual); batas upload diturunkan ke 4 MB
+lewat `DOKUMEN_UKURAN_MAKS_MB` / `PDF_BERTANDA_TANGAN_UKURAN_MAKS_MB`. Data demo dibuat oleh
+`manage.py ensure_demo_admin` dan `manage.py seed_demo` (sintetis, tidak membaca Excel).
+
+> Batasan yang diketahui (hanya relevan untuk **SQLite lokal**): penulisan serempak dari beberapa proses/tab dapat
+> memunculkan `database is locked`. Deployment demo memakai PostgreSQL sehingga tidak terdampak.
 
 ## 9. Keamanan
 

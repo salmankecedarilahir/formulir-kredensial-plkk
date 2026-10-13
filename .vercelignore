@@ -1,0 +1,38 @@
+# Defensif: berkas lokal/sensitif TIDAK boleh ikut deployment. Ini BUKAN satu-satunya lapisan privasi:
+# .gitignore tetap menjadi sumber utama dan deployment dilakukan lewat integrasi Git (hanya berkas ter-track).
+# JANGAN meng-exclude templates/ (termasuk templates/official/*.pdf), static/, apps/, config/.
+
+# Dataset klaim, dokumen upload, PDF hasil generate / bertanda tangan
+data/
+storage/
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+
+# Database lokal
+*.sqlite3
+*.sqlite3-*
+*.sqlite
+*.db
+*.dump
+
+# Rahasia / konfigurasi lokal
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Artefak lokal & sementara
+.venv/
+venv/
+.git/
+staticfiles/
+__pycache__/
+*.pyc
+.pytest_cache/
+.idea/
+.vscode/
+*.log
+*.tmp

@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 from django.conf import settings
 
-from .engines import EkstraksiGagal, PdfTextLayer, TesseractCli, render_halaman_pdf
+from .engines import EkstraksiGagal, OcrDinonaktifkan, PdfTextLayer, TesseractCli, render_halaman_pdf
 
 # Nilai yang sama dengan pilihan di apps.documents.models (dicek oleh test).
 TIPE_PDF, TIPE_JPEG, TIPE_PNG = "PDF", "JPEG", "PNG"
@@ -44,6 +44,8 @@ def _rata_rata(nilai):
 
 class EkstraktorLokal:
     def __init__(self, engine_ocr=None, pdf_text_layer=None, *, maks_halaman=None, dpi=None, minimal_karakter=None):
+        if engine_ocr is None and getattr(settings, "OCR_DINONAKTIFKAN", False):
+            engine_ocr = OcrDinonaktifkan()  # mode demo: Tesseract tidak dijalankan sama sekali
         self.engine_ocr = engine_ocr or TesseractCli(
             perintah=settings.OCR_TESSERACT_CMD,
             bahasa=settings.OCR_TESSERACT_BAHASA,
