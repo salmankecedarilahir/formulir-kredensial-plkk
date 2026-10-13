@@ -24,6 +24,7 @@ from django.utils import timezone
 
 from apps.documents import services as dokumen_services
 from apps.documents.models import Dokumen, JenisDokumen, StatusEkstraksi, StatusProses
+from apps.kredensial import services as kredensial_services
 from apps.scoring import sdm as aturan
 
 from . import katalog
@@ -572,6 +573,7 @@ def kembali_ke_tahap_1(kredensial, *, oleh):
         aspek.daftar_final = None
         _kosongkan_nilai(aspek)
         aspek.save()
+        kredensial_services.tandai_data_berubah(kredensial)  # daftar final dibuka kembali: Aspek SDM harus difinalisasi ulang
         _log(kredensial, AksiLog.KEMBALI_TAHAP_1, oleh, data=data)
 
 
@@ -617,6 +619,7 @@ def konfirmasi_final(kredensial, *, tahap_1, oleh):
         aspek.daftar_final = final
         _kosongkan_nilai(aspek)
         aspek.save()
+        kredensial_services.tandai_data_berubah(kredensial)  # daftar final baru: nilai (a) tercatat dikosongkan
         _log(kredensial, AksiLog.VERIFIKASI_FINAL, oleh, verifikasi=final, data={"ringkasan": final.ringkasan})
     return final
 
@@ -715,6 +718,7 @@ def simpan_aspek_sdm(kredensial, jawaban, *, oleh, lengkap):
         errors = validasi_jawaban(jawaban, kredensial, lengkap=lengkap, aspek=aspek)
         if errors:
             raise SDMTidakValid(errors)
+        sebelum = (aspek.jawaban(), aspek.nilai_aspek_a, aspek.daftar_final_dinilai_id)
         for nama in AspekSDM.ITEM:
             setattr(aspek, nama, jawaban.get(nama) or JawabanSDM.BELUM_DIJAWAB)
         aspek.diperbarui_oleh = oleh
@@ -730,4 +734,6 @@ def simpan_aspek_sdm(kredensial, jawaban, *, oleh, lengkap):
         else:
             _kosongkan_nilai(aspek)
         aspek.save()
+        if sebelum != (aspek.jawaban(), aspek.nilai_aspek_a, aspek.daftar_final_dinilai_id):
+            kredensial_services.tandai_data_berubah(kredensial)  # pilihan berubah, atau nilai (a) tercatat berubah/ter-reset
     return aspek

@@ -57,8 +57,18 @@ class Kredensial(TimeStampedModel):
     Kredensial ini.
     """
 
-    # Status yang masih mengizinkan identitas diubah.
-    STATUS_IDENTITAS_BISA_DIEDIT = frozenset({StatusKredensial.DRAFT, StatusKredensial.IN_PROGRESS})
+    # Status yang masih mengizinkan identitas dan isian formulir diubah. WAITING_SIGNED_DOCUMENT dan COMPLETED
+    # (dokumen akhir sudah dibuat / PDF bertanda tangan sudah diupload) TETAP boleh diedit: revisi data lalu export
+    # ulang membuat versi baru tanpa mengubah riwayat export maupun PDF bertanda tangan (apps/export_pdf).
+    # READY_FOR_EXPORT belum dipakai oleh alur mana pun dan tetap terkunci.
+    STATUS_IDENTITAS_BISA_DIEDIT = frozenset(
+        {
+            StatusKredensial.DRAFT,
+            StatusKredensial.IN_PROGRESS,
+            StatusKredensial.WAITING_SIGNED_DOCUMENT,
+            StatusKredensial.COMPLETED,
+        }
+    )
 
     faskes = models.ForeignKey(
         Faskes,

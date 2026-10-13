@@ -262,5 +262,7 @@ a.step__isi:hover { border-color: var(--primary); }
 .badge--generated { background: #fef3c7; color: #92400e; }
 .badge--signed_uploaded { background: #dcfce7; color: #166534; }
 .table--arsip td { vertical-align: top; }
+/* Badge status boleh membungkus agar tidak terpotong di kolom Status (mis. "PDF bertanda tangan sudah diupload"). */
+.table--arsip .badge { white-space: normal; max-width: 11rem; text-align: left; line-height: 1.25; }
 .table--arsip .upload--inline { margin-top: .4rem; }
 .table--arsip input[type="file"] { max-width: 15rem; font-size: .8rem; }

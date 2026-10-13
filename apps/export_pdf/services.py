@@ -10,6 +10,10 @@
 
 Tidak ada nilai, total, persentase, maupun kategori yang diterima dari pemanggil/browser: semuanya dari
 Review yang dihitung ulang di server pada saat export. Template resmi hanya dibuka dengan mode "rb".
+
+Status Kredensial ikut ditetapkan SETELAH operasi berhasil, di dalam transaksi yang sama dengan baris barunya
+(kredensial.services.tetapkan_status_dokumen_akhir): export berhasil -> "Menunggu PDF bertanda tangan"; upload
+PDF bertanda tangan berhasil untuk versi export terbaru -> "Selesai". Operasi yang gagal tidak mengubah status.
 """
 
 import hashlib
@@ -26,6 +30,7 @@ from django.utils import timezone
 from apps.documents import masa_berlaku
 from apps.documents.storage import nama_file_internal, penyimpanan_dokumen
 from apps.kredensial import review
+from apps.kredensial import services as kredensial_services
 from apps.kredensial.models import Kredensial
 
 from . import mapping, overlay, snapshot, validators
@@ -159,6 +164,8 @@ def buat_export(kredensial, *, oleh):
                 versi_mapping=mapping.VERSI_MAPPING,
                 peringatan=hasil.peringatan,
             )
+            # Versi baru = versi terbaru dan belum bertanda tangan -> kredensial menunggu PDF bertanda tangan.
+            kredensial_services.tetapkan_status_dokumen_akhir(kredensial, terbaru_bertanda_tangan=False)
     except IntegrityError as exc:
         _hapus_file(penyimpanan, nama_tersimpan)
         raise ExportError("Export sedang dibuat bersamaan oleh admin lain. Silakan muat ulang halaman.") from exc
@@ -192,7 +199,7 @@ def upload_pdf_bertanda_tangan(export, berkas, *, oleh):
         nama_tersimpan = penyimpanan.save(nama_tersimpan, berkas)
         with transaction.atomic():
             export = ExportPDF.objects.select_related("kredensial").get(pk=export.pk)
-            Kredensial.objects.select_for_update().get(pk=export.kredensial_id)  # serialkan nomor revisi
+            kredensial = Kredensial.objects.select_for_update().get(pk=export.kredensial_id)  # serialkan nomor revisi
             sebelumnya = PDFBertandaTangan.objects.filter(export=export).order_by("-revisi").first()
             peringatan = _peringatan_upload(export, info, sebelumnya)
             dokumen = PDFBertandaTangan.objects.create(
@@ -209,6 +216,11 @@ def upload_pdf_bertanda_tangan(export, berkas, *, oleh):
                 diupload_oleh=oleh,
                 diupload_oleh_nama=_nama_user(oleh),
                 diupload_pada=timezone.now(),
+            )
+            # Selesai hanya bila versi export TERBARU sudah punya PDF bertanda tangan (upload ke versi lama tidak cukup).
+            terbaru = ExportPDF.objects.filter(kredensial_id=export.kredensial_id).order_by("-versi").first()
+            kredensial_services.tetapkan_status_dokumen_akhir(
+                kredensial, terbaru_bertanda_tangan=PDFBertandaTangan.objects.filter(export=terbaru).exists()
             )
     except IntegrityError as exc:
         _hapus_file(penyimpanan, nama_tersimpan)

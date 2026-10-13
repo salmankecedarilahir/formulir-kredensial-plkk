@@ -8,7 +8,9 @@
 
 Status export (GENERATED / SIGNED_UPLOADED) diturunkan dari ada/tidaknya PDF bertanda tangan, bukan
 kolom yang diubah, sehingga baris ExportPDF benar-benar tidak pernah di-UPDATE. Status Kredensial
-tidak diubah oleh tahap ini.
+mengikuti versi export TERBARU (kredensial.services.tetapkan_status_dokumen_akhir): belum bertanda tangan ->
+"Menunggu PDF bertanda tangan", sudah bertanda tangan -> "Selesai"; keduanya tetap boleh diedit, dan edit data
+yang tersimpan mengembalikan status ke IN_PROGRESS (kredensial.services.tandai_data_berubah; riwayat tidak disentuh).
 
 File berada di storage privat (storage/generated_pdf/<uuid>.pdf, storage/signed_pdf/<uuid>.pdf) tanpa
 URL publik; unduh hanya lewat view admin yang memeriksa kepemilikan kredensial + versi.
