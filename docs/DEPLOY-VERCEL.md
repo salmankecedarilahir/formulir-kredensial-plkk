@@ -86,7 +86,7 @@ sehingga `check --deploy` hanya melaporkan `security.W004` dan `security.W008`.
 
 ## 3. Konfigurasi proyek
 
-- `vercel.json` minimal: region (`sin1`), `maxDuration`, dan `includeFiles` agar `templates/**` (termasuk
+- `vercel.json` minimal: region (`iad1`, sama dengan Neon us-east-1 dan store Blob), `maxDuration`, dan `includeFiles` agar `templates/**` (termasuk
   `templates/official/Formulir_Kredensial_PLKK_Rumah_Sakit.pdf`) dan `static/**` ikut bundle. Entrypoint Django
   (`config/wsgi.py`, `WSGI_APPLICATION`) terdeteksi otomatis; **tidak ada** `api/index.py`.
 - `.python-version` = `3.12`. `requirements.txt` memuat `psycopg[binary]` dan `vercel` (SDK Blob, hanya diimpor bila
@@ -98,7 +98,7 @@ sehingga `check --deploy` hanya melaporkan `security.W004` dan `security.W008`.
 
 ## 4. Urutan provisioning (TAHAP BERIKUTNYA — belum dijalankan)
 
-1. Buat project Neon (region berdekatan dengan `sin1`), catat URL **pooled** (runtime) dan **unpooled/direct** (migrate).
+1. Buat project Neon (region sama dengan fungsi Vercel, mis. us-east-1 untuk `iad1`), catat URL **pooled** (runtime) dan **unpooled/direct** (migrate).
 2. Buat store Blob **private**; ambil `BLOB_READ_WRITE_TOKEN`.
 3. Buat project Vercel dari repositori ini; isi environment variable (bagian 2) untuk Production dan Preview.
 4. **Migrasi dan data demo dijalankan dari mesin lokal, bukan saat build** (PowerShell; ganti nilai placeholder):
@@ -158,3 +158,22 @@ sehingga `check --deploy` hanya melaporkan `security.W004` dan `security.W008`.
 - Cold start Python/Django pada Vercel dapat membuat request pertama lebih lambat.
 - Tes memakai klien Blob palsu dan PostgreSQL Docker sementara; interaksi dengan Neon dan Blob nyata baru bisa
   dibuktikan pada tahap provisioning.
+
+## 8. Catatan dari acceptance preview (Tahap 9B/9C)
+
+- **Framework preset wajib `django`**: project Vercel yang dibuat kosong lewat CLI berpreset "Other", sehingga pola
+  `functions: config/wsgi.py` gagal ("doesn't match any Serverless Functions"). `vercel.json` kini memuat `"framework": "django"`;
+  build lalu mendeteksi Django dan menjalankan `collectstatic` otomatis.
+- **Region**: Neon (integrasi Marketplace) dibuat di us-east-1 dan store Blob di `iad1`, sehingga fungsi memakai `regions: ["iad1"]`.
+- **Blob**: `vercel blob create-store <nama> --access private` membuat store private dan mengisi `BLOB_READ_WRITE_TOKEN` (token statis,
+  bukan OIDC) pada semua environment. Variabel aplikasi (`DJANGO_SECRET_KEY`, `DOKUMEN_STORAGE=blob`, batas upload 4 MB,
+  `OCR_DINONAKTIFKAN=1`) harus ditambahkan per environment; Production belum diisi pada tahap preview.
+- **Deployment Protection**: preview dilindungi SSO Vercel. Akses skrip/UAT memakai protection bypass untuk automation
+  (`vercel curl` atau header `x-vercel-protection-bypass`); jangan commit nilainya.
+- **Upload > 4,5 MB** ditolak platform dengan HTTP 413 (halaman Vercel, bukan pesan aplikasi). Antara 4 dan 4,5 MB,
+  aplikasi menampilkan pesan "melebihi batas 4 MB".
+- **Setelah COMPLETED**, mengunggah dokumen legalitas juga dianggap perubahan data dan mengembalikan status ke `IN_PROGRESS`
+  (aturan lifecycle yang sama dengan edit section lain).
+- **Seed**: jalankan `seed_demo` dengan `DOKUMEN_STORAGE=blob` dan token Blob di shell lokal agar berkas seed berada di Blob;
+  seed dengan filesystem lokal menghasilkan rujukan yang tidak dapat diunduh di Vercel.
+- **Jaringan lokal** yang memblokir port 5432 (mis. sebagian Wi-Fi kantor) tidak dapat menjalankan `migrate`/`seed_demo` ke Neon.
