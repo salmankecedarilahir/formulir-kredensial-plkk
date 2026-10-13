@@ -11,7 +11,10 @@ Teks dokumen tidak pernah ditulis ke log.
 """
 
 import logging
+import os
+import tempfile
 import time
+from contextlib import contextmanager
 from datetime import date
 
 from django.conf import settings
@@ -126,6 +129,39 @@ def upload_dokumen(*, kredensial, jenis, berkas, oleh, menggantikan=None):
     return dokumen
 
 
+@contextmanager
+def berkas_lokal(field_file):
+    """Path file LOKAL untuk `field_file` di storage mana pun (OCR/ekstraksi membutuhkan path).
+
+    - Storage yang punya path nyata (FileSystemStorage: localhost) dipakai langsung, tanpa salinan.
+    - Storage tanpa `.path` (mis. Vercel Blob private): isi file disalin ke file sementara di direktori temp OS,
+      dan SELALU dihapus saat keluar (sukses maupun gagal; `finally`).
+    Galat membaca storage: FileNotFoundError bila file tidak ada, OSError untuk kegagalan lain.
+    """
+    try:
+        path_lokal = field_file.path
+    except NotImplementedError:
+        path_lokal = None  # storage tanpa path (mis. Blob): salin ke file sementara di bawah
+    except (SuspiciousFileOperation, ValueError) as exc:
+        raise EkstraksiGagal("Lokasi file dokumen tidak valid.") from exc
+    if path_lokal is not None:
+        yield path_lokal
+        return
+    ekstensi = os.path.splitext(field_file.name or "")[1]
+    fd, path = tempfile.mkstemp(prefix="plkk-berkas-", suffix=ekstensi)
+    try:
+        with os.fdopen(fd, "wb") as keluar:
+            with field_file.storage.open(field_file.name, "rb") as sumber:
+                for potongan in iter(lambda: sumber.read(1024 * 1024), b""):
+                    keluar.write(potongan)
+        yield path
+    finally:
+        try:
+            os.remove(path)
+        except OSError:  # pragma: no cover - sementara; tidak boleh menutupi galat asli
+            logger.warning("File sementara tidak dapat dihapus: %s", os.path.basename(path))
+
+
 def _simpan_hasil(dokumen, mulai, **kwargs):
     return HasilEkstraksi.objects.create(
         dokumen=dokumen, durasi_ms=int((time.monotonic() - mulai) * 1000), **kwargs
@@ -150,11 +186,8 @@ def proses_ekstraksi(dokumen, ekstraktor=None, *, paksa_ocr=False):
     mulai = time.monotonic()
     try:
         ekstraktor = ekstraktor or buat_ekstraktor(dokumen.jenis)
-        try:
-            path = dokumen.file.path
-        except (SuspiciousFileOperation, ValueError) as exc:
-            raise EkstraksiGagal("Lokasi file dokumen tidak valid.") from exc
-        mentah = ekstraktor.ekstrak(path, dokumen.tipe_file, paksa_ocr=paksa_ocr)
+        with berkas_lokal(dokumen.file) as path:
+            mentah = ekstraktor.ekstrak(path, dokumen.tipe_file, paksa_ocr=paksa_ocr)
         if mentah.metode not in (MetodeEkstraksi.TEXT_LAYER_PDF, MetodeEkstraksi.OCR_LOKAL):
             raise EkstraksiGagal(f"Adapter ekstraksi mengembalikan metode tidak dikenal: {mentah.metode!r}.")
         engine = (mentah.engine or "")[:100]

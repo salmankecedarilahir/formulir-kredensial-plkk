@@ -13,6 +13,8 @@ from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
+from config.deploy import buat_databases, host_vercel
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 load_dotenv(BASE_DIR / ".env")
@@ -30,16 +32,40 @@ def env_list(name, default=""):
 # Keamanan dasar
 # ---------------------------------------------------------------------------
 
-DEBUG = env_bool("DJANGO_DEBUG", default=True)
+# Vercel menyetel VERCEL=1 (dan VERCEL_ENV=production|preview|development) pada runtime maupun build.
+EM_VERCEL = bool(os.environ.get("VERCEL"))
+
+# Lokal: DEBUG aktif secara default (nyaman untuk development). Di Vercel: DEBUG mati secara default, dan
+# SELALU mati pada VERCEL_ENV=production walau DJANGO_DEBUG salah disetel.
+DEBUG = env_bool("DJANGO_DEBUG", default=not EM_VERCEL)
+if EM_VERCEL and os.environ.get("VERCEL_ENV") == "production":
+    DEBUG = False
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
 if not SECRET_KEY:
-    if not DEBUG:
-        raise ImproperlyConfigured("DJANGO_SECRET_KEY wajib diisi jika DJANGO_DEBUG=False.")
-    # Hanya untuk development lokal.
+    if not DEBUG or EM_VERCEL:
+        raise ImproperlyConfigured("DJANGO_SECRET_KEY wajib diisi jika DJANGO_DEBUG=False atau berjalan di Vercel.")
+    # Hanya untuk development lokal (tidak pernah dipakai bila DEBUG=False maupun di Vercel).
     SECRET_KEY = "django-insecure-dev-only-ganti-di-env"
 
-ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+# Host dan origin tepercaya HANYA dari environment (tidak ada hostname yang di-hardcode). Di Vercel, hostname
+# deployment dari system environment variables (VERCEL_URL dst.) ditambahkan otomatis; domain kustom lewat env.
+_HOST_VERCEL = host_vercel(os.environ)
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1") + [h for h in _HOST_VERCEL if h not in env_list("DJANGO_ALLOWED_HOSTS")]
+CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS") + [f"https://{h}" for h in _HOST_VERCEL]
+
+# Di balik proxy Vercel koneksi ke Django berupa HTTP; skema asli dari X-Forwarded-Proto. Tanpa ini Django menganggap
+# request tidak aman dan pemeriksaan origin CSRF gagal. Hanya dipercaya bila memang di balik proxy (default: di Vercel).
+if env_bool("DJANGO_BEHIND_PROXY", default=EM_VERCEL):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+# Cookie hanya lewat HTTPS saat DEBUG mati (produksi). Dapat dimatikan eksplisit untuk uji lokal via HTTP.
+SESSION_COOKIE_SECURE = env_bool("SESSION_COOKIE_SECURE", default=not DEBUG)
+CSRF_COOKIE_SECURE = env_bool("CSRF_COOKIE_SECURE", default=not DEBUG)
+SESSION_COOKIE_HTTPONLY = True
+# Opsional (tidak diaktifkan default): SECURE_SSL_REDIRECT (Vercel sudah mengalihkan HTTP ke HTTPS) dan HSTS.
+SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT", default=False)
+SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "0"))
 
 
 # ---------------------------------------------------------------------------
@@ -107,27 +133,9 @@ WSGI_APPLICATION = "config.wsgi.application"
 
 DB_ENGINE = os.environ.get("DB_ENGINE", "sqlite").strip().lower()
 
-if DB_ENGINE == "sqlite":
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.sqlite3",
-            "NAME": os.environ.get("DB_NAME") or BASE_DIR / "db.sqlite3",
-        }
-    }
-elif DB_ENGINE == "postgresql":
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.postgresql",
-            "NAME": os.environ.get("DB_NAME", "plkk_kredensial"),
-            "USER": os.environ.get("DB_USER", ""),
-            "PASSWORD": os.environ.get("DB_PASSWORD", ""),
-            "HOST": os.environ.get("DB_HOST", "localhost"),
-            "PORT": os.environ.get("DB_PORT", "5432"),
-            "CONN_MAX_AGE": int(os.environ.get("DB_CONN_MAX_AGE", "60")),
-        }
-    }
-else:
-    raise ImproperlyConfigured(f"DB_ENGINE tidak dikenal: {DB_ENGINE!r} (pilihan: sqlite, postgresql)")
+# DATABASE_URL (mis. dari Neon) -> PostgreSQL via psycopg. Tanpa DATABASE_URL: perilaku lokal existing
+# (SQLite default, atau PostgreSQL lewat DB_ENGINE/DB_*). Lihat config/deploy.py.
+DATABASES = buat_databases(os.environ, BASE_DIR)
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -192,6 +200,14 @@ KREDENSIAL_IZINKAN_BELUM_DIVERIFIKASI = env_bool("KREDENSIAL_IZINKAN_BELUM_DIVER
 MEDIA_ROOT = BASE_DIR / "storage"
 MEDIA_URL = "/media/"
 
+# Backend penyimpanan dokumen (satu pintu: apps.documents.storage.penyimpanan_dokumen):
+#   filesystem (default, localhost) : folder storage/ di atas
+#   blob                            : Vercel Blob PRIVATE (deployment demo; filesystem Vercel tidak persisten).
+#                                     Membutuhkan BLOB_READ_WRITE_TOKEN milik store private (lihat docs/DEPLOY-VERCEL.md).
+DOKUMEN_STORAGE = os.environ.get("DOKUMEN_STORAGE", "filesystem").strip().lower() or "filesystem"
+if DOKUMEN_STORAGE not in ("filesystem", "blob"):
+    raise ImproperlyConfigured(f"DOKUMEN_STORAGE tidak dikenal: {DOKUMEN_STORAGE!r} (pilihan: filesystem, blob)")
+
 # Batas ukuran satu file dokumen yang diupload (PDF/JPG/JPEG/PNG).
 DOKUMEN_UKURAN_MAKS_BYTE = int(os.environ.get("DOKUMEN_UKURAN_MAKS_MB", "10")) * 1024 * 1024
 
@@ -213,6 +229,9 @@ PDF_BERTANDA_TANGAN_MAKS_HALAMAN = int(os.environ.get("PDF_BERTANDA_TANGAN_MAKS_
 
 # Adapter ekstraksi (diganti ekstraktor palsu pada test).
 OCR_EKSTRAKTOR = "apps.ocr.pipeline.EkstraktorLokal"
+# Mode demo: Tesseract TIDAK dijalankan (mis. Vercel tidak menyediakan Tesseract). PDF digital (text layer) tetap
+# dibaca; gambar/PDF scan gagal dengan pesan eksplisit dan data diisi/diverifikasi manual. Lokal: 0 (OCR penuh).
+OCR_DINONAKTIFKAN = env_bool("OCR_DINONAKTIFKAN", default=False)
 # Path program tesseract bila tidak ada di PATH, mis. C:\Program Files\Tesseract-OCR\tesseract.exe
 OCR_TESSERACT_CMD = os.environ.get("OCR_TESSERACT_CMD", "").strip()
 # Bahasa Tesseract: ind (Indonesia) + eng; data bahasa harus terpasang.
@@ -240,3 +259,24 @@ OCR_MIN_KARAKTER_TEKS_PDF = 30
 
 OFFICIAL_PDF_TEMPLATE_PATH = BASE_DIR / "templates" / "official" / "Formulir_Kredensial_PLKK_Rumah_Sakit.pdf"
 OFFICIAL_PDF_TEMPLATE_SHA256 = "483cf49d24a07b11c86e3c1087614663716a46f0d01f1e44be61f360fcdabe88"
+
+
+# ---------------------------------------------------------------------------
+# Logging
+#
+# Saat DEBUG=False (produksi) tanpa ini error 500 tidak muncul di log runtime (handler console Django hanya aktif saat
+# DEBUG). Semua ke stderr/stdout (ditangkap Vercel). Pesan aplikasi hanya berisi metadata (tanpa isi dokumen,
+# kredensial database, token Blob, atau password).
+# ---------------------------------------------------------------------------
+
+if not DEBUG:  # lokal (DEBUG) memakai logging default Django agar output runserver/test tidak berubah
+    LOGGING = {
+        "version": 1,
+        "disable_existing_loggers": False,
+        "formatters": {"ringkas": {"format": "%(levelname)s %(name)s: %(message)s"}},
+        "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "ringkas"}},
+        "loggers": {
+            "django": {"handlers": ["console"], "level": os.environ.get("DJANGO_LOG_LEVEL", "INFO"), "propagate": False},
+            "apps": {"handlers": ["console"], "level": os.environ.get("DJANGO_LOG_LEVEL", "INFO"), "propagate": False},
+        },
+    }
