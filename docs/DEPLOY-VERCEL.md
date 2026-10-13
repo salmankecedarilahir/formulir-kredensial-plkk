@@ -86,7 +86,7 @@ sehingga `check --deploy` hanya melaporkan `security.W004` dan `security.W008`.
 
 ## 3. Konfigurasi proyek
 
-- `vercel.json` minimal: region (`sin1`), `maxDuration`, dan `includeFiles` agar `templates/**` (termasuk
+- `vercel.json` minimal: region (`iad1`, sama dengan Neon us-east-1 dan store Blob), `maxDuration`, dan `includeFiles` agar `templates/**` (termasuk
   `templates/official/Formulir_Kredensial_PLKK_Rumah_Sakit.pdf`) dan `static/**` ikut bundle. Entrypoint Django
   (`config/wsgi.py`, `WSGI_APPLICATION`) terdeteksi otomatis; **tidak ada** `api/index.py`.
 - `.python-version` = `3.12`. `requirements.txt` memuat `psycopg[binary]` dan `vercel` (SDK Blob, hanya diimpor bila
@@ -98,7 +98,7 @@ sehingga `check --deploy` hanya melaporkan `security.W004` dan `security.W008`.
 
 ## 4. Urutan provisioning (TAHAP BERIKUTNYA — belum dijalankan)
 
-1. Buat project Neon (region berdekatan dengan `sin1`), catat URL **pooled** (runtime) dan **unpooled/direct** (migrate).
+1. Buat project Neon (region sama dengan fungsi Vercel, mis. us-east-1 untuk `iad1`), catat URL **pooled** (runtime) dan **unpooled/direct** (migrate).
 2. Buat store Blob **private**; ambil `BLOB_READ_WRITE_TOKEN`.
 3. Buat project Vercel dari repositori ini; isi environment variable (bagian 2) untuk Production dan Preview.
 4. **Migrasi dan data demo dijalankan dari mesin lokal, bukan saat build** (PowerShell; ganti nilai placeholder):
