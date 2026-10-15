@@ -5,10 +5,10 @@ hash, storage privat, unduh admin-only, dan peringatan jumlah halaman. "Scan" = 
 from pathlib import Path
 from unittest import mock
 
-from django.contrib.auth import get_user_model
-from django.test import override_settings
+from django.test import Client, override_settings
 from django.urls import reverse
 
+from apps.accounts.aktor import get_system_actor
 from apps.documents.models import AppendOnlyError
 from apps.export_pdf import services
 from apps.export_pdf.models import SUBFOLDER_SIGNED, ExportPDF, PDFBertandaTangan, StatusExport
@@ -127,6 +127,28 @@ class VersiUploadTests(SignedBase):
             services.upload_pdf_bertanda_tangan(self.v1, unggah_pdf_ttd(isi=b"MZ"), oleh=self.admin)
         self.assertEqual(self.file_signed(), [])
 
+    def test_upload_dan_arsip_tanpa_login_bisa(self):
+        self.client.logout()
+        response = self.upload_ttd()
+        self.assertEqual(response.status_code, 302)
+        self.assertNotIn("login", response.url)
+        dokumen = PDFBertandaTangan.objects.get()
+        self.assertEqual((dokumen.diupload_oleh, dokumen.diupload_oleh_nama), (get_system_actor(), "Sistem"))
+        self.assertEqual(ExportPDF.objects.get(pk=self.v1.pk).status, StatusExport.SIGNED_UPLOADED)
+        arsip = self.client.get(reverse("kredensial:detail", args=[self.kredensial.pk]))
+        self.assertEqual(arsip.status_code, 200)
+
+    def test_csrf_tetap_aktif_untuk_generate_dan_upload(self):
+        klien = Client(enforce_csrf_checks=True)
+        for url in (
+            reverse("export_pdf:generate", args=[self.kredensial.pk]),
+            reverse("export_pdf:upload_ttd", args=[self.kredensial.pk, 1]),
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(klien.post(url, {"berkas": unggah_pdf_ttd()}).status_code, 403)
+        self.assertEqual(PDFBertandaTangan.objects.count(), 0)
+        self.assertEqual(self.jumlah_export(), 1)  # hanya v1 dari setUp
+
     def test_hanya_post(self):
         self.assertEqual(self.client.get(reverse("export_pdf:upload_ttd", args=[self.kredensial.pk, 1])).status_code, 405)
 
@@ -171,7 +193,7 @@ class RiwayatUploadTests(SignedBase):
         self.assertEqual(dokumen.sha256, sha256_bytes(isi))
         self.assertEqual(dokumen.sha256, sha256_path(self.path_file(dokumen.file)))
         self.assertEqual(dokumen.ukuran_byte, len(isi))
-        self.assertEqual((dokumen.diupload_oleh, dokumen.diupload_oleh_nama), (self.admin, "admin"))
+        self.assertEqual((dokumen.diupload_oleh, dokumen.diupload_oleh_nama), (get_system_actor(), "Sistem"))
         self.assertIsNotNone(dokumen.diupload_pada)
 
     def test_file_di_storage_privat(self):
@@ -248,11 +270,13 @@ class UnduhSignedTests(SignedBase):
         self.assertEqual(b"".join(response.streaming_content), self.path_file(self.dokumen.file).read_bytes())
         self.assertNotIn(str(Path(self.media_root)), response["Content-Disposition"])
 
-    def test_anonim_dan_bukan_admin_ditolak(self):
+    def test_unduh_tanpa_login_bisa(self):
         self.client.logout()
-        self.assertIn(reverse("accounts:login"), self.client.get(self.url).url)
-        self.client.force_login(get_user_model().objects.create_user("biasa", password="x", is_staff=False))
-        self.assertIn(reverse("accounts:login"), self.client.get(self.url).url)
+        response = self.client.get(self.url)
+        self.addCleanup(response.close)  # Windows: tutup file sebelum folder TEMP dibersihkan.
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertEqual(response["Cache-Control"], "no-store, private")
 
     def test_lintas_versi_dan_kredensial_404(self):
         self.export()  # v2 tanpa PDF bertanda tangan

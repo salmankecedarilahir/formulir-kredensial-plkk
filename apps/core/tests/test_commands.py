@@ -11,6 +11,7 @@ from django.contrib.auth import get_user_model
 from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
 
+from apps.accounts.aktor import USERNAME_AKTOR_SISTEM, get_system_actor
 from apps.documents.models import Dokumen
 from apps.documents.tests.blob_palsu import pasang_blob_palsu
 from apps.export_pdf import services as export_services
@@ -105,10 +106,10 @@ class SeedDemoTests(TestCase):
         pengaturan = override_settings(MEDIA_ROOT=self.media_root)
         pengaturan.enable()
         self.addCleanup(pengaturan.disable)
-        self.admin = User.objects.create_user("admin-demo", password=SANDI, is_staff=True, is_superuser=True)
+        self.admin = get_system_actor()
 
     def seed(self):
-        return jalankan("seed_demo", "--username", "admin-demo", "--periode", "2026")
+        return jalankan("seed_demo", "--periode", "2026")
 
     def kredensial(self, kode):
         return Kredensial.objects.get(faskes__kode_faskes=kode, periode=2026)
@@ -191,18 +192,15 @@ class SeedDemoTests(TestCase):
         for terlarang in ("read_excel", "load_workbook", "openpyxl", "pandas", "read_csv"):
             self.assertNotIn(terlarang, sumber)
 
-    def test_butuh_admin_staff(self):
+    def test_tanpa_akun_admin_memakai_aktor_sistem(self):
         User.objects.all().delete()
-        with self.assertRaises(CommandError):
-            self.seed()
-        self.assertFalse(Kredensial.objects.exists())
-
-    def test_tanpa_username_gagal_jelas(self):
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("DEMO_ADMIN_USERNAME", None)
-            with self.assertRaises(CommandError) as ctx:
-                jalankan("seed_demo")
-        self.assertIn("ensure_demo_admin", str(ctx.exception))
+            self.seed()
+        sistem = User.objects.get(username=USERNAME_AKTOR_SISTEM)
+        self.assertEqual(User.objects.count(), 1)
+        self.assertEqual(self.kredensial("DEMO-001").dibuat_oleh, sistem)
+        self.assertEqual(ExportPDF.objects.filter(kredensial=self.kredensial("DEMO-003")).first().dibuat_oleh, sistem)
 
     def test_berjalan_di_atas_blob_palsu(self):
         store, _ = pasang_blob_palsu(self)

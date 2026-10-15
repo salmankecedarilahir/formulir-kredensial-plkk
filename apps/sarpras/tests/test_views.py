@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
+from apps.accounts.aktor import get_system_actor
 from apps.kredensial.models import Kredensial, StatusKredensial
 from apps.sarpras import katalog, services
 from apps.sarpras.models import AspekSarpras, LogSarpras
@@ -180,7 +181,7 @@ class SimpanLanjutkanTests(SarprasViewTestBase):
         self.assertEqual(pesan(response), [PESAN_LANJUT])
         aspek = self.muat()
         self.assertEqual(aspek.nilai_aspek_b, 57)
-        self.assertEqual(aspek.dinilai_oleh, self.admin)
+        self.assertEqual(aspek.dinilai_oleh, get_system_actor())
         self.assertEqual(Kredensial.objects.get(pk=self.kredensial.pk).status, StatusKredensial.IN_PROGRESS)
         langkah = response.context["langkah"]
         self.assertTrue(langkah[3]["selesai"])
@@ -258,21 +259,15 @@ class KeamananSarprasTests(SarprasViewTestBase):
         self.lain = self.buat_kredensial(faskes=self.buat_faskes("K002", "RS Beta"))
         self.url_lain = reverse("sarpras:sarpras", args=[self.lain.pk])
 
-    def test_anonim_diarahkan_ke_login(self):
+    def test_tanpa_login_halaman_dan_simpan_bisa(self):
         self.client.logout()
-        for response in (self.client.get(self.url), self.kirim("simpan_lanjut", jawaban_maks())):
-            self.assertEqual(response.status_code, 302)
-            self.assertIn(reverse("accounts:login"), response.url)
-        self.assertEqual(self.muat().genset, BELUM)
-
-    def test_user_bukan_admin_ditolak(self):
-        user = get_user_model().objects.create_user("biasa", password="x", is_staff=False)
-        self.client.force_login(user)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
         response = self.kirim("simpan_lanjut", jawaban_maks())
         self.assertEqual(response.status_code, 302)
-        self.assertIn(reverse("accounts:login"), response.url)
-        self.assertEqual(self.muat().genset, BELUM)
-        self.assertEqual(self.client.get(self.url).status_code, 302)
+        self.assertNotIn("login", response.url)
+        aspek = self.muat()
+        self.assertNotEqual(aspek.genset, BELUM)
+        self.assertEqual(aspek.diperbarui_oleh, get_system_actor())
 
     def test_kredensial_tidak_ada_404(self):
         url = reverse("sarpras:sarpras", args=[99999])

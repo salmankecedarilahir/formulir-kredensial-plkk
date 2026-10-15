@@ -2,7 +2,7 @@
 
 Upload, ekstraksi, dan konfirmasi hanya lewat halaman Legalitas agar validasi
 file, aturan masa berlaku, dan jejak audit selalu diterapkan. Histori tidak
-dapat dihapus dari admin. File dibuka lewat view unduh (wajib login admin);
+dapat dihapus dari admin. File dibuka lewat view unduh (tanpa login; aplikasi demo);
 field `file` sengaja tidak ditampilkan karena storage tidak memiliki URL publik.
 """
 

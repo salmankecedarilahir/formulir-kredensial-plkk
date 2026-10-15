@@ -42,6 +42,6 @@ class ApiFaskesTests(TestCase):
             response = self.client.get(self.url, {"wilayah": nilai})
             self.assertEqual(response.status_code, 400, nilai)
 
-    def test_wajib_login(self):
+    def test_tanpa_login_bisa(self):
         response = self.client.get(self.url, {"wilayah": self.jakarta.pk})
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 200)

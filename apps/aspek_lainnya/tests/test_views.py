@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
+from apps.accounts.aktor import get_system_actor
 from apps.aspek_lainnya import katalog, services
 from apps.aspek_lainnya.models import AspekLainnya, LogAspekLainnya
 from apps.kredensial.models import Kredensial, StatusKredensial
@@ -173,7 +174,7 @@ class SimpanLanjutkanTests(AspekLainnyaViewTestBase):
         self.assertEqual(pesan(response), [PESAN_LANJUT])
         aspek = self.muat()
         self.assertEqual(aspek.nilai_aspek_c, 8)
-        self.assertEqual(aspek.dinilai_oleh, self.admin)
+        self.assertEqual(aspek.dinilai_oleh, get_system_actor())
         self.assertEqual(Kredensial.objects.get(pk=self.kredensial.pk).status, StatusKredensial.IN_PROGRESS)
         langkah = response.context["langkah"]
         self.assertTrue(langkah[4]["selesai"])
@@ -260,21 +261,15 @@ class KeamananAspekLainnyaTests(AspekLainnyaViewTestBase):
         self.lain = self.buat_kredensial(faskes=self.buat_faskes("K002", "RS Beta"))
         self.url_lain = reverse("aspek_lainnya:aspek_lainnya", args=[self.lain.pk])
 
-    def test_anonim_diarahkan_ke_login(self):
+    def test_tanpa_login_halaman_dan_simpan_bisa(self):
         self.client.logout()
-        for response in (self.client.get(self.url), self.kirim("simpan_lanjut", jawaban_maks())):
-            self.assertEqual(response.status_code, 302)
-            self.assertIn(reverse("accounts:login"), response.url)
-        self.assertEqual(self.muat().standar_pelayanan, BELUM)
-
-    def test_user_bukan_admin_ditolak(self):
-        user = get_user_model().objects.create_user("biasa", password="x", is_staff=False)
-        self.client.force_login(user)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
         response = self.kirim("simpan_lanjut", jawaban_maks())
         self.assertEqual(response.status_code, 302)
-        self.assertIn(reverse("accounts:login"), response.url)
-        self.assertEqual(self.muat().standar_pelayanan, BELUM)
-        self.assertEqual(self.client.get(self.url).status_code, 302)
+        self.assertNotIn("login", response.url)
+        aspek = self.muat()
+        self.assertNotEqual(aspek.standar_pelayanan, BELUM)
+        self.assertEqual(aspek.diperbarui_oleh, get_system_actor())
 
     def test_kredensial_tidak_ada_404(self):
         url = reverse("aspek_lainnya:aspek_lainnya", args=[99999])

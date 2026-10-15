@@ -8,13 +8,13 @@
 
   <dl class="info info--grid info--kecil">
     <dt>Waktu upload</dt>
-    <dd>{{ d.diupload_pada|date:"d M Y H:i" }}{% if d.diupload_oleh %} <span class="muted">oleh {{ d.diupload_oleh.get_username }}</span>{% endif %}</dd>
+    <dd>{{ d.diupload_pada|date:"d M Y H:i" }}{% if d.diupload_oleh %} <span class="muted">oleh Sistem</span>{% endif %}</dd>
     <dt>File</dt><dd>{{ d.get_tipe_file_display }} &middot; {{ d.ukuran_byte|filesizeformat }}</dd>
     <dt>Status proses</dt><dd>{{ d.get_status_proses_display }}</dd>
     <dt>Metode ekstraksi</dt>
     <dd>{% if p.ekstraksi %}{{ p.ekstraksi.get_metode_display }}{% if p.ekstraksi.engine %} <span class="muted">({{ p.ekstraksi.engine }})</span>{% endif %}{% if p.ekstraksi.confidence is not None %} <span class="muted">&middot; confidence {{ p.ekstraksi.confidence|floatformat:1 }}</span>{% endif %}{% else %}-{% endif %}</dd>
     <dt>Status verifikasi</dt>
-    <dd>{{ d.get_status_verifikasi_display }}{% if p.verifikasi %} <span class="muted">oleh {{ p.verifikasi.diverifikasi_oleh.get_username|default:"-" }}, {{ p.verifikasi.diverifikasi_pada|date:"d M Y H:i" }}</span>{% endif %}</dd>
+    <dd>{{ d.get_status_verifikasi_display }}{% if p.verifikasi %} <span class="muted">oleh {% if p.verifikasi.diverifikasi_oleh %}Sistem{% else %}-{% endif %}, {{ p.verifikasi.diverifikasi_pada|date:"d M Y H:i" }}</span>{% endif %}</dd>
     <dt>Masa berlaku</dt>
     <dd>{{ p.berlaku.label }}{% if p.verifikasi.tanggal_berakhir %} <span class="muted">(berlaku sampai {{ p.verifikasi.tanggal_berakhir|date:"d-m-Y" }})</span>{% endif %}</dd>
   </dl>

@@ -12,11 +12,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock, skipUnless
 
-from django.contrib.auth import get_user_model
 from django.db import IntegrityError
 from django.test import override_settings
 from django.urls import Resolver404, resolve, reverse
 
+from apps.accounts.aktor import get_system_actor
 from apps.documents.models import AppendOnlyError
 from apps.export_pdf import mapping, overlay, services
 from apps.export_pdf.models import SUBFOLDER_GENERATED, ExportPDF, StatusExport
@@ -60,22 +60,16 @@ class AksesExportTests(ExportBase):
         self.assertEqual(self.url_generate, f"/kredensial/{self.kredensial.pk}/dokumen-akhir/generate/")
         self.assertEqual(reverse("export_pdf:unduh", args=[self.kredensial.pk, 1]), f"/kredensial/{self.kredensial.pk}/dokumen-akhir/v1/unduh/")
 
-    def test_anonim_diarahkan_ke_login(self):
+    def test_generate_tanpa_login_bisa_dan_aktor_sistem(self):
         self.lengkapi()
         self.client.logout()
         response = self.generate()
         self.assertEqual(response.status_code, 302)
-        self.assertIn(reverse("accounts:login"), response.url)
-        self.assertEqual(self.jumlah_export(), 0)
-
-    def test_hanya_admin(self):
-        self.lengkapi()
-        user = get_user_model().objects.create_user("biasa", password="x", is_staff=False)
-        self.client.force_login(user)
-        response = self.generate()
-        self.assertEqual(response.status_code, 302)
-        self.assertIn(reverse("accounts:login"), response.url)
-        self.assertEqual(self.jumlah_export(), 0)
+        self.assertNotIn("login", response.url)
+        self.assertEqual(self.jumlah_export(), 1)
+        export = ExportPDF.objects.get()
+        self.assertEqual(export.dibuat_oleh, get_system_actor())
+        self.assertEqual(export.dibuat_oleh_nama, "Sistem")
 
     def test_hanya_post(self):
         self.lengkapi()
@@ -275,7 +269,7 @@ class VersiExportTests(ExportBase):
         export = self.export()
         self.assertEqual(export.versi, 1)
         self.assertEqual(export.nama_file, "Formulir_Kredensial_K001_2026_v1.pdf")
-        self.assertEqual(export.dibuat_oleh, self.admin)
+        self.assertEqual(export.dibuat_oleh, self.admin)  # service menerima aktor apa pun; view memakai aktor sistem
         self.assertEqual(export.dibuat_oleh_nama, "admin")
         self.assertIsNotNone(export.dibuat_pada)
         self.assertEqual(export.status, StatusExport.GENERATED)
@@ -426,15 +420,13 @@ class UnduhExportTests(ExportBase):
         self.assertNotIn(self.media_root, response["Content-Disposition"])
         self.assertEqual(b"".join(response.streaming_content), self.path_file(self.export_.file).read_bytes())
 
-    def test_anonim_dan_bukan_admin_ditolak(self):
+    def test_unduh_tanpa_login_bisa(self):
         self.client.logout()
         response = self.client.get(self.url)
-        self.assertEqual(response.status_code, 302)
-        self.assertIn(reverse("accounts:login"), response.url)
-        self.client.force_login(get_user_model().objects.create_user("biasa", password="x", is_staff=False))
-        response = self.client.get(self.url)
-        self.assertEqual(response.status_code, 302)
-        self.assertIn(reverse("accounts:login"), response.url)
+        self.addCleanup(response.close)  # Windows: tutup file sebelum folder TEMP dibersihkan.
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertEqual(response["Cache-Control"], "no-store, private")
 
     def test_versi_atau_kredensial_lain_404(self):
         self.assertEqual(self.client.get(reverse("export_pdf:unduh", args=[self.kredensial.pk, 2])).status_code, 404)
@@ -621,7 +613,7 @@ class UIArsipTests(ExportBase):
         self.assertContains(response, reverse("export_pdf:upload_ttd", args=[self.kredensial.pk, 1]))
         self.assertContains(response, "79,94%")
         self.assertContains(response, StatusExport.GENERATED.label)
-        self.assertContains(response, "admin")
+        self.assertContains(response, "<td>Sistem</td>", html=False)
 
     def test_ringkasan_kredensial_menampilkan_arsip(self):
         self.lengkapi()

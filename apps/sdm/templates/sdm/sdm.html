@@ -44,7 +44,7 @@
         </div>
         <dl class="info info--grid info--kecil">
           <dt>Waktu upload</dt>
-          <dd>{{ d.diupload_pada|date:"d M Y H:i" }}{% if d.diupload_oleh %} <span class="muted">oleh {{ d.diupload_oleh.get_username }}</span>{% endif %}</dd>
+          <dd>{{ d.diupload_pada|date:"d M Y H:i" }}{% if d.diupload_oleh %} <span class="muted">oleh Sistem</span>{% endif %}</dd>
           <dt>File</dt><dd>{{ d.get_tipe_file_display }} &middot; {{ d.ukuran_byte|filesizeformat }}{% if p.halaman_total %} &middot; {{ p.halaman_total }} halaman{% endif %}</dd>
           <dt>Metode ekstraksi</dt>
           <dd>{% if p.ekstraksi %}{{ p.ekstraksi.get_metode_display }}{% if p.ekstraksi.engine %} <span class="muted">({{ p.ekstraksi.engine }})</span>{% endif %}{% if p.ekstraksi.confidence is not None %} <span class="muted">&middot; confidence {{ p.ekstraksi.confidence|floatformat:1 }}</span>{% endif %}{% else %}-{% endif %}</dd>
@@ -223,7 +223,7 @@
 
     {% elif status_daftar == StatusDaftarDokter.MENUNGGU_REVIEW %}
       <h3 class="sub-judul">Verifikasi Tahap 1 selesai</h3>
-      <p>Dikonfirmasi {% if snapshot_tahap_1.diverifikasi_oleh %}oleh <strong>{{ snapshot_tahap_1.diverifikasi_oleh.get_username }}</strong> {% endif %}pada {{ snapshot_tahap_1.diverifikasi_pada|date:"d M Y H:i" }}.
+      <p>Dikonfirmasi {% if snapshot_tahap_1.diverifikasi_oleh %}oleh <strong>Sistem</strong> {% endif %}pada {{ snapshot_tahap_1.diverifikasi_pada|date:"d M Y H:i" }}.
         Daftar belum final: periksa Review Final lalu tekan <strong>KONFIRMASI DAFTAR DOKTER FINAL</strong>.</p>
       <div class="form-actions form-actions--kiri">
         <a class="btn btn--primary" href="{% url 'sdm:review' kredensial.pk %}">Buka Review Final</a>
@@ -236,7 +236,7 @@
       </div>
     {% else %}
       <h3 class="sub-judul">Daftar dokter FINAL</h3>
-      <p>Dikonfirmasi {% if daftar_final.diverifikasi_oleh %}oleh <strong>{{ daftar_final.diverifikasi_oleh.get_username }}</strong> {% endif %}pada {{ daftar_final.diverifikasi_pada|date:"d M Y H:i" }}.</p>
+      <p>Dikonfirmasi {% if daftar_final.diverifikasi_oleh %}oleh <strong>Sistem</strong> {% endif %}pada {{ daftar_final.diverifikasi_pada|date:"d M Y H:i" }}.</p>
       <div class="stats stats--kecil">
         <div class="card stat"><span class="stat__label">Dokter Umum</span><span class="stat__value">{{ ringkasan_final.dokter_umum }}</span></div>
         <div class="card stat"><span class="stat__label">Dokter Spesialis Kategori Resmi</span><span class="stat__value">{{ ringkasan_final.dokter_spesialis_resmi }}</span></div>
@@ -269,7 +269,7 @@
     {% if log %}
       <details class="histori">
         <summary>Riwayat daftar dokter (terbaru)</summary>
-        <ul>{% for l in log %}<li>{{ l.pada|date:"d M Y H:i" }} &middot; {{ l.get_aksi_display }}{% if l.kandidat %}: {{ l.kandidat.nama }}{% endif %}{% if l.oleh %} <span class="muted">oleh {{ l.oleh.get_username }}</span>{% endif %}</li>{% endfor %}</ul>
+        <ul>{% for l in log %}<li>{{ l.pada|date:"d M Y H:i" }} &middot; {{ l.get_aksi_display }}{% if l.kandidat %}: {{ l.kandidat.nama }}{% endif %}{% if l.oleh %} <span class="muted">oleh Sistem</span>{% endif %}</li>{% endfor %}</ul>
       </details>
     {% endif %}
   </div>
@@ -367,7 +367,7 @@
     {% endfor %}
     {% if aspek.nilai_aspek_a is not None %}
       <p class="field__help">Tercatat saat Simpan &amp; Lanjutkan terakhir: <strong>{{ aspek.nilai_aspek_a }}</strong>
-        ({{ aspek.dinilai_pada|date:"d M Y H:i" }}{% if aspek.dinilai_oleh %} oleh {{ aspek.dinilai_oleh.get_username }}{% endif %}).</p>
+        ({{ aspek.dinilai_pada|date:"d M Y H:i" }}{% if aspek.dinilai_oleh %} oleh Sistem{% endif %}).</p>
     {% endif %}
     <p class="field__help">Ini subtotal bagian SDM saja. Pembobotan (a &times; 4), total nilai akhir, dan persentase
       kredensial dihitung pada halaman Review.</p>

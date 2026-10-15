@@ -27,6 +27,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Max
 from django.utils import timezone
 
+from apps.accounts.aktor import nama_tampil
 from apps.documents import masa_berlaku
 from apps.documents.storage import nama_file_internal, penyimpanan_dokumen
 from apps.kredensial import review
@@ -56,7 +57,7 @@ class TemplateTidakValid(ExportError):
 
 
 def _nama_user(user):
-    return user.get_username() if user is not None else ""
+    return nama_tampil(user)
 
 
 def baca_template():

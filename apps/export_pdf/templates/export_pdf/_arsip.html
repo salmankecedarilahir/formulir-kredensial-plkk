@@ -43,7 +43,7 @@
             <tr id="export-v{{ e.versi }}" data-export-versi="{{ e.versi }}">
               <td><strong>v{{ e.versi }}</strong>{% if forloop.first %} <span class="tag">terbaru</span>{% endif %}</td>
               <td>{{ e.dibuat_pada|date:"d M Y H:i" }}</td>
-              <td>{{ e.dibuat_oleh_nama|default:"-" }}</td>
+              <td>{% if e.dibuat_oleh_nama %}Sistem{% else %}-{% endif %}</td>
               <td>{{ e.persentase_tampil }} <span class="muted kecil">({{ e.total_nilai_akhir }}/{{ e.nilai_maksimum }})</span></td>
               <td><strong>{{ e.kategori }}</strong></td>
               <td>
@@ -66,7 +66,7 @@
                   <button class="btn btn--sm" type="submit">{% if ttd %}Ganti (revisi baru){% else %}Upload{% endif %}</button>
                 </form>
               </td>
-              <td>{% if ttd %}{{ ttd.diupload_pada|date:"d M Y H:i" }}{% if ttd.diupload_oleh_nama %} <span class="muted kecil">oleh {{ ttd.diupload_oleh_nama }}</span>{% endif %}{% else %}<span class="muted">-</span>{% endif %}</td>
+              <td>{% if ttd %}{{ ttd.diupload_pada|date:"d M Y H:i" }}{% if ttd.diupload_oleh_nama %} <span class="muted kecil">oleh Sistem</span>{% endif %}{% else %}<span class="muted">-</span>{% endif %}</td>
               <td>
                 <span class="badge badge--{{ e.status|lower }}">{{ e.get_status_display }}</span>
                 {% if e.perlu_review %}<span class="tag tag--warning">PERLU REVIEW</span>{% endif %}
@@ -86,7 +86,7 @@
                           <li>
                             <a href="{% url 'export_pdf:unduh_ttd' kredensial.pk e.versi r.revisi %}">Revisi {{ r.revisi }}</a>
                             &middot; {{ r.nama_file_asli }} &middot; {{ r.jumlah_halaman }} hal. &middot;
-                            {{ r.diupload_pada|date:"d M Y H:i" }}{% if r.diupload_oleh_nama %} oleh {{ r.diupload_oleh_nama }}{% endif %}
+                            {{ r.diupload_pada|date:"d M Y H:i" }}{% if r.diupload_oleh_nama %} oleh Sistem{% endif %}
                             &middot; <span class="mono" title="SHA-256: {{ r.sha256 }}">{{ r.sha256|slice:":12" }}&hellip;</span>
                             {% if r.revisi == ttd.revisi %}<span class="tag">berlaku</span>{% endif %}
                             {% if not r.jumlah_halaman_sesuai %}<span class="tag tag--warning">halaman berbeda</span>{% endif %}

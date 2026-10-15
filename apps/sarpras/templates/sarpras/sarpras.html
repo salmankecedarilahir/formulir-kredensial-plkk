@@ -93,7 +93,7 @@
     {% endfor %}
     {% if aspek.nilai_aspek_b is not None %}
       <p class="field__help">Tercatat saat Simpan &amp; Lanjutkan terakhir: <strong>{{ aspek.nilai_aspek_b }}</strong>
-        ({{ aspek.dinilai_pada|date:"d M Y H:i" }}{% if aspek.dinilai_oleh %} oleh {{ aspek.dinilai_oleh.get_username }}{% endif %}).</p>
+        ({{ aspek.dinilai_pada|date:"d M Y H:i" }}{% if aspek.dinilai_oleh %} oleh Sistem{% endif %}).</p>
     {% endif %}
     <p class="field__help">Nilai dan subtotal di halaman ini dihitung dari jawaban yang sudah disimpan. Ini subtotal bagian
       Sarana dan Prasarana saja; pembobotan (b &times; 3), total nilai akhir, dan persentase kredensial dihitung pada halaman
@@ -106,7 +106,7 @@
         <summary>Riwayat penyimpanan ({{ log|length }} terakhir)</summary>
         <ul class="riwayat">
           {% for l in log %}
-            <li>{{ l.pada|date:"d M Y H:i" }} &middot; {{ l.get_aksi_display }}{% if l.oleh %} oleh {{ l.oleh.get_username }}{% endif %}
+            <li>{{ l.pada|date:"d M Y H:i" }} &middot; {{ l.get_aksi_display }}{% if l.oleh %} oleh Sistem{% endif %}
               &middot; {{ l.perubahan|length }} butir berubah{% if l.nilai_aspek_b is not None %} &middot; Nilai (b) {{ l.nilai_aspek_b }}{% endif %}</li>
           {% endfor %}
         </ul>

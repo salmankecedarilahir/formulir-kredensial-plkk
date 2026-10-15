@@ -6,7 +6,8 @@ class User(AbstractUser):
 
     Dibuat sebagai custom user model sejak awal (rekomendasi Django) agar role
     Rumah Sakit / BPJS dapat ditambahkan nanti tanpa migrasi user model yang
-    rumit. Pada MVP hanya admin (is_staff=True) yang dapat menggunakan aplikasi.
+    rumit. Aplikasi demo tidak memakai login; User dipakai Django admin internal dan aktor audit sistem
+    (apps/accounts/aktor.py).
     """
 
     class Meta(AbstractUser.Meta):
