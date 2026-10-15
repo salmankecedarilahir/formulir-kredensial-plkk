@@ -30,7 +30,7 @@
 
   {% if arsip.export %}
     <div class="table-wrap">
-      <table class="table table--arsip">
+      <table class="table table--arsip table--stack">
         <thead>
           <tr>
             <th>Versi</th><th>Dibuat</th><th>Oleh</th><th>Nilai</th><th>Kategori</th>
@@ -41,18 +41,18 @@
           {% for e in arsip.export %}
             {% with ttd=e.pdf_bertanda_tangan_terakhir %}
             <tr id="export-v{{ e.versi }}" data-export-versi="{{ e.versi }}">
-              <td><strong>v{{ e.versi }}</strong>{% if forloop.first %} <span class="tag">terbaru</span>{% endif %}</td>
-              <td>{{ e.dibuat_pada|date:"d M Y H:i" }}</td>
-              <td>{% if e.dibuat_oleh_nama %}Sistem{% else %}-{% endif %}</td>
-              <td>{{ e.persentase_tampil }} <span class="muted kecil">({{ e.total_nilai_akhir }}/{{ e.nilai_maksimum }})</span></td>
-              <td><strong>{{ e.kategori }}</strong></td>
-              <td>
-                <a href="{% url 'export_pdf:unduh' kredensial.pk e.versi %}">Unduh PDF v{{ e.versi }}</a>
+              <td data-label="Versi"><strong>v{{ e.versi }}</strong>{% if forloop.first %} <span class="tag">terbaru</span>{% endif %}</td>
+              <td data-label="Dibuat">{{ e.dibuat_pada|date:"d M Y H:i" }}</td>
+              <td data-label="Oleh">{% if e.dibuat_oleh_nama %}Sistem{% else %}-{% endif %}</td>
+              <td data-label="Nilai">{{ e.persentase_tampil }} <span class="muted kecil">({{ e.total_nilai_akhir }}/{{ e.nilai_maksimum }})</span></td>
+              <td data-label="Kategori"><strong>{{ e.kategori }}</strong></td>
+              <td data-label="PDF resmi">
+                <a class="tautan-unduh" href="{% url 'export_pdf:unduh' kredensial.pk e.versi %}">Unduh PDF v{{ e.versi }}</a>
                 <div class="mono kecil muted" title="SHA-256 PDF hasil export: {{ e.sha256 }}">{{ e.sha256|slice:":12" }}&hellip;</div>
               </td>
-              <td>
+              <td data-label="PDF bertanda tangan" class="stack-penuh">
                 {% if ttd %}
-                  <a href="{% url 'export_pdf:unduh_ttd' kredensial.pk e.versi ttd.revisi %}">Unduh bertanda tangan</a>
+                  <a class="tautan-unduh" href="{% url 'export_pdf:unduh_ttd' kredensial.pk e.versi ttd.revisi %}">Unduh bertanda tangan</a>
                   <div class="muted kecil">revisi {{ ttd.revisi }} &middot; {{ ttd.jumlah_halaman }} hal.</div>
                 {% else %}
                   <span class="muted">Belum ada</span>
@@ -66,8 +66,8 @@
                   <button class="btn btn--sm" type="submit">{% if ttd %}Ganti (revisi baru){% else %}Upload{% endif %}</button>
                 </form>
               </td>
-              <td>{% if ttd %}{{ ttd.diupload_pada|date:"d M Y H:i" }}{% if ttd.diupload_oleh_nama %} <span class="muted kecil">oleh Sistem</span>{% endif %}{% else %}<span class="muted">-</span>{% endif %}</td>
-              <td>
+              <td data-label="Tanggal upload">{% if ttd %}{{ ttd.diupload_pada|date:"d M Y H:i" }}{% if ttd.diupload_oleh_nama %} <span class="muted kecil">oleh Sistem</span>{% endif %}{% else %}<span class="muted">-</span>{% endif %}</td>
+              <td data-label="Status">
                 <span class="badge badge--{{ e.status|lower }}">{{ e.get_status_display }}</span>
                 {% if e.perlu_review %}<span class="tag tag--warning">PERLU REVIEW</span>{% endif %}
                 {% if ttd and not ttd.jumlah_halaman_sesuai %}<span class="tag tag--warning">halaman berbeda</span>{% endif %}
@@ -75,7 +75,7 @@
             </tr>
             {% if e.peringatan or ttd.peringatan or e.pdf_bertanda_tangan.all|length > 1 %}
               <tr class="baris-sub">
-                <td colspan="9">
+                <td colspan="9" class="stack-penuh">
                   {% for p in e.peringatan %}<p class="field__error">Export v{{ e.versi }}: {{ p }}</p>{% endfor %}
                   {% for p in ttd.peringatan %}<p class="field__error">PDF bertanda tangan revisi {{ ttd.revisi }}: {{ p }}</p>{% endfor %}
                   {% if e.pdf_bertanda_tangan.all|length > 1 %}

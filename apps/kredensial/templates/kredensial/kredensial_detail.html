@@ -47,15 +47,15 @@
     {% endif %}
   </div>
   <div class="table-wrap">
-    <table class="table">
+    <table class="table table--stack">
       <thead><tr><th>No</th><th>Butir</th><th>Jawaban</th><th>Keterangan dokumen</th></tr></thead>
       <tbody>
         {% for b in legalitas %}
           <tr>
-            <td>{{ b.nomor }}</td>
-            <td>{{ b.label }}</td>
-            <td>{% if b.dijawab %}<strong>{{ b.jawaban }}</strong>{% if b.sementara %} <span class="sementara">(sementara, belum lolos legalitas)</span>{% endif %}{% else %}<span class="muted">{{ b.jawaban }}</span>{% endif %}</td>
-            <td>
+            <td data-label="No">{{ b.nomor }}</td>
+            <td data-label="Butir">{{ b.label }}</td>
+            <td data-label="Jawaban">{% if b.dijawab %}<strong>{{ b.jawaban }}</strong>{% if b.sementara %} <span class="sementara">(sementara, belum lolos legalitas)</span>{% endif %}{% else %}<span class="muted">{{ b.jawaban }}</span>{% endif %}</td>
+            <td data-label="Keterangan dokumen">
               {% if b.evaluasi %}{{ b.evaluasi.pesan }}{% else %}<span class="muted">-</span>{% endif %}
               {% if b.masalah %}{% for pesan in b.masalah %}<p class="field__error">{% if b.sementara %}Jawaban Ya masih sementara (draft), belum didukung dokumen terverifikasi{% else %}Jawaban Ya tidak lagi didukung dokumen{% endif %}: {{ pesan }}</p>{% endfor %}{% endif %}
             </td>

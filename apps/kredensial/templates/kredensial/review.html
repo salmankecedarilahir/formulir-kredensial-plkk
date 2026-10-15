@@ -32,15 +32,15 @@
     {% for label, nilai in b.ringkasan %}<dt>{{ label }}</dt><dd>{{ nilai }}</dd>{% endfor %}
   </dl>
   <div class="table-wrap">
-    <table class="table">
+    <table class="table table--stack">
       <thead><tr><th>No</th><th>Butir</th><th>Jawaban</th><th>Keterangan dokumen</th></tr></thead>
       <tbody>
         {% for item in b.butir %}
           <tr>
-            <td>{{ item.nomor }}</td>
-            <td>{{ item.label }}</td>
-            <td>{% if item.dijawab %}<strong>{{ item.jawaban }}</strong>{% if not item.valid %} <span class="sementara">(belum valid)</span>{% endif %}{% else %}<span class="muted">{{ item.jawaban }}</span>{% endif %}</td>
-            <td>{% if item.keterangan %}{{ item.keterangan }}{% else %}<span class="muted">-</span>{% endif %}</td>
+            <td data-label="No">{{ item.nomor }}</td>
+            <td data-label="Butir">{{ item.label }}</td>
+            <td data-label="Jawaban">{% if item.dijawab %}<strong>{{ item.jawaban }}</strong>{% if not item.valid %} <span class="sementara">(belum valid)</span>{% endif %}{% else %}<span class="muted">{{ item.jawaban }}</span>{% endif %}</td>
+            <td data-label="Keterangan dokumen">{% if item.keterangan %}{{ item.keterangan }}{% else %}<span class="muted">-</span>{% endif %}</td>
           </tr>
         {% endfor %}
       </tbody>

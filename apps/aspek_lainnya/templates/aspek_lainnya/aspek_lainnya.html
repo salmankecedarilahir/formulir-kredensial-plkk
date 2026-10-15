@@ -25,14 +25,14 @@
       <p class="field__help">Tersimpan: {{ jumlah_belum_dijawab }} dari {{ jumlah_butir }} butir belum dijawab.</p>
     {% endif %}
     <div class="table-wrap">
-      <table class="table table--sdm">
+      <table class="table table--sdm table--stack">
         <thead><tr><th>No</th><th>Kategori</th><th>Pemantauan</th><th>Nilai</th></tr></thead>
         <tbody>
           {% for b in baris %}
             <tr class="{% if b.field.errors %}baris--error{% endif %}">
-              <td>{{ b.butir.nomor }}</td>
-              <td>{{ b.butir.label }}</td>
-              <td>
+              <td data-label="No">{{ b.butir.nomor }}</td>
+              <td data-label="Kategori">{{ b.butir.label }}</td>
+              <td data-label="Pemantauan" class="stack-penuh">
                 <div class="radio-group radio-group--kolom" role="radiogroup" aria-label="{{ b.butir.label }}">
                   {% for radio, pilihan in b.pilihan %}
                     <label class="radio">{{ radio.tag }} <span>{{ pilihan.label }}</span> <span class="nilai-pilihan">{{ pilihan.nilai }}</span></label>
@@ -40,7 +40,7 @@
                 </div>
                 {% for error in b.field.errors %}<p class="field__error" role="alert">{{ error }}</p>{% endfor %}
               </td>
-              <td>{% if b.nilai.nilai is None %}<span class="muted">-</span>{% else %}{{ b.nilai.nilai }}{% endif %}</td>
+              <td data-label="Nilai">{% if b.nilai.nilai is None %}<span class="muted">-</span>{% else %}{{ b.nilai.nilai }}{% endif %}</td>
             </tr>
           {% endfor %}
         </tbody>
