@@ -39,7 +39,7 @@ class HalamanAspekLainnyaTests(AspekLainnyaViewTestBase):
         self.assertContains(response, "Aspek Lainnya")
         for b in katalog.SEMUA_BUTIR:
             with self.subTest(butir=b.kode):
-                self.assertContains(response, f"<td>{b.label}</td>", html=False)
+                self.assertContains(response, f">{b.label}</td>", html=False)
                 self.assertContains(response, f'name="lainnya-{b.kode}"', count=len(b.pilihan))
         self.assertContains(response, "Nilai Aspek (c)")
         self.assertContains(response, "/ maks. 8")

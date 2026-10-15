@@ -50,17 +50,17 @@
 <section class="card">
   <h3 class="sub-judul">Tabel dokter aktif ({{ dihitung|length }})</h3>
   <div class="table-wrap">
-    <table class="table">
+    <table class="table table--stack">
       <thead><tr><th>No</th><th>Nama dokter</th><th>Kategori</th><th>Spesialisasi</th><th>Sumber</th></tr></thead>
       <tbody>
         {% for d in dihitung %}
           <tr>
-            <td>{{ forloop.counter }}</td>
-            <td>{{ d.nama }}{% if d.diedit_manual %} <span class="tag">Diedit manual</span>{% endif %}
+            <td data-label="No">{{ forloop.counter }}</td>
+            <td data-label="Nama dokter">{{ d.nama }}{% if d.diedit_manual %} <span class="tag">Diedit manual</span>{% endif %}
               {% if d.sumber == "OCR" and d.nama != d.nama_ocr %}<p class="kecil muted">OCR: {{ d.nama_ocr }}</p>{% endif %}</td>
-            <td>{{ d.get_kategori_display }}</td>
-            <td>{{ d.label_spesialisasi|default:"-" }}</td>
-            <td class="kecil">{% if d.sumber == "MANUAL" %}Ditambah manual{% else %}{{ d.dokumen.nama_file_asli }}{% if d.nomor_baris %}, baris {{ d.nomor_baris }}{% endif %}{% endif %}</td>
+            <td data-label="Kategori">{{ d.get_kategori_display }}</td>
+            <td data-label="Spesialisasi">{{ d.label_spesialisasi|default:"-" }}</td>
+            <td class="kecil" data-label="Sumber">{% if d.sumber == "MANUAL" %}Ditambah manual{% else %}{{ d.dokumen.nama_file_asli }}{% if d.nomor_baris %}, baris {{ d.nomor_baris }}{% endif %}{% endif %}</td>
           </tr>
         {% endfor %}
       </tbody>

@@ -613,7 +613,7 @@ class UIArsipTests(ExportBase):
         self.assertContains(response, reverse("export_pdf:upload_ttd", args=[self.kredensial.pk, 1]))
         self.assertContains(response, "79,94%")
         self.assertContains(response, StatusExport.GENERATED.label)
-        self.assertContains(response, "<td>Sistem</td>", html=False)
+        self.assertContains(response, ">Sistem</td>", html=False)
 
     def test_ringkasan_kredensial_menampilkan_arsip(self):
         self.lengkapi()

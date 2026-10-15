@@ -37,19 +37,19 @@
   <h2>Kredensial terbaru</h2>
   {% if kredensial_terbaru %}
     <div class="table-wrap">
-      <table class="table">
+      <table class="table table--stack">
         <thead>
           <tr><th>Faskes</th><th>Kode</th><th>Wilayah</th><th>Periode</th><th>Status</th><th>Dibuat</th></tr>
         </thead>
         <tbody>
           {% for k in kredensial_terbaru %}
             <tr>
-              <td><a href="{% url 'kredensial:detail' k.pk %}">{{ k.nama_faskes_snapshot }}</a></td>
-              <td>{{ k.kode_faskes_snapshot }}</td>
-              <td>{{ k.wilayah_snapshot }}</td>
-              <td>{{ k.periode }}{% if k.versi > 1 %} <span class="muted">v{{ k.versi }}</span>{% endif %}</td>
-              <td><span class="badge badge--{{ k.status|lower }}">{{ k.get_status_display }}</span></td>
-              <td>{{ k.created_at|date:"d M Y H:i" }}</td>
+              <td data-label="Faskes"><a href="{% url 'kredensial:detail' k.pk %}">{{ k.nama_faskes_snapshot }}</a></td>
+              <td data-label="Kode">{{ k.kode_faskes_snapshot }}</td>
+              <td data-label="Wilayah">{{ k.wilayah_snapshot }}</td>
+              <td data-label="Periode">{{ k.periode }}{% if k.versi > 1 %} <span class="muted">v{{ k.versi }}</span>{% endif %}</td>
+              <td data-label="Status"><span class="badge badge--{{ k.status|lower }}">{{ k.get_status_display }}</span></td>
+              <td data-label="Dibuat">{{ k.created_at|date:"d M Y H:i" }}</td>
             </tr>
           {% endfor %}
         </tbody>

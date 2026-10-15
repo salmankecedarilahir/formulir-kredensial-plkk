@@ -39,7 +39,7 @@ class HalamanSarprasTests(SarprasViewTestBase):
             self.assertContains(response, f"<h2>{k.label}</h2>", html=False)
         for b in katalog.SEMUA_BUTIR:
             with self.subTest(butir=b.kode):
-                self.assertContains(response, f"<td>{b.label}</td>", html=False)
+                self.assertContains(response, f">{b.label}</td>", html=False)
                 self.assertContains(response, f'name="sarpras-{b.kode}"', count=len(b.pilihan))
         self.assertContains(response, "Nilai Aspek (b)")
         self.assertContains(response, "/ maks. 57")
