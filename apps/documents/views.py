@@ -4,12 +4,12 @@
     /kredensial/<pk>/legalitas/dokumen/<dok>/ganti/      upload ulang dokumen tertentu
     /kredensial/<pk>/legalitas/dokumen/<dok>/proses/     jalankan ulang ekstraksi/OCR lokal (opsional: paksa OCR)
     /kredensial/<pk>/legalitas/dokumen/<dok>/konfirmasi/ simpan koreksi admin -> VERIFIED
-    /kredensial/<pk>/legalitas/dokumen/<dok>/unduh/      baca file (wajib login admin; semua jenis, termasuk
+    /kredensial/<pk>/legalitas/dokumen/<dok>/unduh/      baca file (tanpa login; semua jenis, termasuk
                                                          daftar dokter dari halaman SDM)
 
 Kepemilikan selalu dari URL: dokumen dicari dengan pk DAN kredensial-nya, sehingga
 dokumen kredensial lain menghasilkan 404. Nilai `kredensial`/`dokumen` di body POST
-tidak pernah dibaca. Middleware AdminRequiredMiddleware mewajibkan login admin.
+tidak pernah dibaca. Tanpa autentikasi pengguna (aplikasi demo).
 """
 
 from django.contrib import messages
@@ -19,6 +19,7 @@ from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.views import View
 
+from apps.accounts.aktor import get_system_actor
 from apps.kredensial.views import _ambil_kredensial, render_legalitas, tolak_bila_formulir_terkunci
 
 from . import services
@@ -64,7 +65,7 @@ class _AksiDokumenView(View):
                 kredensial=self.kredensial,
                 jenis=jenis,
                 berkas=form.cleaned_data["berkas"],
-                oleh=request.user,
+                oleh=get_system_actor(),
                 menggantikan=menggantikan,
             )
         except ValidationError as exc:  # lapis kedua validasi file (tidak seharusnya terjadi setelah form valid)
@@ -128,7 +129,7 @@ class KonfirmasiDokumenView(_AksiDokumenView):
             messages.error(request, "Data dokumen belum dikonfirmasi. Periksa kolom yang bertanda salah.")
             return render_legalitas(request, self.kredensial, form_konfirmasi={dokumen.pk: form})
         try:
-            services.konfirmasi_dokumen(dokumen, form.cleaned_data, oleh=request.user)
+            services.konfirmasi_dokumen(dokumen, form.cleaned_data, oleh=get_system_actor())
         except services.DokumenError as exc:
             messages.error(request, str(exc))
             return _kembali(self.kredensial, dokumen)
@@ -145,7 +146,7 @@ class KonfirmasiDokumenView(_AksiDokumenView):
 
 
 class UnduhDokumenView(View):
-    """Sajikan file dokumen hanya untuk admin yang login dan hanya bila milik kredensial di URL."""
+    """Sajikan file dokumen hanya bila milik kredensial di URL."""
 
     http_method_names = ["get"]
 

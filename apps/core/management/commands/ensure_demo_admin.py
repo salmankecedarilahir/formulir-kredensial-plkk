@@ -1,10 +1,13 @@
-"""Buat/perbarui akun admin demo secara IDEMPOTEN dari environment (tanpa password bawaan).
+"""Buat/perbarui akun Django admin INTERNAL (/admin/) secara IDEMPOTEN dari environment (tanpa password bawaan).
+
+Aplikasi utama tidak memakai login; akun ini hanya untuk Django admin (opsional, tidak ditautkan di UI).
+Aktor audit aplikasi adalah user internal `system-demo` (apps/accounts/aktor.py), bukan akun ini.
 
     DEMO_ADMIN_USERNAME=... DEMO_ADMIN_PASSWORD=... python manage.py ensure_demo_admin
 
 - Kedua variabel wajib; tidak ada nilai default. Bila hilang: gagal dengan pesan jelas.
 - Menjalankan berulang tidak membuat user ganda: user dibuat bila belum ada; password hanya diubah bila berbeda;
-  is_staff/is_superuser/is_active dipastikan True (hanya admin yang dapat login ke aplikasi ini).
+  is_staff/is_superuser/is_active dipastikan True (syarat login Django admin).
 - Password divalidasi dengan AUTH_PASSWORD_VALIDATORS dan TIDAK PERNAH dicetak atau dicatat ke log.
 - Dijalankan dari mesin lokal terhadap database deployment (lihat docs/DEPLOY-VERCEL.md); jangan simpan password di repo.
 """

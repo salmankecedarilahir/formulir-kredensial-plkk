@@ -8,25 +8,15 @@
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
 </head>
 <body>
-  {% if user.is_authenticated %}
   <header class="topbar">
     <div class="container topbar__inner">
       <a class="brand" href="{% url 'kredensial:dashboard' %}">Kredensial PLKK <span>Rumah Sakit</span></a>
       <nav class="nav" aria-label="Navigasi utama">
         <a href="{% url 'kredensial:dashboard' %}">Dashboard</a>
         <a href="{% url 'kredensial:baru' %}">Buat Kredensial Baru</a>
-        <a href="{% url 'admin:index' %}">Admin Data</a>
       </nav>
-      <div class="user">
-        <span class="user__name">{{ user.get_full_name|default:user.get_username }}</span>
-        <form method="post" action="{% url 'accounts:logout' %}">
-          {% csrf_token %}
-          <button type="submit" class="btn btn--ghost btn--sm">Keluar</button>
-        </form>
-      </div>
     </div>
   </header>
-  {% endif %}
 
   <main class="container main">
     {% if messages %}

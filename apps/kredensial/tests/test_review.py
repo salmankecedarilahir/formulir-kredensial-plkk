@@ -10,7 +10,6 @@ from decimal import Decimal
 from fractions import Fraction
 from unittest import mock
 
-from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
@@ -134,18 +133,10 @@ class KeamananReviewTests(ReviewTestBase):
     def test_url_review(self):
         self.assertEqual(self.url, f"/kredensial/{self.kredensial.pk}/review/")
 
-    def test_anonim_diarahkan_ke_login(self):
+    def test_review_tanpa_login_bisa_dibuka(self):
         self.client.logout()
         response = self.client.get(self.url)
-        self.assertEqual(response.status_code, 302)
-        self.assertIn(reverse("accounts:login"), response.url)
-
-    def test_user_bukan_admin_ditolak(self):
-        user = get_user_model().objects.create_user("biasa", password="x", is_staff=False)
-        self.client.force_login(user)
-        response = self.client.get(self.url)
-        self.assertEqual(response.status_code, 302)
-        self.assertIn(reverse("accounts:login"), response.url)
+        self.assertEqual(response.status_code, 200)
 
     def test_kredensial_tidak_ada_404(self):
         url = reverse("kredensial:review", args=[self.kredensial.pk + 999])

@@ -1,4 +1,3 @@
-from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
@@ -294,31 +293,17 @@ class IdentitasTerkunciTests(IdentitasViewTestBase):
 
 
 class AksesAdminTests(IdentitasViewTestBase):
-    def test_anonim_dialihkan_ke_login_dan_post_tidak_menyimpan(self):
+    def test_tanpa_login_halaman_dibuka_dan_identitas_tersimpan(self):
         self.client.logout()
-        masuk = reverse("accounts:login")
 
         for url in (self.url, self.url_detail):
-            response = self.client.get(url)
-            self.assertRedirects(response, f"{masuk}?next={url}", fetch_redirect_response=False)
+            self.assertEqual(self.client.get(url).status_code, 200)
 
-        response = self.client.post(self.url, {"aksi": "simpan_lanjut", **IDENTITAS_LENGKAP})
-        self.assertRedirects(response, f"{masuk}?next={self.url}", fetch_redirect_response=False)
+        response = self.client.post(self.url, {"aksi": "simpan_draft", **IDENTITAS_LENGKAP})
+        self.assertEqual(response.status_code, 302)
+        self.assertNotIn("login", response.url)
         kredensial, plkk, _ = self.muat()
-        self.assertEqual((kredensial.status, plkk.alamat), (StatusKredensial.DRAFT, ""))
-
-    def test_user_non_admin_dikeluarkan_dan_tidak_dapat_menyimpan(self):
-        bukan_admin = get_user_model().objects.create_user("biasa", password="x", is_staff=False)
-        self.client.force_login(bukan_admin)
-
-        for response in (
-            self.client.get(self.url),
-            self.client.post(self.url, {"aksi": "simpan_lanjut", **IDENTITAS_LENGKAP}),
-        ):
-            self.assertEqual(response.status_code, 302)
-            self.assertTrue(response.url.startswith(reverse("accounts:login")))
-            self.client.force_login(bukan_admin)  # sesi dicabut pada permintaan sebelumnya
-        self.assertEqual(self.muat()[1].alamat, "")
+        self.assertEqual(plkk.alamat, IDENTITAS_LENGKAP["plkk-alamat"])
 
 
 class ManipulasiPostTests(IdentitasViewTestBase):

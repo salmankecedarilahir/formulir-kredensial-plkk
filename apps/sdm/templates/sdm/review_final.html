@@ -12,9 +12,9 @@
     <span class="badge badge-daftar badge-daftar--{% if final %}final{% else %}menunggu_review{% endif %}">{% if final %}Final{% else %}Menunggu konfirmasi Tahap 2{% endif %}</span>
   </div>
   <p class="muted">
-    {% if final %}Dikonfirmasi final{% if snapshot.diverifikasi_oleh %} oleh {{ snapshot.diverifikasi_oleh.get_username }}{% endif %} pada {{ snapshot.diverifikasi_pada|date:"d M Y H:i" }}
+    {% if final %}Dikonfirmasi final{% if snapshot.diverifikasi_oleh %} oleh Sistem{% endif %} pada {{ snapshot.diverifikasi_pada|date:"d M Y H:i" }}
       (berdasarkan Verifikasi Tahap 1 #{{ snapshot.berdasarkan_id }}).
-    {% else %}Verifikasi Tahap 1{% if snapshot.diverifikasi_oleh %} oleh {{ snapshot.diverifikasi_oleh.get_username }}{% endif %} pada {{ snapshot.diverifikasi_pada|date:"d M Y H:i" }}.
+    {% else %}Verifikasi Tahap 1{% if snapshot.diverifikasi_oleh %} oleh Sistem{% endif %} pada {{ snapshot.diverifikasi_pada|date:"d M Y H:i" }}.
       Periksa ringkasan dan tabel di bawah. Jumlah dokter untuk Aspek SDM hanya dihitung dari daftar yang sudah final.{% endif %}
   </p>
   <div class="stats stats--kecil">

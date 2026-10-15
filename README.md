@@ -1,10 +1,25 @@
 # Kredensial PLKK Rumah Sakit
 
 Website lokal (Django) untuk digitalisasi **Formulir Kredensial PLKK Rumah Sakit**.
-MVP hanya digunakan oleh **admin** dan dijalankan di **localhost** melalui browser.
+Dijalankan di **localhost** melalui browser, atau sebagai deployment demo tanpa autentikasi.
+
+> ## ⚠️ Tanpa autentikasi (demo)
+>
+> Aplikasi ini **TIDAK memiliki login, password, maupun pembatasan pengguna**. Membuka URL root (`/`) langsung
+> menampilkan Dashboard. **Siapa pun yang mengetahui URL dapat melihat data, membuat/mengubah kredensial,
+> serta men-generate, mengunduh, dan mengunggah dokumen.**
+>
+> Deployment ini hanya untuk **demo/internal dengan data sintetis**. **Jangan dipakai untuk data sensitif/produksi**
+> tanpa lapisan akses eksternal (mis. Vercel Deployment Protection, VPN/IP allowlist, atau reverse proxy dengan SSO).
+> Yang tetap berlaku: CSRF, mutasi hanya lewat POST, validasi server-side, kepemilikan objek dari URL (id tidak valid /
+> milik kredensial lain → 404), skor dihitung server (tidak dipercaya dari klien), riwayat append-only, validasi file,
+> dan penyimpanan dokumen **private** (Vercel Blob private; tidak ada URL publik).
+>
+> Jejak audit ("dibuat/diupload/diverifikasi oleh") dicatat sebagai user internal `system-demo` dan ditampilkan sebagai
+> **"Sistem"** (`apps/accounts/aktor.py: get_system_actor()`); tidak ada identitas pengguna individual.
 
 > **Status: Tahap 8 — Export PDF resmi + tanda tangan offline + arsip.** Sudah ada:
-> login admin, dashboard, master wilayah & faskes dengan klasifikasi cakupan rumah sakit, command
+> dashboard, master wilayah & faskes dengan klasifikasi cakupan rumah sakit, command
 > import Excel, validasi template PDF resmi, "Buat Kredensial Baru", halaman Identitas, snapshot
 > faskes, versi kredensial, halaman Aspek Legalitas (8 butir) dengan dokumen Izin Operasional & SIP,
 > **halaman Aspek SDM: upload daftar dokter aktif (multi-page/multi-file), ekstraksi/OCR lokal,
@@ -69,8 +84,8 @@ python -m venv .venv
 .\.venv\Scripts\python.exe manage.py runserver
 ```
 
-Buka <http://127.0.0.1:8000/> lalu login dengan akun dari `createsuperuser`.
-Hanya akun **staff/admin** yang dapat login. Admin Django tersedia di <http://127.0.0.1:8000/admin/>.
+Buka <http://127.0.0.1:8000/>: langsung tampil Dashboard (tanpa login). Route `/admin/` **tidak dipasang** (`/admin/` dan `/admin/login/` → 404): tidak ada halaman login apa pun.
+`django.contrib.admin/auth` dan model `User` tetap terpasang sebagai framework internal (tanpa tabel/migrasi baru).
 
 ---
 
@@ -283,7 +298,7 @@ Review FINAL → [Generate PDF Resmi] → PDF baru = template resmi + lapisan is
   terbaru → diterima dengan **peringatan** (bukan dianggap sama diam-diam).
 - **Arsip** tampil di halaman Review dan Ringkasan Kredensial: Versi, Dibuat, Oleh, Nilai, Kategori, PDF resmi, PDF
   bertanda tangan, Tanggal upload, Status (`Menunggu PDF bertanda tangan` / `PDF bertanda tangan sudah diupload`).
-  Unduh hanya untuk admin, dicek kredensial + versi (+ revisi) dari URL; tidak ada path storage yang terlihat.
+  Unduh tanpa login, dicek kredensial + versi (+ revisi) dari URL; tidak ada path storage yang terlihat.
 - **Status kredensial mengikuti dokumen akhir**, ditetapkan server hanya setelah operasi berhasil (gagal → status tidak
   berubah): export berhasil → **Menunggu PDF bertanda tangan** (`WAITING_SIGNED_DOCUMENT`); upload PDF bertanda tangan
   berhasil untuk versi export **terbaru** → **Selesai** (`COMPLETED`). Export ulang setelah revisi data membuat versi
@@ -420,7 +435,7 @@ asli dan otomatis dilewati bila belum terpasang.
 config/                 settings, urls, wsgi/asgi
 apps/
   core/                 abstract model bersama (created_at, updated_at)
-  accounts/             custom User, login/logout, middleware wajib admin
+  accounts/             custom User (Django admin + aktor audit sistem `system-demo`); tanpa login/logout
   faskes/               Wilayah, Faskes (+ klasifikasi cakupan RS), API dropdown, import_faskes,
                         pembaca XLSX streaming (xlsx_stream.py)
   kredensial/           Kredensial (snapshot, versi), IdentitasPLKK, IdentitasPemilik, AspekLegalitas,
@@ -471,7 +486,8 @@ pooler PostgreSQL serverless.
 upload, PDF hasil export, PDF bertanda tangan) ke Blob **private** tanpa URL publik; `OCR_DINONAKTIFKAN=1` mematikan
 OCR secara eksplisit (PDF digital tetap terbaca, dokumen scan/foto diisi manual); batas upload diturunkan ke 4 MB
 lewat `DOKUMEN_UKURAN_MAKS_MB` / `PDF_BERTANDA_TANGAN_UKURAN_MAKS_MB`. Data demo dibuat oleh
-`manage.py ensure_demo_admin` dan `manage.py seed_demo` (sintetis, tidak membaca Excel).
+`manage.py seed_demo` (sintetis, tidak membaca Excel; aktor audit = `system-demo`). `ensure_demo_admin` tidak lagi
+berguna selama `/admin/` tidak dipasang (disimpan untuk kemungkinan pemasangan ulang).
 
 > Batasan yang diketahui (hanya relevan untuk **SQLite lokal**): penulisan serempak dari beberapa proses/tab dapat
 > memunculkan `database is locked`. Deployment demo memakai PostgreSQL sehingga tidak terdampak.
@@ -480,7 +496,8 @@ lewat `DOKUMEN_UKURAN_MAKS_MB` / `PDF_BERTANDA_TANGAN_UKURAN_MAKS_MB`. Data demo
 
 - `data/raw/`, `storage/`, `*.sqlite3`, `.env`, dan virtualenv tidak masuk Git.
 - Folder `storage/` **tidak** disajikan sebagai URL publik; dokumen hanya dapat dibuka melalui
-  view unduh yang wajib login admin dan memeriksa kepemilikan kredensial. Nama file di disk
+  view unduh aplikasi (tanpa login) yang memeriksa kepemilikan kredensial. Nama file di disk
   berupa UUID (nama file asli hanya metadata tampilan). Folder dibuat otomatis saat upload pertama.
 - OCR berjalan lokal; teks dokumen tidak ditulis ke log.
-- Semua halaman wajib login sebagai admin (kecuali halaman login).
+- **Tidak ada autentikasi pengguna** (lihat peringatan di atas). `/admin/` tidak dipasang (404); tidak ada halaman login yang dapat diakses.
+- CSRF aktif; semua mutasi POST-only; skor/status/kepemilikan tidak pernah dipercaya dari body POST.

@@ -20,7 +20,7 @@
     Cakupan rumah sakit:
     {% if jumlah_belum_diverifikasi %}<strong>{{ jumlah_belum_diverifikasi }}</strong> faskes belum diverifikasi (tetap dapat dipilih){% if jumlah_bukan_rs %};{% else %}.{% endif %}{% endif %}
     {% if jumlah_bukan_rs %}<strong>{{ jumlah_bukan_rs }}</strong> faskes ditandai bukan rumah sakit (tidak ditampilkan).{% endif %}
-    Klasifikasi diatur admin di <a href="{% url 'admin:faskes_faskes_changelist' %}">Admin Data &rarr; Faskes</a>.
+    Klasifikasi cakupan diatur pada data Faskes.
   </p>
 {% endif %}
 

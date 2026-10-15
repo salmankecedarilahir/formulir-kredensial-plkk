@@ -3,7 +3,6 @@
 from datetime import date
 from pathlib import Path
 
-from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
@@ -349,29 +348,23 @@ class AksesDokumenTests(DokumenViewTestBase):
         self.assertIn("no-store", response["Cache-Control"])
         self.assertTrue(b"".join(response.streaming_content).startswith(b"%PDF-"))
 
-    def test_anonim_dan_non_admin_ditolak(self):
+    def test_tanpa_login_semua_aksi_dokumen_bisa(self):
+        self.client.logout()
+        unduh = self.client.get(self.url_unduh)
+        self.addCleanup(unduh.close)
+        self.assertEqual(unduh.status_code, 200)
         aksi = [
-            ("get", self.url_unduh, {}),
             ("post", self.url("upload", "izin-operasional"), {"izin-berkas": unggah_pdf()}),
             ("post", self.url("konfirmasi", self.dokumen.pk), {f"dok{self.dokumen.pk}-nomor": "X"}),
             ("post", self.url("proses", self.dokumen.pk), {}),
         ]
-        self.client.logout()
         for metode, url, data in aksi:
-            with self.subTest(user="anonim", url=url):
+            with self.subTest(url=url):
                 response = getattr(self.client, metode)(url, data)
-                self.assertEqual(response.status_code, 302)
-                self.assertTrue(response.url.startswith(reverse("accounts:login")))
-
-        bukan_admin = get_user_model().objects.create_user("biasa", password="x", is_staff=False)
-        for metode, url, data in aksi:
-            with self.subTest(user="non-admin", url=url):
-                self.client.force_login(bukan_admin)
-                response = getattr(self.client, metode)(url, data)
-                self.assertEqual(response.status_code, 302)
-                self.assertTrue(response.url.startswith(reverse("accounts:login")))
-        self.assertEqual(Dokumen.objects.count(), 1)
-        self.assertFalse(VerifikasiDokumen.objects.exists())
+                self.assertIn(response.status_code, (200, 302))  # 200 = form koreksi ditampilkan ulang
+                self.assertNotIn("login", getattr(response, "url", ""))
+        self.assertEqual(Dokumen.objects.count(), 2)  # upload tanpa login berhasil: satu dokumen baru
+        self.assertEqual(Dokumen.objects.get(pk=self.dokumen.pk).kredensial_id, self.kredensial.pk)
 
     def test_tidak_ada_url_media_publik(self):
         # storage/ tidak pernah disajikan sebagai static/media: tidak ada route sama sekali.

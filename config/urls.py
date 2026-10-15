@@ -2,20 +2,16 @@
 
 Catatan: folder storage/ (MEDIA_ROOT) sengaja tidak disajikan lewat URL publik
 karena berisi dokumen kredensial. Unduhan dokumen hanya lewat view
-documents:unduh dan export_pdf:unduh / export_pdf:unduh_ttd yang wajib login admin
-dan memeriksa kepemilikan kredensial (dan versi export).
+documents:unduh dan export_pdf:unduh / export_pdf:unduh_ttd (tanpa login: aplikasi demo tanpa
+autentikasi) yang memeriksa kepemilikan kredensial (dan versi export).
 """
 
-from django.contrib import admin
 from django.urls import include, path
 
-admin.site.site_header = "Admin Kredensial PLKK"
-admin.site.site_title = "Admin Kredensial PLKK"
-admin.site.index_title = "Pengelolaan data"
+# /admin/ SENGAJA tidak dipasang: aplikasi demo tanpa halaman login apa pun. django.contrib.admin/auth tetap
+# terpasang sebagai framework internal (model User, ModelAdmin diuji lewat apps/core/tests/urls_admin.py).
 
 urlpatterns = [
-    path("admin/", admin.site.urls),
-    path("accounts/", include("apps.accounts.urls")),
     path("faskes/", include("apps.faskes.urls")),
     path("kredensial/<int:pk>/legalitas/dokumen/", include("apps.documents.urls")),
     path("kredensial/<int:pk>/sdm/", include("apps.sdm.urls")),

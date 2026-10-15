@@ -111,6 +111,7 @@ class ImportTidakMengubahKlasifikasiTests(ImportFaskesTestBase):
         )
 
 
+@override_settings(ROOT_URLCONF="apps.core.tests.urls_admin")
 class FaskesAdminKlasifikasiTests(TestCase):
     @classmethod
     def setUpTestData(cls):

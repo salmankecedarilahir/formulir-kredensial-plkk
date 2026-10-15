@@ -4,7 +4,7 @@ from datetime import date
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from apps.documents import services
@@ -196,6 +196,7 @@ class VerifikasiTidakMengubahRawTests(AppendOnlyTestBase):
         self.assertEqual(VerifikasiDokumen.objects.get(pk=baru.pk).nomor, "LANGSUNG")
 
 
+@override_settings(ROOT_URLCONF="apps.core.tests.urls_admin")
 class HapusLewatAdminUITests(AppendOnlyTestBase):
     """Penghapusan lewat admin/UI sudah terlarang oleh desain; dibuktikan di sini."""
 

@@ -2,7 +2,7 @@
 
 Dokumen (izin operasional, SIP, dst.) bersifat sensitif: disimpan di MEDIA_ROOT
 (folder storage/, tidak masuk Git) TANPA URL publik. File hanya dapat dibaca
-lewat view unduh yang wajib login admin dan memeriksa kepemilikan kredensial.
+lewat view unduh aplikasi (tanpa login) yang memeriksa kepemilikan kredensial.
 Folder dibuat otomatis saat file pertama disimpan.
 """
 
@@ -26,7 +26,7 @@ class PenyimpananDokumenPrivat(FileSystemStorage):
         super().__init__(file_permissions_mode=0o600, directory_permissions_mode=0o700)
 
     def url(self, name):
-        raise NotImplementedError("Dokumen tidak memiliki URL publik; unduh lewat view yang wajib login admin.")
+        raise NotImplementedError("Dokumen tidak memiliki URL publik; unduh lewat view aplikasi.")
 
 
 def _galat_tidak_ditemukan(exc):
@@ -37,7 +37,7 @@ def _galat_tidak_ditemukan(exc):
 class PenyimpananBlobPrivat(Storage):
     """Storage dokumen di Vercel Blob **PRIVATE** (deployment demo; filesystem Vercel tidak persisten).
 
-    - Selalu `access="private"`: tidak ada URL publik (`url()` ditolak); unduhan hanya lewat view admin aplikasi
+    - Selalu `access="private"`: tidak ada URL publik (`url()` ditolak); unduhan hanya lewat view aplikasi (tanpa login)
       yang membaca isi file dari storage lalu menyajikannya (`documents:unduh`, `export_pdf:unduh*`).
     - Nama logis tidak berubah: `generated_pdf/<uuid>.pdf`, `signed_pdf/<uuid>.pdf`, `legalitas/...`,
       `daftar_dokter/...` dipakai apa adanya sebagai pathname Blob (UUID, tanpa nama dari user).
@@ -116,7 +116,7 @@ class PenyimpananBlobPrivat(Storage):
         return hasil.size
 
     def url(self, name):
-        raise NotImplementedError("Dokumen tidak memiliki URL publik; unduh lewat view yang wajib login admin.")
+        raise NotImplementedError("Dokumen tidak memiliki URL publik; unduh lewat view aplikasi.")
 
 
 def buat_penyimpanan(backend):

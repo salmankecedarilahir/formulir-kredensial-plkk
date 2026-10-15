@@ -1,7 +1,7 @@
 """Admin SDM hanya-baca, baris AspekSDM dibuat bersama kredensial, dan halaman detail."""
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from apps.sdm.models import AspekSDM, JawabanSDM, StatusDaftarDokter
@@ -26,6 +26,7 @@ class AspekSDMModelTests(SDMTestMixin, TestCase):
         self.assertEqual(response.context["ringkasan_sdm"]["total"], 8)
 
 
+@override_settings(ROOT_URLCONF="apps.core.tests.urls_admin")
 class AdminSDMTests(SDMTestMixin, TestCase):
     def setUp(self):
         super().setUp()

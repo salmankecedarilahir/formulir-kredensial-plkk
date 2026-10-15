@@ -184,12 +184,16 @@ class AlurExportBlobTests(ExportBase):
         self.assertEqual(unduh.status_code, 200)
         self.assertEqual(b"".join(unduh.streaming_content), isi)
 
-    def test_unduh_tanpa_login_ditolak(self):
+    def test_unduh_tanpa_login_bisa_dan_blob_tetap_private(self):
         export = self.export()
         self.client.logout()
         response = self.client.get(reverse("export_pdf:unduh", args=[self.kredensial.pk, export.versi]))
-        self.assertEqual(response.status_code, 302)
-        self.assertIn("login", response.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(b"".join(response.streaming_content), self.store.objek[export.file.name])
+        # Aplikasi yang membaca Blob dan mengirim response; URL/token Blob tidak bocor ke klien.
+        self.assertNotIn("Location", response)
+        self.assertNotIn("blob", response["Content-Disposition"].lower())
+        self.assertEqual(response["Cache-Control"], "no-store, private")
 
     def test_file_hilang_di_blob_menjadi_404(self):
         export = self.export()

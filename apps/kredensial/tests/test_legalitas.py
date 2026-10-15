@@ -10,6 +10,7 @@ from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
 
+from apps.accounts.aktor import get_system_actor
 from apps.documents import services as dokumen_services
 from apps.documents.masa_berlaku import StatusBerlaku
 from apps.documents.models import JenisDokumen, StatusDokumen, StatusVerifikasi, VerifikasiDokumen
@@ -290,11 +291,13 @@ class HalamanLegalitasTests(LegalitasTestBase):
             self.assertRedirects(response, self.url_detail)
         self.assertEqual(set(self.aspek().jawaban().values()), {BELUM})
 
-    def test_akses_anonim_dialihkan_ke_login(self):
+    def test_akses_tanpa_login_bisa_menyimpan(self):
         self.client.logout()
-        response = self.kirim("simpan_lanjut", self.jawaban())
-        self.assertRedirects(response, f"{reverse('accounts:login')}?next={self.url}", fetch_redirect_response=False)
-        self.assertEqual(set(self.aspek().jawaban().values()), {BELUM})
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+        response = self.kirim("simpan_draft", self.jawaban())
+        self.assertEqual(response.status_code, 302)
+        self.assertNotIn("login", response.url)
+        self.assertEqual(self.aspek().diperbarui_oleh, get_system_actor())
 
 
 class SimpanDraftLegalitasTests(LegalitasTestBase):
@@ -305,7 +308,7 @@ class SimpanDraftLegalitasTests(LegalitasTestBase):
         self.assertEqual(pesan(response), [PESAN_DRAFT])
         aspek = self.aspek()
         self.assertEqual((aspek.npwp, aspek.izin_operasional, aspek.surat_izin_praktik), (YA, TIDAK, BELUM))
-        self.assertEqual(aspek.diperbarui_oleh, self.admin)
+        self.assertEqual(aspek.diperbarui_oleh, get_system_actor())
         self.assertContains(response, 'value="YA" form="form-legalitas" id="id_legalitas-npwp_0" checked')
 
     def test_draft_ya_dengan_dokumen_belum_verified_boleh(self):
@@ -424,7 +427,7 @@ class ManipulasiPostLegalitasTests(LegalitasTestBase):
         self.assertEqual(self.aspek().npwp, YA)
         self.assertEqual(AspekLegalitas.objects.get(kredensial=lain).npwp, BELUM)
         self.assertEqual(Kredensial.objects.get(pk=self.kredensial.pk).status, StatusKredensial.DRAFT)
-        self.assertEqual(self.aspek().diperbarui_oleh, self.admin)
+        self.assertEqual(self.aspek().diperbarui_oleh, get_system_actor())
 
 
 class InfoDurasiLegalitasTests(LegalitasTestBase):

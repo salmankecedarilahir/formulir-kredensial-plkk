@@ -1,9 +1,9 @@
 """Halaman Aspek SDM & aksi daftar dokter lewat HTTP: alur, pesan, otorisasi, manipulasi POST."""
 
-from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
+from apps.accounts.aktor import get_system_actor
 from apps.documents.models import Dokumen, HasilEkstraksi, JenisDokumen
 from apps.documents.tests.fixtures import unggah, unggah_pdf
 from apps.kredensial.models import Kredensial, StatusKredensial
@@ -84,7 +84,7 @@ class HalamanSDMTests(SDMViewTestBase):
         dokumen = Dokumen.objects.get(jenis=JenisDokumen.DAFTAR_DOKTER_AKTIF)
         self.assertEqual(response.redirect_chain, [(f"{self.url}#daftar-dokter", 302)])
         self.assertIn("8 kandidat dokter terbaca", " ".join(pesan(response)))
-        self.assertEqual(dokumen.diupload_oleh, self.admin)
+        self.assertEqual(dokumen.diupload_oleh, get_system_actor())
         k = KandidatDokter.objects.filter(kredensial=self.kredensial).first()
         self.assertContains(response, f'name="k{k.pk}-nama" value="dr. Andi Fiktif"')
         self.assertContains(response, "Konfirmasi Verifikasi Tahap 1")
@@ -274,19 +274,17 @@ class KeamananTests(SDMViewTestBase):
         self.upload_daftar(TEKS_DAFTAR_STANDAR)
         self.milik_sendiri = KandidatDokter.objects.filter(kredensial=self.kredensial).first()
 
-    def test_tanpa_login_dan_non_admin_ditolak(self):
+    def test_tanpa_login_halaman_dan_aksi_sdm_bisa(self):
         self.client.logout()
-        for url in (self.url, self.url_review, self.u("upload"), self.u("hapus", self.milik_sendiri.pk)):
-            with self.subTest(url=url):
-                response = self.client.post(url) if "hapus" in url or "upload" in url else self.client.get(url)
-                self.assertEqual(response.status_code, 302)
-                self.assertIn(reverse("accounts:login"), response.url)
-        biasa = get_user_model().objects.create_user("biasa", password="x", is_staff=False)
-        self.client.force_login(biasa)
-        self.assertEqual(self.client.get(self.url).status_code, 302)
-        self.client.post(self.u("hapus", self.milik_sendiri.pk))
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+        review = self.client.get(self.url_review)
+        self.assertNotIn("login", getattr(review, "url", ""))
+        response = self.client.post(self.u("hapus", self.milik_sendiri.pk))
+        self.assertEqual(response.status_code, 302)
+        self.assertNotIn("login", response.url)
         self.milik_sendiri.refresh_from_db()
-        self.assertEqual(self.milik_sendiri.status, StatusKandidat.DIPAKAI)
+        self.assertEqual(self.milik_sendiri.status, StatusKandidat.DIHAPUS)
+        self.assertEqual(self.milik_sendiri.diubah_oleh, get_system_actor())
 
     def test_kandidat_kredensial_lain_404(self):
         for nama in ("hapus", "pulihkan"):
@@ -318,14 +316,16 @@ class KeamananTests(SDMViewTestBase):
         self.dokumen_lain.refresh_from_db()
         self.assertTrue(self.dokumen_lain.is_current)
 
-    def test_unduh_daftar_dokter_hanya_admin_dan_tidak_publik(self):
+    def test_unduh_daftar_dokter_tanpa_login_dan_tidak_ada_url_publik(self):
         dokumen = Dokumen.objects.get(kredensial=self.kredensial)
         response = self.client.get(reverse("documents:unduh", args=[self.kredensial.pk, dokumen.pk]))
         self.addCleanup(response.close)  # Close download before Windows TEMP cleanup.
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Cache-Control"], "no-store, private")
         self.client.logout()
-        self.assertEqual(self.client.get(reverse("documents:unduh", args=[self.kredensial.pk, dokumen.pk])).status_code, 302)
+        tanpa_login = self.client.get(reverse("documents:unduh", args=[self.kredensial.pk, dokumen.pk]))
+        self.addCleanup(tanpa_login.close)
+        self.assertEqual(tanpa_login.status_code, 200)
         with self.assertRaises(NotImplementedError):
             dokumen.file.url
 

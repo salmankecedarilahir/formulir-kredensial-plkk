@@ -1,6 +1,6 @@
 """Seed data DEMO SINTETIS (idempotent) untuk deployment demo.
 
-    python manage.py seed_demo [--username ADMIN] [--periode 2026]
+    python manage.py seed_demo [--periode 2026]
 
 Menyiapkan satu wilayah fiktif dan beberapa faskes fiktif ("RS Demo ..."), lalu tiga kredensial:
 
@@ -19,15 +19,14 @@ saat kegagalan di tengah dapat tertinggal (hanya file, tanpa baris) dan aman dia
 """
 
 import io
-import os
 
-from django.contrib.auth import get_user_model
 from django.core.exceptions import ImproperlyConfigured
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
+from apps.accounts.aktor import get_system_actor
 from apps.aspek_lainnya import katalog as katalog_lainnya
 from apps.aspek_lainnya import services as lainnya_services
 from apps.export_pdf import services as export_services
@@ -103,17 +102,10 @@ class Command(BaseCommand):
     help = "Seed data demo SINTETIS (tanpa Excel, tanpa data nyata, tanpa Tesseract). Idempotent."
 
     def add_arguments(self, parser):
-        parser.add_argument("--username", default=os.environ.get("DEMO_ADMIN_USERNAME", ""), help="Admin pembuat data (default: DEMO_ADMIN_USERNAME).")
         parser.add_argument("--periode", type=int, default=None, help="Periode (tahun); default tahun berjalan.")
 
     def handle(self, *args, **options):
-        username = (options["username"] or "").strip()
-        if not username:
-            raise CommandError("Admin belum ditentukan: set DEMO_ADMIN_USERNAME atau gunakan --username (jalankan ensure_demo_admin dahulu).")
-        User = get_user_model()
-        admin = User.objects.filter(**{User.USERNAME_FIELD: username, "is_staff": True}).first()
-        if admin is None:
-            raise CommandError(f"Admin '{username}' tidak ditemukan atau bukan staff. Jalankan ensure_demo_admin terlebih dahulu.")
+        admin = get_system_actor()  # aktor audit: user internal `system-demo` (tanpa login)
         periode = options["periode"] or timezone.localdate().year
 
         wilayah, _ = Wilayah.objects.get_or_create(nama=NAMA_WILAYAH)

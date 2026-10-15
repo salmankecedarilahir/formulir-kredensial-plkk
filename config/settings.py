@@ -99,8 +99,6 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
-    # Semua halaman wajib login sebagai admin, kecuali yang ditandai @login_not_required.
-    "apps.accounts.middleware.AdminRequiredMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -144,11 +142,9 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Autentikasi
 # ---------------------------------------------------------------------------
 
+# Aplikasi TIDAK memiliki login/logout pengguna (demo tanpa autentikasi; lihat README "Tanpa autentikasi").
+# django.contrib.auth + custom User tetap terpasang: dipakai sebagai framework internal (route /admin/ TIDAK dipasang) dan sebagai user audit internal `system-demo` (apps/accounts/aktor.py).
 AUTH_USER_MODEL = "accounts.User"
-
-LOGIN_URL = "accounts:login"
-LOGIN_REDIRECT_URL = "kredensial:dashboard"
-LOGOUT_REDIRECT_URL = "accounts:login"
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
@@ -193,7 +189,7 @@ KREDENSIAL_IZINKAN_BELUM_DIVERIFIKASI = env_bool("KREDENSIAL_IZINKAN_BELUM_DIVER
 #
 # Seluruh dokumen disimpan di folder storage/ (tidak masuk Git). Dokumen
 # kredensial bersifat sensitif sehingga MEDIA_URL sengaja TIDAK disajikan
-# secara publik di urls.py; unduhan hanya lewat view yang wajib login admin
+# secara publik di urls.py; unduhan hanya lewat view aplikasi (tanpa login; lihat README)
 # (apps/documents/views.py). Subfolder dibuat otomatis saat upload pertama.
 # ---------------------------------------------------------------------------
 

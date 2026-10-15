@@ -65,7 +65,7 @@
     {% endfor %}
     {% if aspek.nilai_aspek_c is not None %}
       <p class="field__help">Tercatat saat Simpan &amp; Lanjutkan terakhir: <strong>{{ aspek.nilai_aspek_c }}</strong>
-        ({{ aspek.dinilai_pada|date:"d M Y H:i" }}{% if aspek.dinilai_oleh %} oleh {{ aspek.dinilai_oleh.get_username }}{% endif %}).</p>
+        ({{ aspek.dinilai_pada|date:"d M Y H:i" }}{% if aspek.dinilai_oleh %} oleh Sistem{% endif %}).</p>
     {% endif %}
     <p class="field__help">Nilai di halaman ini dihitung dari jawaban yang sudah disimpan. Ini subtotal bagian Aspek Lainnya
       saja; pembobotan, total nilai akhir, dan persentase kredensial dihitung pada halaman Review.</p>
@@ -77,7 +77,7 @@
         <summary>Riwayat penyimpanan ({{ log|length }} terakhir)</summary>
         <ul class="riwayat">
           {% for l in log %}
-            <li>{{ l.pada|date:"d M Y H:i" }} &middot; {{ l.get_aksi_display }}{% if l.oleh %} oleh {{ l.oleh.get_username }}{% endif %}
+            <li>{{ l.pada|date:"d M Y H:i" }} &middot; {{ l.get_aksi_display }}{% if l.oleh %} oleh Sistem{% endif %}
               &middot; {{ l.perubahan|length }} butir berubah{% if l.nilai_aspek_c is not None %} &middot; Nilai (c) {{ l.nilai_aspek_c }}{% endif %}</li>
           {% endfor %}
         </ul>

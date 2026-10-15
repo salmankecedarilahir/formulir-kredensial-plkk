@@ -2,13 +2,14 @@
 
 Kepemilikan selalu dari URL (kredensial dicari dengan pk di URL; lain -> 404). Nilai
 kredensial atau skor pada body POST tidak pernah dibaca; hanya kode jawaban per butir.
-Middleware mewajibkan login admin.
+Tanpa autentikasi pengguna (aplikasi demo).
 """
 
 from django.contrib import messages
 from django.shortcuts import redirect, render
 from django.views import View
 
+from apps.accounts.aktor import get_system_actor
 from apps.kredensial.steps import susun_langkah
 from apps.kredensial.views import AKSI_DRAFT, AKSI_LANJUT, _ambil_kredensial, tolak_bila_formulir_terkunci
 from apps.scoring import aspek_lainnya as aturan
@@ -83,7 +84,7 @@ class AspekLainnyaView(View):
         form = AspekLainnyaForm(request.POST, aspek=aspek, lengkap=lanjut)
         if form.is_valid():
             try:
-                services.simpan_aspek_lainnya(kredensial, form.jawaban(), oleh=request.user, lengkap=lanjut)
+                services.simpan_aspek_lainnya(kredensial, form.jawaban(), oleh=get_system_actor(), lengkap=lanjut)
             except services.AspekLainnyaTidakValid as exc:  # lapis kedua: aturan dicek ulang di service
                 for kode, pesan in exc.errors.items():
                     form.add_error(kode if kode in form.fields else None, pesan)

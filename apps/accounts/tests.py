@@ -1,49 +1,91 @@
+"""Aplikasi demo TANPA autentikasi: tidak ada login/logout, aktor audit = user internal `system-demo`."""
+
 from django.contrib.auth import get_user_model
-from django.test import TestCase
-from django.urls import reverse
+from django.test import Client, SimpleTestCase, TestCase
+from django.urls import NoReverseMatch, reverse
+
+from apps.accounts.aktor import NAMA_AKTOR_SISTEM, USERNAME_AKTOR_SISTEM, get_system_actor, nama_tampil
+from apps.faskes.models import Faskes, Wilayah
+from apps.kredensial.models import Kredensial
 
 User = get_user_model()
 
 
-class AutentikasiAdminTests(TestCase):
-    @classmethod
-    def setUpTestData(cls):
-        cls.admin = User.objects.create_user("admin", password="rahasia-123", is_staff=True)
-        cls.bukan_admin = User.objects.create_user("biasa", password="rahasia-123", is_staff=False)
-
-    def test_halaman_login_bisa_dibuka_tanpa_login(self):
-        response = self.client.get(reverse("accounts:login"))
+class TanpaAutentikasiTests(TestCase):
+    def test_root_langsung_dashboard_tanpa_login(self):
+        response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Masuk")
+        self.assertTemplateUsed(response, "kredensial/dashboard.html")
+        self.assertEqual(response.request["PATH_INFO"], "/")
 
-    def test_halaman_lain_mengarah_ke_login_jika_belum_login(self):
-        for url in [reverse("kredensial:dashboard"), reverse("kredensial:baru")]:
-            response = self.client.get(url)
-            self.assertRedirects(response, f"{reverse('accounts:login')}?next={url}", fetch_redirect_response=False)
-
-    def test_admin_dapat_login_dan_diarahkan_ke_dashboard(self):
-        response = self.client.post(
-            reverse("accounts:login"), {"username": "admin", "password": "rahasia-123"}
-        )
-        self.assertRedirects(response, reverse("kredensial:dashboard"))
-
-    def test_user_non_admin_tidak_dapat_login(self):
-        response = self.client.post(
-            reverse("accounts:login"), {"username": "biasa", "password": "rahasia-123"}
-        )
+    def test_dashboard_tanpa_session_cookie(self):
+        response = Client().get(reverse("kredensial:dashboard"))
         self.assertEqual(response.status_code, 200)
-        self.assertFalse(response.context["form"].is_valid())
-        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertNotIn("sessionid", response.cookies)
 
-    def test_sesi_user_non_admin_dikeluarkan(self):
-        self.client.force_login(self.bukan_admin)
-        response = self.client.get(reverse("kredensial:dashboard"))
-        self.assertEqual(response.status_code, 302)
-        self.assertTrue(response.url.startswith(reverse("accounts:login")))
-        self.assertNotIn("_auth_user_id", self.client.session)
+    def test_halaman_utama_tanpa_login_200(self):
+        for nama in ("kredensial:dashboard", "kredensial:baru"):
+            with self.subTest(nama=nama):
+                self.assertEqual(self.client.get(reverse(nama)).status_code, 200)
 
-    def test_logout(self):
-        self.client.force_login(self.admin)
-        response = self.client.post(reverse("accounts:logout"))
-        self.assertRedirects(response, reverse("accounts:login"))
-        self.assertNotIn("_auth_user_id", self.client.session)
+    def test_tidak_ada_route_login_logout_aplikasi(self):
+        for nama in ("accounts:login", "accounts:logout"):
+            with self.subTest(nama=nama), self.assertRaises(NoReverseMatch):
+                reverse(nama)
+        for url in ("/accounts/login/", "/accounts/logout/"):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_admin_django_tidak_dipasang_404(self):
+        for url in ("/admin/", "/admin/login/", "/admin/logout/", "/admin/anything/"):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 404)
+        with self.assertRaises(NoReverseMatch):
+            reverse("admin:login")
+
+    def test_ui_tanpa_login_logout_username_dan_tautan_admin(self):
+        html = self.client.get("/").content.decode()
+        for terlarang in ("Keluar", "Logout", "logout", "Masuk", "Username", "Password", "/admin/", "Admin Data"):
+            with self.subTest(terlarang=terlarang):
+                self.assertNotIn(terlarang, html)
+
+    def test_aktor_sistem_tetap_ada_setelah_admin_dilepas(self):
+        self.assertEqual(get_system_actor().get_username(), USERNAME_AKTOR_SISTEM)
+
+    def test_csrf_tetap_aktif(self):
+        klien = Client(enforce_csrf_checks=True)
+        response = klien.post(reverse("kredensial:baru"), {"wilayah": "1"})
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(Kredensial.objects.count(), 0)
+
+
+class AktorSistemTests(TestCase):
+    def test_dibuat_sekali_idempotent(self):
+        a = get_system_actor()
+        b = get_system_actor()
+        self.assertEqual(a.pk, b.pk)
+        self.assertEqual(User.objects.filter(username=USERNAME_AKTOR_SISTEM).count(), 1)
+
+    def test_tidak_dapat_login_dan_bukan_staff(self):
+        user = get_system_actor()
+        self.assertFalse(user.is_active)
+        self.assertFalse(user.is_staff or user.is_superuser)
+        self.assertFalse(user.has_usable_password())
+        self.assertFalse(Client().login(username=USERNAME_AKTOR_SISTEM, password=""))
+
+    def test_tidak_membuat_user_per_request(self):
+        wilayah = Wilayah.objects.create(nama="DKI JAKARTA")
+        faskes = Faskes.objects.create(wilayah=wilayah, kode_faskes="K001", nama_faskes="RS Alfa")
+        for periode in (2026, 2027, 2028):
+            response = self.client.post(reverse("kredensial:baru"), {"wilayah": wilayah.pk, "faskes": faskes.pk, "periode": periode})
+            self.assertEqual(response.status_code, 302)
+        self.assertEqual(Kredensial.objects.count(), 3)
+        self.assertEqual(User.objects.count(), 1)
+        self.assertEqual({k.dibuat_oleh for k in Kredensial.objects.all()}, {get_system_actor()})
+
+
+class NamaTampilTests(SimpleTestCase):
+    def test_nama_tampil(self):
+        self.assertEqual(nama_tampil(None), "")
+        self.assertEqual(nama_tampil(User(username=USERNAME_AKTOR_SISTEM)), NAMA_AKTOR_SISTEM)
+        self.assertEqual(nama_tampil(User(username="budi")), "budi")

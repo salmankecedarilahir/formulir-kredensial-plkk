@@ -4,6 +4,14 @@ Dokumen ini menjelaskan **persiapan** deployment demo. Repositori ini sudah siap
 **belum ada** database Neon, store Blob, project Vercel, maupun deploy. Semua langkah provisioning di bawah dijalankan
 manual pada tahap berikutnya, hanya setelah disetujui.
 
+> ## ⚠️ Deployment TANPA autentikasi
+>
+> Aplikasi **tidak punya login**. URL root langsung membuka Dashboard, dan **siapa pun yang mengetahui URL dapat melihat
+> data, membuat/mengubah kredensial, serta generate/unduh/upload dokumen**. Deployment ini **hanya untuk demo/internal**
+> dengan data sintetis; **bukan untuk produksi/data sensitif** tanpa lapisan akses eksternal (Vercel Deployment
+> Protection, VPN/IP allowlist, atau proxy SSO). Blob tetap **private**: file hanya disajikan lewat view aplikasi,
+> URL/token Blob tidak pernah diekspos.
+
 > Demo ini memakai **data sintetis/fiktif**. Dataset klaim (`data/raw/`) dan dokumen rumah sakit nyata **tidak** boleh
 > ikut deployment (lihat `.gitignore` dan `.vercelignore`).
 
@@ -31,7 +39,7 @@ yang berganti, lewat satu pintu `apps.documents.storage.penyimpanan_dokumen()`.
 ### Blob private
 
 - Semua objek dibuat dengan `access="private"`: **tidak ada URL publik** (`url()` ditolak). File hanya bisa dibuka lewat
-  view unduh aplikasi yang wajib login admin dan memeriksa kepemilikan kredensial (`Cache-Control: no-store, private`).
+  view unduh aplikasi (tanpa login) yang memeriksa kepemilikan kredensial (`Cache-Control: no-store, private`).
 - SDK Python `vercel` hanya mendukung **token statis** `BLOB_READ_WRITE_TOKEN` (tidak ada OIDC seperti SDK JavaScript).
   Token itu rahasia: simpan hanya sebagai environment variable Vercel (ditandai sensitive), jangan di-commit, jangan di log.
 - `get` membaca seluruh isi file ke memori. Dengan batas upload 4 MB dan PDF hasil export berukuran kecil, ini aman.
@@ -77,7 +85,7 @@ PDF bertanda tangan hasil scan yang lebih besar harus dikompres dulu pada demo i
 | `CSRF_TRUSTED_ORIGINS` | domain kustom saja | mis. `https://demo.contoh.example` (dengan skema) |
 | `DJANGO_DEBUG` | tidak | jangan diset. Di Vercel DEBUG otomatis mati; pada `VERCEL_ENV=production` DEBUG dipaksa mati walau variabel ini `True` |
 | `DJANGO_LOG_LEVEL` | tidak | default `INFO` |
-| `DEMO_ADMIN_USERNAME` / `DEMO_ADMIN_PASSWORD` | hanya saat menjalankan `ensure_demo_admin` | **tidak perlu** disimpan di Vercel; cukup di shell lokal saat menjalankan perintah |
+| `DEMO_ADMIN_USERNAME` / `DEMO_ADMIN_PASSWORD` | tidak dipakai: `/admin/` tidak dipasang (404), `ensure_demo_admin` tidak diperlukan | **tidak perlu** disimpan di Vercel; tidak dibutuhkan untuk menjalankan aplikasi maupun `seed_demo` |
 
 Pengaturan keamanan otomatis di Vercel: `SECURE_PROXY_SSL_HEADER` (`X-Forwarded-Proto`), `SESSION_COOKIE_SECURE`,
 `CSRF_COOKIE_SECURE`, `SESSION_COOKIE_HTTPONLY`. Tidak ada `SECRET_KEY` bawaan di produksi: tanpa `DJANGO_SECRET_KEY`
@@ -110,27 +118,25 @@ sehingga `check --deploy` hanya melaporkan `security.W004` dan `security.W008`.
    $env:DOKUMEN_STORAGE     = "blob"
    $env:BLOB_READ_WRITE_TOKEN = "<token>"                  # seed_demo menulis PDF ke Blob
    $env:OCR_DINONAKTIFKAN   = "1"
-   $env:DEMO_ADMIN_USERNAME = "<username>"
-   $env:DEMO_ADMIN_PASSWORD = "<password kuat>"            # tidak ada nilai bawaan
 
    .\.venv\Scripts\python.exe manage.py migrate
-   .\.venv\Scripts\python.exe manage.py ensure_demo_admin
    .\.venv\Scripts\python.exe manage.py seed_demo
    ```
 
-   - `ensure_demo_admin`: membuat/memperbarui admin (staff + superuser), idempotent, password divalidasi dan tidak pernah dicetak.
+   - Tidak ada akun admin yang perlu dibuat: aktor audit adalah user internal `system-demo` (tidak aktif, tanpa password
+     yang dapat dipakai) yang dibuat otomatis saat pertama dibutuhkan. `/admin/` **tidak dipasang** (`/admin/` dan `/admin/login/` → 404), sehingga `ensure_demo_admin` tidak diperlukan.
    - `seed_demo`: idempotent; membuat wilayah **"DEMO (Data Fiktif)"** dan 5 faskes fiktif, lalu tiga kredensial:
      **A** (DEMO-001) belum lengkap · **B** (DEMO-002) siap export (belum ada export) · **C** (DEMO-003) selesai dengan
      arsip dua versi export dan PDF "bertanda tangan" **simulasi** (halaman bertuliskan *SIMULASI DEMO — BUKAN TANDA
      TANGAN ASLI*). Tidak membaca Excel, tidak butuh Tesseract.
-5. Hapus variabel sementara dari shell (`Remove-Item Env:DEMO_ADMIN_PASSWORD`, dst.), lalu deploy.
+5. Hapus variabel sementara dari shell (`Remove-Item Env:BLOB_READ_WRITE_TOKEN`, dst.), lalu deploy.
 
 ## 5. Checklist akseptansi online (setelah provisioning dan deploy)
 
-- [ ] Halaman login tampil dengan CSS; HTTP dialihkan ke HTTPS; cookie `sessionid`/`csrftoken` berstatus Secure.
-- [ ] Login admin demo berhasil (tidak ada error CSRF); tanpa login semua halaman mengarah ke login.
+- [ ] Membuka `/` langsung menampilkan Dashboard dengan CSS (tanpa halaman login, tanpa tombol Keluar); HTTP dialihkan ke HTTPS; cookie `csrftoken` berstatus Secure.
+- [ ] Jendela incognito baru juga langsung masuk Dashboard; tidak ada error CSRF saat membuat/menyimpan data.
 - [ ] Dashboard menampilkan tiga kredensial demo (A, B, C) dengan status benar; arsip C berisi v1 dan v2.
-- [ ] Unduh PDF export v1/v2 dan PDF bertanda tangan simulasi berhasil (login), dan **gagal** tanpa login.
+- [ ] Unduh PDF export v1/v2 dan PDF bertanda tangan simulasi berhasil tanpa login (di-stream aplikasi; tanpa URL/token Blob).
 - [ ] Generate PDF baru untuk B berhasil (template resmi ditemukan di runtime; file muncul di store Blob, **private**).
 - [ ] Upload PDF bertanda tangan ≤ 4 MB berhasil → status kredensial B menjadi selesai.
 - [ ] Upload > 4 MB ditolak dengan pesan "melebihi batas 4 MB" (atau 413 platform bila > 4,5 MB).
@@ -143,7 +149,7 @@ sehingga `check --deploy` hanya melaporkan `security.W004` dan `security.W008`.
 
 - Aplikasi: Vercel → Deployments → promosikan deployment sebelumnya (atau *Instant Rollback*). Tidak ada migrasi baru
   pada rilis ini sehingga rollback kode tidak membutuhkan perubahan skema.
-- Data demo: karena sintetis, cukup buat ulang database Neon (atau branch) lalu ulangi `migrate`, `ensure_demo_admin`,
+- Data demo: karena sintetis, cukup buat ulang database Neon (atau branch) lalu ulangi `migrate` dan
   `seed_demo`. Objek Blob yatim (mis. kegagalan di tengah seed) hanya berupa file tanpa baris dan aman dihapus.
 - Kembali ke lokal kapan saja: tanpa `DATABASE_URL`/`DOKUMEN_STORAGE` aplikasi memakai SQLite + folder `storage/`.
 

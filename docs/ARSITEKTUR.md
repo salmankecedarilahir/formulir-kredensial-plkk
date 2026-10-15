@@ -20,7 +20,7 @@ bagaimana fitur berikutnya akan menempel tanpa perubahan arsitektur besar. Bagia
 ## 2. Alur utama & status kredensial
 
 ```
-Login admin → Dashboard → Buat Kredensial Baru (wilayah → faskes → kode otomatis → periode)
+Dashboard (tanpa login) → Buat Kredensial Baru (wilayah → faskes → kode otomatis → periode)
   → Identitas PLKK → Aspek Legalitas → Aspek SDM → Aspek Sarana & Prasarana → Aspek Lainnya
   → Review → Perhitungan nilai → Export PDF resmi → Cetak & tanda tangan offline
   → Upload PDF bertanda tangan → Arsip/riwayat
@@ -69,7 +69,7 @@ Transisi status dijalankan oleh fungsi service di `apps/kredensial/services.py`
 | App | Sekarang | Rencana |
 |---|---|---|
 | `core` | `TimeStampedModel` | utilitas bersama |
-| `accounts` | custom `User`, login/logout, `AdminRequiredMiddleware` | role RS/BPJS bila dibutuhkan |
+| `accounts` | custom `User` (Django admin internal + aktor audit sistem `system-demo`, `aktor.py`); **tanpa login/logout** | autentikasi/role RS/BPJS bila dibutuhkan |
 | `faskes` | `Wilayah`, `Faskes` (+ klasifikasi cakupan RS), API dropdown, `import_faskes` | wilayah lain di Indonesia (cukup import) |
 | `kredensial` | `Kredensial` (snapshot, versi), `IdentitasPLKK`, `IdentitasPemilik`, `AspekLegalitas`, services, aturan legalitas, stepper, dashboard, halaman identitas & legalitas | aspek sarana/lainnya, review, transisi status berikutnya |
 | `documents` | `Dokumen` (jenis Izin Operasional, SIP, Daftar Dokter Aktif), `HasilEkstraksi`, `VerifikasiDokumen`, validasi upload, storage privat, workflow & view dokumen, system check template PDF | export PDF (overlay), PDF bertanda tangan |
@@ -533,7 +533,7 @@ tercatat di `Dokumen.diupload_oleh/diupload_pada`.
 - Butir 3–8 tidak pernah diisi dari Identitas; NPWP/dokter/jenis hanya tampil sebagai referensi.
 - Legalitas tidak mengubah status kredensial (DRAFT → IN_PROGRESS tetap milik Identitas).
 
-**Keamanan & privasi.** Semua view wajib admin (middleware). URL dokumen bersarang di bawah
+**Keamanan & privasi.** Tanpa autentikasi pengguna (aplikasi demo; lihat README). URL dokumen bersarang di bawah
 kredensial dan dokumen dicari dengan `pk` **dan** `kredensial` (lain → 404); nilai kredensial di
 body POST tidak dibaca. Storage `PenyimpananDokumenPrivat` tidak punya URL publik; unduh lewat
 `documents:unduh` (`Cache-Control: no-store`, `nosniff`, content-type dari tipe hasil deteksi).
@@ -669,7 +669,7 @@ tidak ada NEEDS_REVIEW; Nilai Aspek (b) dihitung ulang di server lalu dicatat (`
 Lanjutkan" kini menuju halaman Sarpras (aturan SDM tidak berubah). Kredensial lama mendapat baris kosong
 lewat migrasi `sarpras.0002`; `buat_kredensial` membuatnya untuk kredensial baru.
 
-**Keamanan.** Admin-only (middleware). Kredensial dari URL (`/kredensial/<pk>/sarana-prasarana/`, lain → 404);
+**Keamanan.** Tanpa autentikasi pengguna (aplikasi demo). Kredensial dari URL (`/kredensial/<pk>/sarana-prasarana/`, lain → 404);
 field POST di luar katalog (id kredensial, nilai/skor) tidak dibaca; kode pilihan di luar pilihan butir
 ditolak ("Pilihan tidak valid."), juga saat Simpan Draft. Kredensial di luar DRAFT/IN_PROGRESS dikunci.
 Admin Django hanya-baca. Audit: `LogSarpras` append-only (perubahan lama → baru, nilai, siapa, kapan).
@@ -711,7 +711,7 @@ wajib, tidak ada NEEDS_REVIEW; nilai c dihitung ulang di server lalu dicatat (`n
 Sarpras "Simpan & Lanjutkan" kini menuju halaman Aspek Lainnya (aturan Sarpras tidak berubah). Kredensial lama
 mendapat baris kosong lewat migrasi `aspek_lainnya.0002`; `buat_kredensial` membuatnya untuk kredensial baru.
 
-**Keamanan.** Admin-only (middleware). Kredensial dari URL (`/kredensial/<pk>/aspek-lainnya/`, lain → 404);
+**Keamanan.** Tanpa autentikasi pengguna (aplikasi demo). Kredensial dari URL (`/kredensial/<pk>/aspek-lainnya/`, lain → 404);
 field POST di luar katalog (id kredensial, nilai/skor/subtotal) tidak dibaca; kode pilihan di luar pilihan butir
 dan lebih dari satu nilai untuk satu butir ditolak ("Pilihan tidak valid."), juga saat Simpan Draft. Kredensial
 di luar DRAFT/IN_PROGRESS dikunci (view mengalihkan ke ringkasan, service menolak). Admin Django hanya-baca.
@@ -754,7 +754,7 @@ pada tahap export). Review tetap dapat dibuka pada status terkunci (tanpa tautan
 **Navigasi.** Stepper: langkah Review tersedia ("Siap dinilai" bila FINAL); Aspek Lainnya "Simpan & Lanjutkan" menuju
 Review ("Data Aspek Lainnya berhasil disimpan. Lanjutkan ke Review."); ringkasan kredensial menautkan Review.
 
-**Keamanan.** Admin-only (middleware); kredensial dari URL (tidak ada → 404); hanya GET (metode lain → 405); tidak
+**Keamanan.** Tanpa autentikasi pengguna (aplikasi demo); kredensial dari URL (tidak ada → 404); hanya GET (metode lain → 405); tidak
 ada nilai yang dibaca dari request; GET tidak menulis ke database.
 
 ## 19. Dokumen akhir: export PDF resmi, PDF bertanda tangan, arsip (Tahap 8)
@@ -816,7 +816,7 @@ ditolak), 1 s.d. `PDF_BERTANDA_TANGAN_MAKS_HALAMAN` halaman. Semua sebelum menul
 jumlah halaman ≠ PDF export, file identik dengan PDF export, identik dengan revisi sebelumnya, versi bukan yang terbaru.
 Keaslian tanda tangan tidak diperiksa.
 
-**Keamanan.** Admin-only (middleware). URL: `/kredensial/<pk>/dokumen-akhir/generate/` (POST),
+**Keamanan.** Tanpa autentikasi pengguna (aplikasi demo). URL: `/kredensial/<pk>/dokumen-akhir/generate/` (POST),
 `v<versi>/unduh/`, `v<versi>/bertanda-tangan/upload/` (POST), `v<versi>/bertanda-tangan/r<revisi>/unduh/`; export dicari
 dengan kredensial **dan** versi, PDF bertanda tangan dengan export **dan** revisi (lain → 404). Body POST tidak dibaca untuk
 nilai/versi/kredensial. File di storage privat tanpa URL publik, nama UUID (nama dari user hanya metadata), unduh dengan

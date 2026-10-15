@@ -83,7 +83,7 @@
             {% for h in b.histori %}
               <li>
                 <a href="{% url 'documents:unduh' kredensial.pk h.pk %}" target="_blank" rel="noopener">{{ h.nama_file_asli }}</a>
-                <span class="muted">&middot; diupload {{ h.diupload_pada|date:"d M Y H:i" }}{% if h.diupload_oleh %} oleh {{ h.diupload_oleh.get_username }}{% endif %}
+                <span class="muted">&middot; diupload {{ h.diupload_pada|date:"d M Y H:i" }}{% if h.diupload_oleh %} oleh Sistem{% endif %}
                   &middot; digantikan {{ h.diganti_pada|date:"d M Y H:i" }} &middot; {{ h.get_status_verifikasi_display }}</span>
               </li>
             {% endfor %}
