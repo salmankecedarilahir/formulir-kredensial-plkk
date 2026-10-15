@@ -40,8 +40,9 @@ code { background: #eef2f6; padding: .1rem .3rem; border-radius: 4px; font-size:
 /* Topbar */
 .topbar { background: var(--primary); color: #fff; }
 .topbar__inner { display: flex; align-items: center; gap: 1.5rem; min-height: 56px; flex-wrap: wrap; }
-.brand { color: #fff; font-weight: 700; text-decoration: none; }
-.brand span { font-weight: 400; opacity: .85; }
+.brand { display: inline-flex; align-items: center; gap: .7rem; color: #fff; font-weight: 700; text-decoration: none; }
+.brand__logo { height: 36px; width: auto; flex: none; display: block; } /* rasio asli 1280x297 dipertahankan */
+.brand__text span { font-weight: 400; opacity: .85; }
 .nav { display: flex; gap: 1rem; flex: 1; flex-wrap: wrap; }
 .nav a { color: #fff; text-decoration: none; opacity: .9; }
 .nav a:hover { opacity: 1; text-decoration: underline; }
@@ -337,7 +338,8 @@ input[type="file"]::file-selector-button {
 
   /* Header: merek di baris pertama, menu di bawahnya; tautan menu cukup besar untuk disentuh. */
   .topbar__inner { gap: 0 1rem; min-height: 0; padding-top: .35rem; padding-bottom: .1rem; }
-  .brand { display: inline-flex; align-items: center; gap: .3em; min-height: 44px; }
+  .brand { gap: .55rem; min-height: 44px; }
+  .brand__logo { height: 28px; }
   .nav { flex: 1 1 100%; gap: 0 1.25rem; }
   .nav a { display: inline-flex; align-items: center; min-height: 44px; }
 

@@ -104,3 +104,12 @@ class TabelKartuTests(DataUjiMixin, TestCase):
 
     def test_review(self):
         self.assertSemuaSelBerlabel(reverse("kredensial:review", args=[self.kredensial.pk]))
+
+
+class LogoNavbarTests(TestCase):
+    def test_logo_bpjs_di_brand_navbar(self):
+        html = self.client.get(reverse("kredensial:dashboard")).content.decode()
+        self.assertIn("/static/images/bpjs-ketenagakerjaan-logo.webp", html)
+        self.assertIn('alt="BPJS Ketenagakerjaan"', html)
+        self.assertEqual(html.count('class="brand"'), 1)  # logo + nama dalam satu link, tanpa link ganda
+        self.assertTrue((CSS.parents[1] / "images" / "bpjs-ketenagakerjaan-logo.webp").is_file())

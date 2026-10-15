@@ -10,7 +10,10 @@
 <body>
   <header class="topbar">
     <div class="container topbar__inner">
-      <a class="brand" href="{% url 'kredensial:dashboard' %}">Kredensial PLKK <span>Rumah Sakit</span></a>
+      <a class="brand" href="{% url 'kredensial:dashboard' %}">
+        <img class="brand__logo" src="{% static 'images/bpjs-ketenagakerjaan-logo.webp' %}" alt="BPJS Ketenagakerjaan" width="1280" height="297">
+        <span class="brand__text">Kredensial PLKK <span>Rumah Sakit</span></span>
+      </a>
       <nav class="nav" aria-label="Navigasi utama">
         <a href="{% url 'kredensial:dashboard' %}">Dashboard</a>
         <a href="{% url 'kredensial:baru' %}">Buat Kredensial Baru</a>
