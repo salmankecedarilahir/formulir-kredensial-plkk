@@ -113,3 +113,9 @@ class LogoNavbarTests(TestCase):
         self.assertIn('alt="BPJS Ketenagakerjaan"', html)
         self.assertEqual(html.count('class="brand"'), 1)  # logo + nama dalam satu link, tanpa link ganda
         self.assertTrue((CSS.parents[1] / "images" / "bpjs-ketenagakerjaan-logo.webp").is_file())
+
+    def test_logo_memiliki_latar_putih_agar_terbaca(self):
+        css = CSS.read_text(encoding="utf-8")
+        blok = css[css.index(".brand__logo {"):].split("}")[0]
+        self.assertIn("background: #fff", blok)
+        self.assertIn("width: auto", blok)  # rasio asli terjaga
