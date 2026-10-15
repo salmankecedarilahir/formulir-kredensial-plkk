@@ -3,7 +3,7 @@
 import re
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from apps.accounts.aktor import get_system_actor
@@ -314,6 +314,7 @@ class KeamananAspekLainnyaTests(AspekLainnyaViewTestBase):
         self.assertEqual(self.muat().standar_pelayanan, BELUM)
         self.assertFalse(LogAspekLainnya.objects.exists())
 
+    @override_settings(ROOT_URLCONF="apps.core.tests.urls_admin")
     def test_admin_django_hanya_baca(self):
         root = get_user_model().objects.create_superuser("root", password="x")
         self.client.force_login(root)

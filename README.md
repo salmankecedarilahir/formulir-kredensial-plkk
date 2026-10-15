@@ -84,9 +84,8 @@ python -m venv .venv
 .\.venv\Scripts\python.exe manage.py runserver
 ```
 
-Buka <http://127.0.0.1:8000/>: langsung tampil Dashboard (tanpa login). Django admin internal tetap ada di
-<http://127.0.0.1:8000/admin/> (login staff bawaan Django; opsional, **tidak ditautkan** di UI; buat akun dengan
-`createsuperuser` bila perlu).
+Buka <http://127.0.0.1:8000/>: langsung tampil Dashboard (tanpa login). Route `/admin/` **tidak dipasang** (`/admin/` dan `/admin/login/` → 404): tidak ada halaman login apa pun.
+`django.contrib.admin/auth` dan model `User` tetap terpasang sebagai framework internal (tanpa tabel/migrasi baru).
 
 ---
 
@@ -487,8 +486,8 @@ pooler PostgreSQL serverless.
 upload, PDF hasil export, PDF bertanda tangan) ke Blob **private** tanpa URL publik; `OCR_DINONAKTIFKAN=1` mematikan
 OCR secara eksplisit (PDF digital tetap terbaca, dokumen scan/foto diisi manual); batas upload diturunkan ke 4 MB
 lewat `DOKUMEN_UKURAN_MAKS_MB` / `PDF_BERTANDA_TANGAN_UKURAN_MAKS_MB`. Data demo dibuat oleh
-`manage.py seed_demo` (sintetis, tidak membaca Excel; aktor audit = `system-demo`). `ensure_demo_admin` hanya untuk
-akun Django admin internal (opsional).
+`manage.py seed_demo` (sintetis, tidak membaca Excel; aktor audit = `system-demo`). `ensure_demo_admin` tidak lagi
+berguna selama `/admin/` tidak dipasang (disimpan untuk kemungkinan pemasangan ulang).
 
 > Batasan yang diketahui (hanya relevan untuk **SQLite lokal**): penulisan serempak dari beberapa proses/tab dapat
 > memunculkan `database is locked`. Deployment demo memakai PostgreSQL sehingga tidak terdampak.
@@ -500,5 +499,5 @@ akun Django admin internal (opsional).
   view unduh aplikasi (tanpa login) yang memeriksa kepemilikan kredensial. Nama file di disk
   berupa UUID (nama file asli hanya metadata tampilan). Folder dibuat otomatis saat upload pertama.
 - OCR berjalan lokal; teks dokumen tidak ditulis ke log.
-- **Tidak ada autentikasi pengguna** (lihat peringatan di atas). `/admin/` (Django admin) tetap memakai login staff bawaan Django.
+- **Tidak ada autentikasi pengguna** (lihat peringatan di atas). `/admin/` tidak dipasang (404); tidak ada halaman login yang dapat diakses.
 - CSRF aktif; semua mutasi POST-only; skor/status/kepemilikan tidak pernah dipercaya dari body POST.

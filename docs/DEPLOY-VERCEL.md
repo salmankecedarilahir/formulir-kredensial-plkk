@@ -85,7 +85,7 @@ PDF bertanda tangan hasil scan yang lebih besar harus dikompres dulu pada demo i
 | `CSRF_TRUSTED_ORIGINS` | domain kustom saja | mis. `https://demo.contoh.example` (dengan skema) |
 | `DJANGO_DEBUG` | tidak | jangan diset. Di Vercel DEBUG otomatis mati; pada `VERCEL_ENV=production` DEBUG dipaksa mati walau variabel ini `True` |
 | `DJANGO_LOG_LEVEL` | tidak | default `INFO` |
-| `DEMO_ADMIN_USERNAME` / `DEMO_ADMIN_PASSWORD` | opsional, hanya saat menjalankan `ensure_demo_admin` (akun Django admin internal `/admin/`) | **tidak perlu** disimpan di Vercel; tidak dibutuhkan untuk menjalankan aplikasi maupun `seed_demo` |
+| `DEMO_ADMIN_USERNAME` / `DEMO_ADMIN_PASSWORD` | tidak dipakai: `/admin/` tidak dipasang (404), `ensure_demo_admin` tidak diperlukan | **tidak perlu** disimpan di Vercel; tidak dibutuhkan untuk menjalankan aplikasi maupun `seed_demo` |
 
 Pengaturan keamanan otomatis di Vercel: `SECURE_PROXY_SSL_HEADER` (`X-Forwarded-Proto`), `SESSION_COOKIE_SECURE`,
 `CSRF_COOKIE_SECURE`, `SESSION_COOKIE_HTTPONLY`. Tidak ada `SECRET_KEY` bawaan di produksi: tanpa `DJANGO_SECRET_KEY`
@@ -124,9 +124,7 @@ sehingga `check --deploy` hanya melaporkan `security.W004` dan `security.W008`.
    ```
 
    - Tidak ada akun admin yang perlu dibuat: aktor audit adalah user internal `system-demo` (tidak aktif, tanpa password
-     yang dapat dipakai) yang dibuat otomatis saat pertama dibutuhkan. `ensure_demo_admin` bersifat **opsional**, hanya bila
-     Django admin internal (`/admin/`) ingin dipakai (set `DEMO_ADMIN_USERNAME`/`DEMO_ADMIN_PASSWORD` di shell lokal;
-     idempotent, password divalidasi dan tidak pernah dicetak). `/admin/` tidak ditautkan dari UI.
+     yang dapat dipakai) yang dibuat otomatis saat pertama dibutuhkan. `/admin/` **tidak dipasang** (`/admin/` dan `/admin/login/` → 404), sehingga `ensure_demo_admin` tidak diperlukan.
    - `seed_demo`: idempotent; membuat wilayah **"DEMO (Data Fiktif)"** dan 5 faskes fiktif, lalu tiga kredensial:
      **A** (DEMO-001) belum lengkap · **B** (DEMO-002) siap export (belum ada export) · **C** (DEMO-003) selesai dengan
      arsip dua versi export dan PDF "bertanda tangan" **simulasi** (halaman bertuliskan *SIMULASI DEMO — BUKAN TANDA

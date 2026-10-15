@@ -1,7 +1,7 @@
 """Admin dokumen hanya-baca: aturan workflow & histori tidak dapat dilewati lewat Admin Data."""
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from apps.documents import services
@@ -11,6 +11,7 @@ from apps.kredensial.models import AspekLegalitas
 from .fixtures import DokumenTestMixin, unggah_pdf
 
 
+@override_settings(ROOT_URLCONF="apps.core.tests.urls_admin")
 class DokumenAdminTests(DokumenTestMixin, TestCase):
     def setUp(self):
         super().setUp()

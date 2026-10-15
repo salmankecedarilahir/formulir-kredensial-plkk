@@ -143,8 +143,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # ---------------------------------------------------------------------------
 
 # Aplikasi TIDAK memiliki login/logout pengguna (demo tanpa autentikasi; lihat README "Tanpa autentikasi").
-# django.contrib.auth + custom User tetap terpasang: dipakai Django admin internal (/admin/, login staff
-# bawaan admin) dan sebagai user audit internal `system-demo` (apps/accounts/aktor.py).
+# django.contrib.auth + custom User tetap terpasang: dipakai sebagai framework internal (route /admin/ TIDAK dipasang) dan sebagai user audit internal `system-demo` (apps/accounts/aktor.py).
 AUTH_USER_MODEL = "accounts.User"
 
 AUTH_PASSWORD_VALIDATORS = [

@@ -36,11 +36,21 @@ class TanpaAutentikasiTests(TestCase):
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, 404)
 
+    def test_admin_django_tidak_dipasang_404(self):
+        for url in ("/admin/", "/admin/login/", "/admin/logout/", "/admin/anything/"):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 404)
+        with self.assertRaises(NoReverseMatch):
+            reverse("admin:login")
+
     def test_ui_tanpa_login_logout_username_dan_tautan_admin(self):
         html = self.client.get("/").content.decode()
         for terlarang in ("Keluar", "Logout", "logout", "Masuk", "Username", "Password", "/admin/", "Admin Data"):
             with self.subTest(terlarang=terlarang):
                 self.assertNotIn(terlarang, html)
+
+    def test_aktor_sistem_tetap_ada_setelah_admin_dilepas(self):
+        self.assertEqual(get_system_actor().get_username(), USERNAME_AKTOR_SISTEM)
 
     def test_csrf_tetap_aktif(self):
         klien = Client(enforce_csrf_checks=True)

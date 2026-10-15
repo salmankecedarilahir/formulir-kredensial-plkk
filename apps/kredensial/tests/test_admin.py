@@ -1,5 +1,5 @@
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from apps.kredensial.models import Kredensial
@@ -7,6 +7,7 @@ from apps.kredensial.models import Kredensial
 from .base import DataUjiMixin
 
 
+@override_settings(ROOT_URLCONF="apps.core.tests.urls_admin")
 class KredensialAdminTests(DataUjiMixin, TestCase):
     def setUp(self):
         self.root = get_user_model().objects.create_superuser("root", password="x")
