@@ -2,6 +2,7 @@
 
 import logging
 
+import requests
 from authlib.integrations.base_client.errors import OAuthError
 from django.conf import settings
 from django.contrib.auth import login, logout
@@ -20,6 +21,7 @@ BACKEND_MODEL = "django.contrib.auth.backends.ModelBackend"
 PESAN_DOMAIN_DITOLAK = "Akun ini tidak diizinkan. Masuk memakai email @{domain}."
 PESAN_GAGAL = "Proses masuk dengan Google gagal atau dibatalkan. Silakan coba lagi."
 PESAN_AKUN_NONAKTIF = "Akun Anda dinonaktifkan. Hubungi administrator."
+PESAN_GOOGLE_TIDAK_TERJANGKAU = "Layanan Google tidak dapat dihubungi saat ini. Periksa koneksi internet lalu coba lagi."
 PESAN_BELUM_DIKONFIGURASI = "Login Google belum dikonfigurasi. Hubungi administrator."
 
 
@@ -56,7 +58,11 @@ def google_mulai(request):
     request.session[KUNCI_SESI_NEXT] = _next_aman(request, request.GET.get("next", ""))
     redirect_uri = settings.GOOGLE_OAUTH_REDIRECT_URI or request.build_absolute_uri(reverse("accounts:google_callback"))
     # hd = petunjuk agar Google hanya menampilkan akun domain ini; kepastian tetap dicek di google_callback.
-    return oauth.klien_google().authorize_redirect(request, redirect_uri, hd=settings.AUTH_DOMAIN_DIIZINKAN, prompt="select_account")
+    try:
+        return oauth.klien_google().authorize_redirect(request, redirect_uri, hd=settings.AUTH_DOMAIN_DIIZINKAN, prompt="select_account")
+    except requests.exceptions.RequestException:
+        logger.warning("Google tidak terjangkau saat memulai login.")
+        return _halaman_masuk(request, status=502, pesan=PESAN_GOOGLE_TIDAK_TERJANGKAU)
 
 
 @require_GET
@@ -68,6 +74,9 @@ def google_callback(request):
     except OAuthError:
         logger.warning("Callback Google ditolak/gagal diverifikasi.")
         return _halaman_masuk(request, status=400, pesan=PESAN_GAGAL)
+    except requests.exceptions.RequestException:
+        logger.warning("Google tidak terjangkau saat callback.")
+        return _halaman_masuk(request, status=502, pesan=PESAN_GOOGLE_TIDAK_TERJANGKAU)
     userinfo = (token or {}).get("userinfo") or {}
     if not oauth.email_diizinkan(userinfo):
         logger.warning("Login ditolak: email tidak lolos pemeriksaan (domain: %s).", oauth.domain_email(userinfo.get("email")))

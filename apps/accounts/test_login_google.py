@@ -214,6 +214,25 @@ class AlurGoogleTests(TestCase):
         self.assertContains(response, "gagal atau dibatalkan", status_code=400)
         self.assertEqual(User.objects.count(), 0)
 
+    def test_google_tidak_terjangkau_502_bukan_500(self):
+        import requests
+
+        for galat in (requests.exceptions.ConnectionError("putus"), requests.exceptions.Timeout("lambat")):
+            with self.subTest(galat=type(galat).__name__):
+                klien = KlienPalsu(galat=galat)
+
+                def gagal_redirect(*args, _g=galat, **kwargs):
+                    raise _g
+
+                klien.authorize_redirect = gagal_redirect
+                with pakai_klien(klien):
+                    mulai = self.client.get(reverse("accounts:google_mulai"))
+                    callback = self.client.get(reverse("accounts:google_callback"))
+                for response in (mulai, callback):
+                    self.assertEqual(response.status_code, 502)
+                    self.assertContains(response, "tidak dapat dihubungi", status_code=502)
+        self.assertEqual(User.objects.count(), 0)
+
     def test_token_tanpa_userinfo_ditolak(self):
         self.assertEqual(self.callback(KlienPalsu(None)).status_code, 403)
 
