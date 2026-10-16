@@ -193,7 +193,7 @@ class RiwayatUploadTests(SignedBase):
         self.assertEqual(dokumen.sha256, sha256_bytes(isi))
         self.assertEqual(dokumen.sha256, sha256_path(self.path_file(dokumen.file)))
         self.assertEqual(dokumen.ukuran_byte, len(isi))
-        self.assertEqual((dokumen.diupload_oleh, dokumen.diupload_oleh_nama), (get_system_actor(), "Sistem"))
+        self.assertEqual((dokumen.diupload_oleh, dokumen.diupload_oleh_nama), (self.admin, self.admin.username))
         self.assertIsNotNone(dokumen.diupload_pada)
 
     def test_file_di_storage_privat(self):

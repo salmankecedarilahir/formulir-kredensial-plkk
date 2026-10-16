@@ -183,7 +183,7 @@ class SimpanLanjutkanTests(AspekLainnyaViewTestBase):
         self.assertEqual(pesan(response), [PESAN_LANJUT])
         aspek = self.muat()
         self.assertEqual(aspek.nilai_aspek_c, 8)
-        self.assertEqual(aspek.dinilai_oleh, get_system_actor())
+        self.assertEqual(aspek.dinilai_oleh, self.admin)
         self.assertEqual(Kredensial.objects.get(pk=self.kredensial.pk).status, StatusKredensial.IN_PROGRESS)
         langkah = response.context["langkah"]
         self.assertTrue(langkah[4]["selesai"])

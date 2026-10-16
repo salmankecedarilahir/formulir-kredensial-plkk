@@ -17,7 +17,7 @@ from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.views import View
 
-from apps.accounts.aktor import get_system_actor
+from apps.accounts.aktor import aktor_untuk
 from apps.kredensial.views import _ambil_kredensial
 
 from . import services
@@ -56,7 +56,7 @@ class GenerateExportView(View):
     def post(self, request, pk):
         kredensial = _ambil_kredensial(pk)
         try:
-            export = services.buat_export(kredensial, oleh=get_system_actor())
+            export = services.buat_export(kredensial, oleh=aktor_untuk(request))
         except services.ExportDitolak as exc:
             messages.error(request, f"{exc} Alasan: " + " ".join(exc.alasan))
             return _kembali(request, kredensial)
@@ -93,7 +93,7 @@ class UploadPDFBertandaTanganView(View):
                 messages.error(request, f"PDF bertanda tangan v{versi} belum diupload: {pesan}")
             return _kembali(request, kredensial)
         try:
-            dokumen = services.upload_pdf_bertanda_tangan(export, form.cleaned_data["berkas"], oleh=get_system_actor())
+            dokumen = services.upload_pdf_bertanda_tangan(export, form.cleaned_data["berkas"], oleh=aktor_untuk(request))
         except ValidationError as exc:
             messages.error(request, f"PDF bertanda tangan v{versi} belum diupload: " + " ".join(exc.messages))
             return _kembali(request, kredensial)

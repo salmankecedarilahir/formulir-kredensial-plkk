@@ -87,7 +87,7 @@ class HalamanSDMTests(SDMViewTestBase):
         dokumen = Dokumen.objects.get(jenis=JenisDokumen.DAFTAR_DOKTER_AKTIF)
         self.assertEqual(response.redirect_chain, [(f"{self.url}#daftar-dokter", 302)])
         self.assertIn("8 kandidat dokter terbaca", " ".join(pesan(response)))
-        self.assertEqual(dokumen.diupload_oleh, get_system_actor())
+        self.assertEqual(dokumen.diupload_oleh, self.admin)
         k = KandidatDokter.objects.filter(kredensial=self.kredensial).first()
         self.assertContains(response, f'name="k{k.pk}-nama" value="dr. Andi Fiktif"')
         self.assertContains(response, "Konfirmasi Verifikasi Tahap 1")

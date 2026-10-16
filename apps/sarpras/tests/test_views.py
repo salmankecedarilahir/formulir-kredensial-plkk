@@ -193,7 +193,7 @@ class SimpanLanjutkanTests(SarprasViewTestBase):
         self.assertEqual(pesan(response), [PESAN_LANJUT])
         aspek = self.muat()
         self.assertEqual(aspek.nilai_aspek_b, 57)
-        self.assertEqual(aspek.dinilai_oleh, get_system_actor())
+        self.assertEqual(aspek.dinilai_oleh, self.admin)
         self.assertEqual(Kredensial.objects.get(pk=self.kredensial.pk).status, StatusKredensial.IN_PROGRESS)
         langkah = response.context["langkah"]
         self.assertTrue(langkah[3]["selesai"])

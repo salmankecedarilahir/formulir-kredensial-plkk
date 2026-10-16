@@ -19,7 +19,7 @@ from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.views import View
 
-from apps.accounts.aktor import get_system_actor
+from apps.accounts.aktor import aktor_untuk
 from apps.kredensial.views import _ambil_kredensial, render_legalitas, tolak_bila_formulir_terkunci
 
 from . import services
@@ -65,7 +65,7 @@ class _AksiDokumenView(View):
                 kredensial=self.kredensial,
                 jenis=jenis,
                 berkas=form.cleaned_data["berkas"],
-                oleh=get_system_actor(),
+                oleh=aktor_untuk(request),
                 menggantikan=menggantikan,
             )
         except ValidationError as exc:  # lapis kedua validasi file (tidak seharusnya terjadi setelah form valid)
@@ -129,7 +129,7 @@ class KonfirmasiDokumenView(_AksiDokumenView):
             messages.error(request, "Data dokumen belum dikonfirmasi. Periksa kolom yang bertanda salah.")
             return render_legalitas(request, self.kredensial, form_konfirmasi={dokumen.pk: form})
         try:
-            services.konfirmasi_dokumen(dokumen, form.cleaned_data, oleh=get_system_actor())
+            services.konfirmasi_dokumen(dokumen, form.cleaned_data, oleh=aktor_untuk(request))
         except services.DokumenError as exc:
             messages.error(request, str(exc))
             return _kembali(self.kredensial, dokumen)
