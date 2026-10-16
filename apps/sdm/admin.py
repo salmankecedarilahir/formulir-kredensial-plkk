@@ -6,6 +6,7 @@ tahap, aturan nilai, dan jejak audit selalu diterapkan. Histori tidak dapat diha
 
 from django.contrib import admin
 
+from . import katalog
 from .models import AspekSDM, DokterTerverifikasi, KandidatDokter, LogDaftarDokter, VerifikasiDaftarDokter
 
 
@@ -27,6 +28,7 @@ class AspekSDMAdmin(_HanyaBacaAdmin):
     readonly_fields = [
         "kredensial",
         *AspekSDM.ITEM,
+        *katalog.FIELD_JUMLAH,
         "verifikasi_tahap_1",
         "daftar_final",
         "nilai_aspek_a",

@@ -11,6 +11,12 @@
     simpan_aspek_sdm          pilihan manual; "Simpan & Lanjutkan" mewajibkan daftar FINAL, semua butir
                               terjawab, dan jumlah dokter umum yang memiliki aturan nilai
 
+ALUR INPUT JUMLAH (credential baru; lihat AspekSDM.memakai_daftar_dokter): tanpa kandidat/verifikasi.
+    upload_rekap_sip          SATU dokumen "Rekap SIP Dokter" (current; upload baru menggantikan)
+    ekstrak_teks_rekap_sip    ekstraksi teks opsional (informasi pendukung; tidak membuat dokter, tidak menilai)
+    simpan_aspek_sdm(jumlah=) jumlah dokter umum + 17 spesialis (bilangan bulat >= 0, tanpa batas atas bisnis);
+                              "Simpan & Lanjutkan" mewajibkan Rekap SIP, semua jumlah terisi, semua pilihan terjawab
+
 Semua perubahan pada daftar dokter dicatat di LogDaftarDokter. Tidak ada fungsi yang
 menerima id kredensial dari luar: kredensial selalu objek yang sudah diambil view dari URL,
 dan setiap kandidat/dokumen diperiksa kepemilikannya terhadap kredensial tersebut.
@@ -47,6 +53,17 @@ from .models import (
 logger = logging.getLogger(__name__)
 
 DAFTAR_DOKTER = JenisDokumen.DAFTAR_DOKTER_AKTIF
+REKAP_SIP = JenisDokumen.REKAP_SIP_DOKTER
+
+# Batas TEKNIS penyimpanan (kolom PositiveBigIntegerField), bukan batas bisnis: jumlah dokter tidak dibatasi
+# selain ini. Nilai di atasnya ditolak dengan pesan jelas agar tidak menjadi galat database.
+JUMLAH_BATAS_TEKNIS = 2**63 - 1
+PESAN_REKAP_BELUM_ADA = "Rekap SIP Dokter belum diunggah. Unggah satu dokumen rekap berisi nama dokter dan nomor SIP."
+PESAN_JUMLAH_KOSONG = "Isi jumlah (isi 0 bila tidak ada)."
+PESAN_ALUR_JUMLAH_TERPAKAI = (
+    "Credential ini sudah memakai input jumlah dokter; daftar dokter per orang tidak digunakan lagi."
+)
+PESAN_ALUR_DAFTAR_LAMA = "Credential ini memakai daftar dokter lama; Rekap SIP Dokter dan input jumlah tidak digunakan."
 PESAN_TERKUNCI_TAHAP_1 = (
     "Daftar dokter sudah dikonfirmasi pada Verifikasi Tahap 1. Pilih \"Kembali ke Verifikasi Tahap 1\" "
     "untuk mengubahnya."
@@ -165,7 +182,9 @@ def upload_daftar_dokter(*, kredensial, berkas, oleh):
     Validasi file, nama UUID, dan storage privat mengikuti upload_dokumen Tahap 3. Dokumen
     lain tetap current (daftar dokter boleh terdiri dari beberapa file).
     """
-    _pastikan_tahap_1_terbuka(kredensial)
+    aspek = _pastikan_tahap_1_terbuka(kredensial)
+    if aspek.punya_input_jumlah:
+        raise SDMError(PESAN_ALUR_JUMLAH_TERPAKAI)
     dokumen = dokumen_services.upload_dokumen(kredensial=kredensial, jenis=DAFTAR_DOKTER, berkas=berkas, oleh=oleh)
     _log(
         kredensial,
@@ -317,7 +336,9 @@ def simpan_perubahan_kandidat(kredensial, perubahan, *, oleh):
 def tambah_dokter_manual(kredensial, data, *, oleh):
     """Tambah dokter yang tidak terbaca OCR (sumber MANUAL)."""
     with transaction.atomic():
-        _pastikan_tahap_1_terbuka(kredensial)
+        aspek = _pastikan_tahap_1_terbuka(kredensial)
+        if aspek.punya_input_jumlah:
+            raise SDMError(PESAN_ALUR_JUMLAH_TERPAKAI)
         nilai = _bersihkan_data_kandidat(data)
         kandidat = KandidatDokter.objects.create(
             kredensial=kredensial, sumber=SumberKandidat.MANUAL, dibuat_oleh=oleh, diubah_oleh=oleh, **nilai
@@ -625,6 +646,125 @@ def konfirmasi_final(kredensial, *, tahap_1, oleh):
 
 
 # ---------------------------------------------------------------------------
+# Alur input jumlah (credential baru): Rekap SIP Dokter + jumlah dokter
+# ---------------------------------------------------------------------------
+
+
+def rekap_sip_current(kredensial):
+    """Dokumen Rekap SIP Dokter yang berlaku (current), atau None."""
+    return (
+        Dokumen.objects.filter(kredensial=kredensial, jenis=REKAP_SIP, is_current=True)
+        .select_related("diupload_oleh")
+        .prefetch_related("hasil_ekstraksi")
+        .first()
+    )
+
+
+def _pastikan_alur_jumlah(kredensial):
+    aspek = aspek_sdm(kredensial)
+    if aspek.memakai_daftar_dokter:
+        raise SDMError(PESAN_ALUR_DAFTAR_LAMA)
+    return aspek
+
+
+def upload_rekap_sip(*, kredensial, berkas, oleh):
+    """Simpan SATU dokumen Rekap SIP Dokter (PDF/JPG/JPEG/PNG; PDF boleh multi-halaman) sebagai dokumen current.
+
+    Upload baru menggantikan rekap sebelumnya (file lama tetap tersimpan). Tidak ada ekstraksi otomatis,
+    tidak ada dokter yang dibuat, dan tidak memengaruhi nilai: rekap hanya menjadi syarat kelengkapan.
+    """
+    _pastikan_bisa_diedit(kredensial)
+    _pastikan_alur_jumlah(kredensial)
+    return dokumen_services.upload_dokumen(kredensial=kredensial, jenis=REKAP_SIP, berkas=berkas, oleh=oleh)
+
+
+def ekstrak_teks_rekap_sip(dokumen, *, paksa_ocr=False):
+    """Ekstraksi teks OPSIONAL Rekap SIP Dokter (informasi pendukung).
+
+    Memakai pipeline dokumen yang ada (text layer PDF, lalu OCR lokal bila diaktifkan). HasilEkstraksi bersifat
+    append-only. TIDAK membuat KandidatDokter/dokter individual dan TIDAK memengaruhi nilai. Bila OCR dinonaktifkan
+    (OCR_DINONAKTIFKAN) atau gagal, hasilnya GAGAL dengan pesan; dokumen tetap sah dan diperiksa manual.
+    """
+    if dokumen.jenis != REKAP_SIP or not dokumen.is_current:
+        raise SDMError("Dokumen ini bukan Rekap SIP Dokter yang berlaku.")
+    _pastikan_alur_jumlah(dokumen.kredensial)
+    return dokumen_services.proses_ekstraksi(dokumen, paksa_ocr=paksa_ocr)
+
+
+def ringkasan_jumlah(aspek):
+    """Ringkasan jumlah dari input (bentuk sama dengan `hitung_ringkasan`); nilai None = belum diisi.
+
+    `dokter_spesialis`/`total` hanya terisi bila seluruh jumlah yang dibutuhkan sudah diisi. Dokter
+    "lainnya"/belum terklasifikasi/spesialisasi lain tidak ada pada alur ini (selalu 0).
+    """
+    isi = aspek.jumlah()
+    per_spesialisasi = {kode: isi[nama] for kode, nama in katalog.FIELD_JUMLAH_SPESIALIS.items()}
+    umum = isi[katalog.FIELD_JUMLAH_DOKTER_UMUM]
+    spesialis = None if any(v is None for v in per_spesialisasi.values()) else sum(per_spesialisasi.values())
+    return {
+        "dokter_umum": umum,
+        "dokter_spesialis": spesialis,
+        "dokter_lainnya": 0,
+        "belum_terklasifikasi": 0,
+        "total": None if umum is None or spesialis is None else umum + spesialis,
+        "per_spesialisasi": per_spesialisasi,
+        "spesialis_lain": 0,
+        "spesialis_tanpa_spesialisasi": 0,
+        "spesialisasi_lain": {},
+    }
+
+
+def jumlah_belum_diisi(aspek, jumlah=None):
+    """Nama field jumlah yang masih kosong (dari `jumlah` bila diberikan, selain itu dari data tersimpan)."""
+    isi = aspek.jumlah() if jumlah is None else {**aspek.jumlah(), **jumlah}
+    return [nama for nama in katalog.FIELD_JUMLAH if isi[nama] is None]
+
+
+def bersihkan_jumlah(jumlah):
+    """Validasi jumlah dari luar: {nama field: int >= 0 | None}. Tanpa batas atas bisnis.
+
+    Hanya field dikenal yang diterima. Bukan bilangan bulat / negatif ditolak; angka di atas batas TEKNIS
+    penyimpanan ditolak dengan pesan jelas. `bool` bukan bilangan.
+    """
+    errors, bersih = {}, {}
+    for nama, nilai in jumlah.items():
+        if nama not in katalog.FIELD_JUMLAH:
+            errors[nama] = ["Isian jumlah tidak dikenal."]
+        elif nilai is None:
+            bersih[nama] = None
+        elif isinstance(nilai, bool) or not isinstance(nilai, int):
+            errors[nama] = ["Jumlah harus bilangan bulat."]
+        elif nilai < 0:
+            errors[nama] = ["Jumlah tidak boleh negatif."]
+        elif nilai > JUMLAH_BATAS_TEKNIS:
+            errors[nama] = ["Angka terlalu besar untuk disimpan."]
+        else:
+            bersih[nama] = nilai
+    if errors:
+        raise SDMTidakValid(errors)
+    return bersih
+
+
+def _masalah_input_jumlah(kredensial, aspek, jumlah):
+    """{field: [pesan]} syarat "Simpan & Lanjutkan" alur input jumlah (kosong = terpenuhi)."""
+    errors = {}
+    umum = []
+    if rekap_sip_current(kredensial) is None:
+        umum.append(PESAN_REKAP_BELUM_ADA)
+    for nama in jumlah_belum_diisi(aspek, jumlah):
+        errors[nama] = [PESAN_JUMLAH_KOSONG]
+    isi = aspek.jumlah() if jumlah is None else {**aspek.jumlah(), **jumlah}
+    jumlah_umum = isi[katalog.FIELD_JUMLAH_DOKTER_UMUM]
+    if jumlah_umum == 6:
+        umum.append(aturan.PESAN_ATURAN_6_BELUM_DIKONFIRMASI)
+    elif jumlah_umum == 0:
+        umum.append(aturan.PESAN_ATURAN_0_BELUM_DIKONFIRMASI)
+    if umum:
+        errors["__all__"] = umum
+    return errors
+
+
+# ---------------------------------------------------------------------------
 # Penilaian & pilihan manual
 # ---------------------------------------------------------------------------
 
@@ -635,14 +775,20 @@ def label_ya(nama):
 
 
 def ringkasan_final(aspek):
-    """Ringkasan jumlah dari daftar final yang berlaku, atau None bila belum final."""
+    """Ringkasan jumlah dokter yang dipakai penilaian.
+
+    Credential lama: dari daftar final yang berlaku (None bila belum final). Credential baru: dari input jumlah
+    (selalu dict; nilai None = belum diisi).
+    """
+    if not aspek.memakai_daftar_dokter:
+        return ringkasan_jumlah(aspek)
     if aspek.daftar_final_id is None:
         return None
     return hitung_ringkasan(baris_dihitung(aspek.daftar_final))
 
 
 def evaluasi_sdm(kredensial, *, aspek=None, jawaban=None, ringkasan=None):
-    """Hasil nilai Aspek SDM (apps.scoring.sdm.HasilNilaiSDM) dari daftar final + pilihan manual."""
+    """Hasil nilai Aspek SDM (apps.scoring.sdm.HasilNilaiSDM) dari jumlah dokter + pilihan manual."""
     aspek = aspek or aspek_sdm(kredensial)
     jawaban = aspek.jawaban() if jawaban is None else jawaban
     ringkasan = ringkasan_final(aspek) if ringkasan is None else ringkasan
@@ -654,8 +800,12 @@ def evaluasi_sdm(kredensial, *, aspek=None, jawaban=None, ringkasan=None):
     )
 
 
-def validasi_jawaban(jawaban, kredensial, *, lengkap, aspek=None):
-    """{field: [pesan]} (kosong = valid). Simpan Draft: hanya nilai tidak dikenal yang ditolak."""
+def validasi_jawaban(jawaban, kredensial, *, lengkap, aspek=None, jumlah=None):
+    """{field: [pesan]} (kosong = valid). Simpan Draft: hanya nilai tidak dikenal yang ditolak.
+
+    `jumlah` (alur input jumlah) = isian jumlah yang sedang diajukan {nama field: int | None}; bila None dipakai
+    data tersimpan.
+    """
     errors = {}
     for nama in AspekSDM.ITEM:
         nilai = jawaban.get(nama) or JawabanSDM.BELUM_DIJAWAB
@@ -667,6 +817,11 @@ def validasi_jawaban(jawaban, kredensial, *, lengkap, aspek=None):
         return errors
 
     aspek = aspek or aspek_sdm(kredensial)
+    if not aspek.memakai_daftar_dokter:
+        for nama, pesan in _masalah_input_jumlah(kredensial, aspek, jumlah).items():
+            errors[nama] = [*errors.get(nama, []), *pesan]
+        return errors
+
     umum = []
     if aspek.daftar_final_id is None:
         umum.append("Daftar dokter aktif belum FINAL. Selesaikan Verifikasi Tahap 1 dan Tahap 2 terlebih dahulu.")
@@ -685,7 +840,7 @@ def validasi_jawaban(jawaban, kredensial, *, lengkap, aspek=None):
 
 
 def sdm_lengkap(kredensial):
-    """True bila Aspek SDM dapat difinalisasi: daftar final, semua butir terjawab, nilai a final."""
+    """True bila Aspek SDM dapat difinalisasi: (daftar final | Rekap SIP + jumlah), semua butir terjawab, nilai a final."""
     aspek = AspekSDM.objects.filter(kredensial=kredensial).select_related("daftar_final").first()
     if aspek is None:
         return False
@@ -705,22 +860,30 @@ def _rincian(hasil):
     }
 
 
-def simpan_aspek_sdm(kredensial, jawaban, *, oleh, lengkap):
-    """Simpan pilihan manual SDM.
+def simpan_aspek_sdm(kredensial, jawaban, *, oleh, lengkap, jumlah=None):
+    """Simpan pilihan manual SDM (dan jumlah dokter pada alur input jumlah).
 
     - lengkap=False (Simpan Draft): boleh belum lengkap; catatan nilai tercatat dikosongkan.
     - lengkap=True (Simpan & Lanjutkan): seluruh syarat validasi_jawaban wajib terpenuhi; Nilai
       Aspek (a) dihitung dan dicatat. Status kredensial TIDAK diubah.
+    - jumlah: {nama field jumlah: int >= 0 | None} hanya untuk credential baru (alur input jumlah); field yang
+      tidak disebut tidak diubah. Tidak ada batas atas jumlah.
     """
     _pastikan_bisa_diedit(kredensial)
     with transaction.atomic():
         aspek = _kunci_aspek(kredensial)
-        errors = validasi_jawaban(jawaban, kredensial, lengkap=lengkap, aspek=aspek)
+        if jumlah is not None:
+            if aspek.memakai_daftar_dokter:
+                raise SDMError(PESAN_ALUR_DAFTAR_LAMA)
+            jumlah = bersihkan_jumlah(jumlah)
+        errors = validasi_jawaban(jawaban, kredensial, lengkap=lengkap, aspek=aspek, jumlah=jumlah)
         if errors:
             raise SDMTidakValid(errors)
-        sebelum = (aspek.jawaban(), aspek.nilai_aspek_a, aspek.daftar_final_dinilai_id)
+        sebelum = (aspek.jawaban(), aspek.nilai_aspek_a, aspek.daftar_final_dinilai_id, aspek.jumlah())
         for nama in AspekSDM.ITEM:
             setattr(aspek, nama, jawaban.get(nama) or JawabanSDM.BELUM_DIJAWAB)
+        for nama, nilai in (jumlah or {}).items():
+            setattr(aspek, nama, nilai)
         aspek.diperbarui_oleh = oleh
         if lengkap:
             hasil = evaluasi_sdm(kredensial, aspek=aspek)
@@ -734,6 +897,6 @@ def simpan_aspek_sdm(kredensial, jawaban, *, oleh, lengkap):
         else:
             _kosongkan_nilai(aspek)
         aspek.save()
-        if sebelum != (aspek.jawaban(), aspek.nilai_aspek_a, aspek.daftar_final_dinilai_id):
-            kredensial_services.tandai_data_berubah(kredensial)  # pilihan berubah, atau nilai (a) tercatat berubah/ter-reset
+        if sebelum != (aspek.jawaban(), aspek.nilai_aspek_a, aspek.daftar_final_dinilai_id, aspek.jumlah()):
+            kredensial_services.tandai_data_berubah(kredensial)  # pilihan/jumlah berubah, atau nilai (a) tercatat berubah/ter-reset
     return aspek

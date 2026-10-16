@@ -52,6 +52,12 @@ SPESIALISASI_RESMI = (
 KODE_SPESIALISASI_RESMI = tuple(kode for kode, _ in SPESIALISASI_RESMI)
 LABEL_SPESIALISASI_RESMI = dict(SPESIALISASI_RESMI)
 
+# Alur input sederhana (jumlah dokter): satu kolom bilangan bulat per kategori resmi pada AspekSDM.
+# Nama field = "jumlah_" + kode spesialisasi huruf kecil; dokter umum memiliki field tersendiri.
+FIELD_JUMLAH_DOKTER_UMUM = "jumlah_dokter_umum"
+FIELD_JUMLAH_SPESIALIS = {kode: f"jumlah_{kode.lower()}" for kode, _ in SPESIALISASI_RESMI}
+FIELD_JUMLAH = (FIELD_JUMLAH_DOKTER_UMUM, *FIELD_JUMLAH_SPESIALIS.values())
+
 # Spesialisasi di luar 17 kategori resmi: tetap boleh ada di daftar final dan ikut
 # total dokter, tetapi TIDAK memengaruhi nilai kategori resmi.
 SPESIALISASI_LAINNYA = "LAINNYA"

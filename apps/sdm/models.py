@@ -16,6 +16,13 @@ Lapisan data daftar dokter (raw -> kandidat -> tahap 1 -> final), sengaja dipisa
 
 Daftar dokter FINAL yang berlaku = `AspekSDM.daftar_final` (snapshot FINAL terakhir yang belum
 dibuka kembali). Jumlah dokter untuk penilaian SELALU dihitung dari baris snapshot itu.
+
+ALUR INPUT JUMLAH (credential baru, disederhanakan sesuai masukan mentor): tidak ada kandidat/verifikasi
+per dokter. Admin mengunggah SATU dokumen "Rekap SIP Dokter" (nama dokter + nomor SIP; lihat
+`JenisDokumen.REKAP_SIP_DOKTER`) dan mengisi JUMLAH dokter umum serta jumlah per 17 spesialis resmi
+(kolom `jumlah_*` pada `AspekSDM`, tanpa batas atas). Aturan nilai sama (apps/scoring/sdm.py). Model daftar
+dokter di atas TIDAK dihapus: credential lama (berisi daftar final / kandidat / dokumen daftar dokter)
+tetap memakainya; lihat `AspekSDM.memakai_daftar_dokter`.
 """
 
 from django.conf import settings
@@ -92,11 +99,17 @@ def _fk_user(teks):
 LABEL_ITEM_MANUAL = dict((*katalog.TENAGA_KESEHATAN_MANUAL, *katalog.TENAGA_LAINNYA, *katalog.SERTIFIKASI))
 
 
-class AspekSDM(TimeStampedModel):
-    """Bagian "B. Aspek Sumber Daya Manusia": pilihan manual + penunjuk daftar dokter.
+def _field_jumlah(teks):
+    """Jumlah dokter (bilangan bulat >= 0, NULL = belum diisi). Tanpa batas atas bisnis; BigInt hanya batas teknis."""
+    return models.PositiveBigIntegerField(teks, null=True, blank=True)
 
-    Jumlah dokter umum dan spesialis TIDAK disimpan sebagai input: selalu dihitung dari
-    `daftar_final`. Aturan nilai ada di apps/scoring/sdm.py, alur di apps/sdm/services.py.
+
+class AspekSDM(TimeStampedModel):
+    """Bagian "B. Aspek Sumber Daya Manusia": pilihan manual + jumlah dokter.
+
+    Credential LAMA: jumlah dokter umum dan spesialis dihitung dari `daftar_final`
+    (kolom `jumlah_*` kosong). Credential BARU: jumlah diinput langsung pada kolom `jumlah_*`
+    (`daftar_final` kosong). Aturan nilai ada di apps/scoring/sdm.py, alur di apps/sdm/services.py.
     `nilai_aspek_a` + `rincian_nilai` adalah catatan hasil "Simpan & Lanjutkan" terakhir
     (dikosongkan lagi bila draft disimpan atau daftar dokter dibuka kembali).
     """
@@ -120,6 +133,26 @@ class AspekSDM(TimeStampedModel):
     sertifikasi_acls = _field_jawaban(LABEL_ITEM_MANUAL["sertifikasi_acls"])
     sertifikasi_atls = _field_jawaban(LABEL_ITEM_MANUAL["sertifikasi_atls"])
     sertifikasi_btls = _field_jawaban(LABEL_ITEM_MANUAL["sertifikasi_btls"])
+
+    # --- Alur input jumlah (credential baru). NULL = belum diisi; 0 = tidak ada. ---
+    jumlah_dokter_umum = _field_jumlah("Jumlah dokter umum")
+    jumlah_penyakit_dalam = _field_jumlah(katalog.LABEL_SPESIALISASI_RESMI["PENYAKIT_DALAM"])
+    jumlah_bedah = _field_jumlah(katalog.LABEL_SPESIALISASI_RESMI["BEDAH"])
+    jumlah_mata = _field_jumlah(katalog.LABEL_SPESIALISASI_RESMI["MATA"])
+    jumlah_tht_kl = _field_jumlah(katalog.LABEL_SPESIALISASI_RESMI["THT_KL"])
+    jumlah_saraf = _field_jumlah(katalog.LABEL_SPESIALISASI_RESMI["SARAF"])
+    jumlah_jantung_pembuluh_darah = _field_jumlah(katalog.LABEL_SPESIALISASI_RESMI["JANTUNG_PEMBULUH_DARAH"])
+    jumlah_kedokteran_jiwa = _field_jumlah(katalog.LABEL_SPESIALISASI_RESMI["KEDOKTERAN_JIWA"])
+    jumlah_paru = _field_jumlah(katalog.LABEL_SPESIALISASI_RESMI["PARU"])
+    jumlah_orthopedi_traumatologi = _field_jumlah(katalog.LABEL_SPESIALISASI_RESMI["ORTHOPEDI_TRAUMATOLOGI"])
+    jumlah_urologi = _field_jumlah(katalog.LABEL_SPESIALISASI_RESMI["UROLOGI"])
+    jumlah_bedah_saraf = _field_jumlah(katalog.LABEL_SPESIALISASI_RESMI["BEDAH_SARAF"])
+    jumlah_bedah_thorax_kardiak_vaskuler = _field_jumlah(katalog.LABEL_SPESIALISASI_RESMI["BEDAH_THORAX_KARDIAK_VASKULER"])
+    jumlah_bedah_mulut = _field_jumlah(katalog.LABEL_SPESIALISASI_RESMI["BEDAH_MULUT"])
+    jumlah_anastesi = _field_jumlah(katalog.LABEL_SPESIALISASI_RESMI["ANASTESI"])
+    jumlah_kedokteran_fisik_rehabilitasi = _field_jumlah(katalog.LABEL_SPESIALISASI_RESMI["KEDOKTERAN_FISIK_REHABILITASI"])
+    jumlah_radiologi = _field_jumlah(katalog.LABEL_SPESIALISASI_RESMI["RADIOLOGI"])
+    jumlah_gizi_klinik = _field_jumlah(katalog.LABEL_SPESIALISASI_RESMI["GIZI_KLINIK"])
 
     verifikasi_tahap_1 = models.ForeignKey(
         "VerifikasiDaftarDokter",
@@ -171,6 +204,41 @@ class AspekSDM(TimeStampedModel):
 
     def jawaban(self):
         return {nama: getattr(self, nama) for nama in self.ITEM}
+
+    def jumlah(self):
+        """{nama field jumlah: int | None} untuk alur input jumlah (None = belum diisi)."""
+        return {nama: getattr(self, nama) for nama in katalog.FIELD_JUMLAH}
+
+    @property
+    def punya_input_jumlah(self):
+        """True bila alur input jumlah sudah dipakai (ada jumlah terisi atau Rekap SIP Dokter)."""
+        if any(v is not None for v in self.jumlah().values()):
+            return True
+        if self.pk is None or not self.kredensial_id:
+            return False
+        return Dokumen.objects.filter(kredensial_id=self.kredensial_id, jenis=JenisDokumen.REKAP_SIP_DOKTER).exists()
+
+    @property
+    def memakai_daftar_dokter(self):
+        """True bila credential ini memakai alur LAMA (daftar dokter + Verifikasi Tahap 1/2).
+
+        Ditentukan dari data yang sudah ada, bukan kolom penanda, sehingga credential lama tidak perlu
+        diklasifikasi ulang: ada jumlah terisi -> alur baru; ada daftar final atau snapshot Tahap 1 -> alur
+        lama; ada Rekap SIP Dokter -> alur baru; ada kandidat atau dokumen daftar dokter -> alur lama; selain
+        itu (credential baru / draft kosong) -> alur baru.
+        """
+        if any(v is not None for v in self.jumlah().values()):
+            return False
+        if self.daftar_final_id or self.verifikasi_tahap_1_id:
+            return True
+        if self.pk is None or not self.kredensial_id:
+            return False
+        if Dokumen.objects.filter(kredensial_id=self.kredensial_id, jenis=JenisDokumen.REKAP_SIP_DOKTER).exists():
+            return False
+        return (
+            KandidatDokter.objects.filter(kredensial_id=self.kredensial_id).exists()
+            or Dokumen.objects.filter(kredensial_id=self.kredensial_id, jenis=JenisDokumen.DAFTAR_DOKTER_AKTIF).exists()
+        )
 
     def belum_dijawab(self):
         return [nama for nama, nilai in self.jawaban().items() if nilai == JawabanSDM.BELUM_DIJAWAB]

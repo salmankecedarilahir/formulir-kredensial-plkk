@@ -262,11 +262,12 @@ class HalamanLegalitasTests(LegalitasTestBase):
 
         self.assertEqual(set(self.aspek().jawaban().values()), {BELUM})
         self.assertNotContains(response, "checked")
-        # Data identitas hanya tampil sebagai referensi.
-        self.assertContains(response, "NPWP pada Identitas: <strong>01.234.567.8-901.000</strong>")
-        self.assertContains(response, "Dokter penanggung jawab pada Identitas: <strong>dr. Contoh Satu</strong>")
-        self.assertContains(response, "Jenis pada Identitas: <strong>Rumah sakit umum</strong>")
-        self.assertContains(response, "keputusan butir ini tetap dipilih manual", count=3)
+        # Catatan "Referensi" data Identitas sudah dihapus dari halaman Legalitas (hanya noise).
+        self.assertNotContains(response, "Referensi")
+        self.assertNotContains(response, "NPWP pada Identitas")
+        self.assertNotContains(response, "Dokter penanggung jawab pada Identitas")
+        self.assertNotContains(response, "Jenis pada Identitas")
+        self.assertNotContains(response, "keputusan butir ini tetap dipilih manual")
 
     def test_ya_dinonaktifkan_di_ui_untuk_izin_kedaluwarsa(self):
         self.dokumen(berakhir=HARI_INI - timedelta(days=1))

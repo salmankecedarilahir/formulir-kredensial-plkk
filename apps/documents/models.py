@@ -29,16 +29,22 @@ class JenisDokumen(models.TextChoices):
     SIP = "SIP", "Surat Izin Praktik (SIP)"
     # Tahap 4 (Aspek SDM): satu kredensial boleh memiliki beberapa file daftar dokter current.
     DAFTAR_DOKTER_AKTIF = "DAFTAR_DOKTER_AKTIF", "Daftar Dokter Aktif"
+    # Aspek SDM (input jumlah): SATU dokumen rekap berisi nama dokter + nomor SIP, bukan SIP per dokter.
+    REKAP_SIP_DOKTER = "REKAP_SIP_DOKTER", "Rekap SIP Dokter"
 
 
 # Jenis dokumen yang dikelola halaman Aspek Legalitas (upload/koreksi/konfirmasi field).
 JENIS_LEGALITAS = (JenisDokumen.IZIN_OPERASIONAL, JenisDokumen.SIP)
+
+# Jenis yang hanya boleh punya SATU dokumen current: upload baru menggantikan yang lama (file lama tetap disimpan).
+JENIS_SATU_CURRENT = (JenisDokumen.IZIN_OPERASIONAL, JenisDokumen.REKAP_SIP_DOKTER)
 
 # Subfolder storage per jenis (sesuai struktur storage/ di README).
 SUBFOLDER_JENIS = {
     JenisDokumen.IZIN_OPERASIONAL: "legalitas/izin_operasional",
     JenisDokumen.SIP: "legalitas/sip",
     JenisDokumen.DAFTAR_DOKTER_AKTIF: "daftar_dokter",
+    JenisDokumen.REKAP_SIP_DOKTER: "rekap_sip_dokter",
 }
 
 
@@ -96,7 +102,7 @@ class StatusEkstraksi(models.TextChoices):
 
 
 # Field data per jenis dokumen legalitas (nama sama pada keluaran parser dan VerifikasiDokumen).
-# Daftar dokter tidak memakai VerifikasiDokumen: verifikasinya bertahap di apps/sdm.
+# Daftar dokter dan Rekap SIP Dokter tidak memakai VerifikasiDokumen (alur lama: bertahap di apps/sdm; Rekap: tanpa verifikasi).
 FIELD_DATA = {
     JenisDokumen.IZIN_OPERASIONAL: ("nomor", "tanggal_terbit", "tanggal_mulai_berlaku", "tanggal_berakhir"),
     JenisDokumen.SIP: ("nama_dokter", "nomor", "tanggal_terbit", "tanggal_berakhir"),
@@ -166,6 +172,11 @@ class Dokumen(TimeStampedModel):
                 fields=["kredensial"],
                 condition=models.Q(jenis=JenisDokumen.IZIN_OPERASIONAL, is_current=True),
                 name="dokumen_izin_current_unik",
+            ),
+            models.UniqueConstraint(
+                fields=["kredensial"],
+                condition=models.Q(jenis=JenisDokumen.REKAP_SIP_DOKTER, is_current=True),
+                name="dokumen_rekap_sip_current_unik",
             ),
             models.CheckConstraint(condition=models.Q(jenis__in=JenisDokumen.values), name="dokumen_jenis_valid"),
             models.CheckConstraint(condition=models.Q(tipe_file__in=TipeFile.values), name="dokumen_tipe_valid"),

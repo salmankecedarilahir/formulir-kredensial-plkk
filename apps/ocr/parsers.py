@@ -319,11 +319,28 @@ def parse_sip(teks):
     return hasil
 
 
+CATATAN_REKAP_SIP = (
+    "Rekap SIP Dokter hanya dibaca sebagai teks pendukung. Tidak ada data dokter individual yang dibuat dan "
+    "teks ini tidak memengaruhi nilai."
+)
+
+
+def parse_rekap_sip(teks):
+    """Rekap SIP Dokter (Aspek SDM): sengaja TIDAK mengekstrak dokter/nomor SIP per baris.
+
+    Keluaran hanya catatan. Daftar nama dokter dan nomor SIP tetap dibaca manusia dari dokumen asli;
+    teks mentah (append-only) disimpan sebagai informasi pendukung dan tidak menjadi dasar nilai.
+    """
+    return {"catatan": [CATATAN_REKAP_SIP]}
+
+
 PARSER = {
     "IZIN_OPERASIONAL": parse_izin_operasional,
     "SIP": parse_sip,
     # Daftar dokter aktif (Tahap 4): kandidat dokter per baris, lihat parser_daftar_dokter.
     "DAFTAR_DOKTER_AKTIF": parser_daftar_dokter.parse_daftar_dokter,
+    # Rekap SIP Dokter (Aspek SDM, input jumlah): hanya teks pendukung, tanpa kandidat dokter.
+    "REKAP_SIP_DOKTER": parse_rekap_sip,
 }
 VERSI_PER_JENIS = {"DAFTAR_DOKTER_AKTIF": parser_daftar_dokter.VERSI_PARSER}
 

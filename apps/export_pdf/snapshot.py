@@ -12,7 +12,8 @@ nilai per butir disalin dari hasil Tahap 4-6. Yang ada di sini hanya pemeriksaan
 nilai butir harus sama dengan nilai aspek) agar snapshot yang janggal tidak pernah menjadi dokumen.
 
 Hanya data VERIFIED/final yang masuk: jawaban Legalitas yang lolos aturan Tahap 3 (bukan teks OCR),
-daftar dokter FINAL (jumlah), dan jawaban yang sudah dicatat lewat "Simpan & Lanjutkan".
+jumlah dokter (daftar dokter FINAL pada credential lama; input jumlah + Rekap SIP Dokter pada credential baru),
+dan jawaban yang sudah dicatat lewat "Simpan & Lanjutkan".
 """
 
 from decimal import Decimal
@@ -97,7 +98,12 @@ def susun_snapshot(kredensial, review, *, tanggal_acuan):
     sdm = bagian["sdm"]
     butir_sdm = _butir_per_kode(sdm.evaluasi)
     ringkasan = sdm.data["ringkasan"]
-    _cek(ringkasan is not None, "Daftar dokter belum FINAL.")
+    _cek(ringkasan is not None, "Jumlah dokter belum tersedia.")
+    _cek(
+        all(ringkasan[k] is not None for k in ("dokter_umum", "dokter_spesialis", "total"))
+        and all(v is not None for v in ringkasan["per_spesialisasi"].values()),
+        "Jumlah dokter belum lengkap.",
+    )
     umum = butir_sdm["jumlah_dokter_umum"]
     _cek(umum.final and umum.nilai in PILIHAN_DOKTER_UMUM, "Nilai jumlah dokter umum belum final.")
     spesialis = {}
@@ -145,6 +151,9 @@ def susun_snapshot(kredensial, review, *, tanggal_acuan):
         "legalitas": {"jawaban": jawaban_legalitas, "dokumen": _dokumen_legalitas(bagian["legalitas"].evaluasi, tanggal_acuan)},
         "sdm": {
             "daftar_final_id": sdm.data["daftar_final_id"],
+            # Credential baru: "JUMLAH" + Rekap SIP Dokter (metadata dokumen); credential lama: "DAFTAR_DOKTER".
+            "mode_input": sdm.data["mode_input"],
+            "rekap_sip": sdm.data["rekap_sip"],
             "jumlah_dokter": {
                 "dokter_umum": ringkasan["dokter_umum"],
                 "dokter_spesialis": ringkasan["dokter_spesialis"],

@@ -1,0 +1,8 @@
+{# Satu butir Ya/Tidak (atau Ada/Tidak) SDM: label + pilihan besar yang mudah disentuh. Konteks: `field`. #}
+<div class="pilihan{% if field.errors %} pilihan--error{% endif %}">
+  <div class="pilihan__label" id="label-{{ field.html_name }}">{{ field.label }}{% if field.name == "dokter_ruang_gawat_darurat" %} <span class="field__help">Dipilih manual.</span>{% endif %}</div>
+  <div class="radio-group" role="radiogroup" aria-labelledby="label-{{ field.html_name }}">
+    {% for radio in field %}<label class="radio">{{ radio.tag }} <span>{{ radio.choice_label }}</span></label>{% endfor %}
+  </div>
+  {% for error in field.errors %}<p class="field__error" role="alert">{{ error }}</p>{% endfor %}
+</div>

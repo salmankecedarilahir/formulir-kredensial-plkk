@@ -156,7 +156,25 @@ Aturan jawaban:
 - **Izin kedaluwarsa** (tanggal berakhir terverifikasi < hari ini), atau **semua SIP sudah
   terverifikasi kedaluwarsa**: opsi Ya dinonaktifkan dan ditolak server (juga saat Simpan Draft). Tanggal berakhir = hari ini masih berlaku sampai akhir hari.
 
-## 3e. Aspek SDM & daftar dokter aktif (Tahap 4)
+## 3e-0. Aspek SDM disederhanakan: Rekap SIP Dokter + jumlah (credential baru)
+
+Atas masukan mentor, credential **baru** tidak lagi mengisi dokter satu per satu. Halaman `/kredensial/<id>/sdm/` berisi:
+**A. Rekap SIP Dokter** (SATU dokumen PDF/JPG/JPEG/PNG berisi nama dokter + nomor SIP; PDF boleh multi-halaman),
+**B. Jumlah Dokter** (dokter umum + 17 spesialis resmi; bilangan bulat >= 0, **tanpa batas maksimum**),
+**C. Tenaga Kesehatan Lain**, **D. Tenaga Lainnya**, **E. Sertifikasi** (Ada/Ya - Tidak), dan **F. Ringkasan Nilai**.
+Tidak ada kandidat dokter, Verifikasi Tahap 1/2, atau Review Final daftar dokter.
+
+- **Aturan nilai tidak berubah**: dokter umum 1-5 = 1, lebih dari 6 = 2, tepat 6 dan 0 = PERLU KONFIRMASI (belum dapat
+  Simpan & Lanjutkan); spesialis > 0 = Ada, 0 = Tidak. SDM maks 33 (bobot 4), Sarpras 57 (3), Aspek Lainnya 8 (2), total 319.
+- **SDM lengkap** bila: Rekap SIP Dokter sudah diunggah, 18 jumlah terisi (0 = tidak ada), 14 pilihan Ya/Tidak terjawab, nilai dapat dihitung.
+- **OCR** hanya informasi pendukung dan opsional (tombol "Baca teks otomatis"): tidak membuat dokter, tidak menilai, raw text tetap
+  append-only. Dengan `OCR_DINONAKTIFKAN=1` unggah dan seluruh alur tetap berjalan (hasil baca "tidak terbaca otomatis" bukan masalah).
+- **Credential lama** (punya daftar dokter FINAL / kandidat / dokumen daftar dokter) tetap memakai alur dan halaman lama,
+  dapat dibuka, direview, dan PDF lama tetap dapat diunduh. Penentuan alur dari data yang ada (`AspekSDM.memakai_daftar_dokter`), bukan kolom penanda.
+- **PDF resmi tidak berubah**: jumlah baru dipetakan ke kunci mapping yang sama; snapshot export menambah `mode_input` dan `rekap_sip`.
+- Migrasi aditif: `documents.0006` (jenis `REKAP_SIP_DOKTER` + satu current per kredensial), `sdm.0003` (18 kolom `jumlah_*` nullable).
+
+## 3e. Aspek SDM & daftar dokter aktif (Tahap 4) — alur LAMA (credential yang sudah memakai daftar dokter)
 
 Halaman `/kredensial/<id>/sdm/` berisi section **A. Daftar Dokter Aktif**, **B. Tenaga Kesehatan**,
 **C. Tenaga Lainnya**, **D. Sertifikasi**, dan **E. Ringkasan Nilai Aspek SDM**.
