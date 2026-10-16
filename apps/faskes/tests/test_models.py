@@ -17,12 +17,14 @@ class WilayahFaskesModelTests(TestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             Faskes.objects.create(wilayah=wilayah, kode_faskes="K001", nama_faskes="RS B")
 
-    def test_kode_sama_boleh_di_wilayah_berbeda(self):
+    def test_kode_unik_secara_nasional(self):
+        """Master terbaru: KODE PLKK unik di seluruh 11 Kanwil, sehingga kode sama di wilayah lain ditolak."""
         jakarta = Wilayah.objects.create(nama="DKI JAKARTA")
         jabar = Wilayah.objects.create(nama="JAWA BARAT")
         Faskes.objects.create(wilayah=jakarta, kode_faskes="K001", nama_faskes="RS A")
-        Faskes.objects.create(wilayah=jabar, kode_faskes="K001", nama_faskes="RS B")
-        self.assertEqual(Faskes.objects.filter(kode_faskes="K001").count(), 2)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Faskes.objects.create(wilayah=jabar, kode_faskes="K001", nama_faskes="RS B")
+        self.assertEqual(Faskes.objects.filter(kode_faskes="K001").count(), 1)
 
     def test_kode_disimpan_sebagai_teks_apa_adanya(self):
         wilayah = Wilayah.objects.create(nama="DKI JAKARTA")

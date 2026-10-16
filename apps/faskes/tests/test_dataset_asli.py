@@ -10,6 +10,7 @@ import hashlib
 from unittest import skipUnless
 
 from django.conf import settings
+from django.db import models
 from django.db.models import Count
 from django.test import TestCase, tag
 
@@ -87,3 +88,37 @@ class DatasetAsliTests(TestCase):
             Faskes.objects.values("wilayah", "kode_faskes").annotate(n=Count("pk")).filter(n__gt=1).exists()
         )
         self.assertTrue(all(isinstance(k, str) for k in Faskes.objects.values_list("kode_faskes", flat=True)))
+
+
+MASTER_PLKK_ASLI = settings.BASE_DIR / "data" / "raw" / "PLKK_AKTIF_11_KANWIL.xlsx"
+
+
+@skipUnless(MASTER_PLKK_ASLI.is_file(), "master PLKK asli tidak tersedia di data/raw/ (file lokal, tidak masuk Git)")
+class MasterPlkkAsliTests(TestCase):
+    """Import master PLKK aktif 11 Kanwil. Hanya jumlah dan konsistensi hirarki yang diperiksa (tanpa isi baris)."""
+
+    def impor(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        out = StringIO()
+        call_command("import_faskes", str(MASTER_PLKK_ASLI), master_plkk=True, stdout=out)
+        return out.getvalue()
+
+    def test_sebelas_kanwil_hirarki_konsisten_dan_idempoten(self):
+        from apps.faskes.models import KantorCabang
+
+        self.impor()
+        self.assertEqual(Wilayah.objects.count(), 11)
+        self.assertEqual(KantorCabang.objects.count(), 125)
+        self.assertEqual(Faskes.objects.count(), 4325)
+        self.assertEqual(Faskes.objects.values("kode_faskes").distinct().count(), 4325)  # kode unik nasional
+        self.assertFalse(Faskes.objects.filter(kantor__isnull=True).exists())
+        self.assertFalse(Faskes.objects.exclude(kantor__wilayah_id=models.F("wilayah_id")).exists())
+        self.assertFalse(Wilayah.objects.filter(kantor_cabang__isnull=True).exists())  # tidak ada wilayah tanpa kantor
+        self.assertFalse(KantorCabang.objects.filter(faskes__isnull=True).exists())  # tidak ada kantor tanpa faskes
+        output = self.impor()
+        self.assertIn("Created                    : 0", output)
+        self.assertIn("Unchanged                  : 4325", output)
+        self.assertEqual(Faskes.objects.count(), 4325)

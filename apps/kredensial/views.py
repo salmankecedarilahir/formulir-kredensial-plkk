@@ -59,7 +59,8 @@ class KredensialBaruView(FormView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        per_scope = dict(Faskes.objects.values_list("scope_rumah_sakit").annotate(n=Count("pk")).order_by())
+        # Hanya master aktif (punya kantor cabang): faskes legacy tidak dapat dipilih sehingga tidak dihitung.
+        per_scope = dict(Faskes.objects.filter(kantor__isnull=False).values_list("scope_rumah_sakit").annotate(n=Count("pk")).order_by())
         context.update(
             master_faskes_kosong=not per_scope,
             jumlah_belum_diverifikasi=per_scope.get(ScopeRumahSakit.BELUM_DIVERIFIKASI, 0),

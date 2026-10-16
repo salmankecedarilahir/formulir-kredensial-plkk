@@ -1,9 +1,12 @@
 /*
- * Halaman "Buat Kredensial Baru":
- * - memuat daftar faskes sesuai wilayah terpilih,
- * - pencarian faskes berdasarkan nama/kode,
- * - menampilkan kode faskes (readonly) dari faskes terpilih.
- * Server tetap memvalidasi faskes terhadap wilayah; kode faskes tidak dikirim.
+ * Halaman "Buat Kredensial Baru": dropdown berjenjang
+ *   Wilayah -> Kantor Cabang -> Nama Faskes -> Kode Faskes (otomatis).
+ *
+ * - Kantor Cabang dimuat setelah Wilayah dipilih; Faskes dimuat setelah Kantor Cabang dipilih.
+ * - Mengganti tingkat atas mereset semua tingkat di bawahnya (pilihan lama tidak bisa tertinggal).
+ * - Pencarian faskes berdasarkan nama/kode hanya menyaring faskes pada kantor cabang terpilih.
+ * - Kode faskes readonly, terisi dari faskes terpilih.
+ * Server tetap memvalidasi seluruh rantai (wilayah, kantor, faskes, kode); halaman ini hanya kemudahan.
  */
 (function () {
   "use strict";
@@ -12,86 +15,161 @@
   if (!form) return;
 
   const wilayahSelect = form.querySelector("select[name=wilayah]");
+  const kantorSelect = form.querySelector("select[name=kantor]");
   const faskesSelect = form.querySelector("select[name=faskes]");
   const cariInput = document.getElementById("cari-faskes");
   const kodeInput = document.getElementById("kode-faskes");
-  const info = document.getElementById("info-faskes");
-  const apiUrl = form.dataset.faskesUrl;
+  const infoKantor = document.getElementById("info-kantor");
+  const infoFaskes = document.getElementById("info-faskes");
+  const urlKantor = form.dataset.kantorUrl;
+  const urlFaskes = form.dataset.faskesUrl;
 
-  // Daftar lengkap faskes untuk wilayah aktif: [{id, label, kode}]. Label = nama faskes,
-  // ditambah kode bila nama yang sama dipakai lebih dari satu faskes.
-  let daftarFaskes = Array.from(faskesSelect.options)
-    .filter((opt) => opt.value)
-    .map((opt) => ({ id: opt.value, label: opt.textContent.trim(), kode: opt.dataset.kode || "" }));
-  // Disimpan terpisah agar pilihan kembali muncul setelah pencarian dikosongkan.
-  let idTerpilih = faskesSelect.value;
-  let permintaanTerakhir = 0;
+  // Daftar lengkap per tingkat: kantor [{id, nama}], faskes [{id, label, kode}].
+  // Diawali dari opsi yang dirender server (halaman dikirim ulang karena galat validasi).
+  let daftarKantor = opsi(kantorSelect).map((o) => ({ id: o.value, nama: o.textContent.trim() }));
+  let daftarFaskes = opsi(faskesSelect).map((o) => ({ id: o.value, label: o.textContent.trim(), kode: o.dataset.kode || "" }));
+  let idKantor = kantorSelect.value;
+  let idFaskes = faskesSelect.value;
+  // Penanda permintaan terbaru per tingkat: respons yang terlambat dari pilihan lama diabaikan.
+  let nomorKantor = 0;
+  let nomorFaskes = 0;
 
-  function perbaruiKode() {
-    const opt = faskesSelect.selectedOptions[0];
-    kodeInput.value = opt && opt.value ? opt.dataset.kode || "" : "";
+  function opsi(select) {
+    return Array.from(select.options).filter((o) => o.value);
   }
 
-  function render() {
+  function perbaruiKode() {
+    const o = faskesSelect.selectedOptions[0];
+    kodeInput.value = o && o.value ? o.dataset.kode || "" : "";
+  }
+
+  function renderKantor() {
+    const teksKosong = !wilayahSelect.value
+      ? "-- Pilih wilayah terlebih dahulu --"
+      : daftarKantor.length || infoKantor.dataset.memuat
+        ? "-- Pilih kantor cabang --"
+        : "-- Tidak ada kantor cabang --";
+    kantorSelect.replaceChildren(new Option(teksKosong, ""));
+    for (const k of daftarKantor) kantorSelect.add(new Option(k.nama, k.id, false, k.id === idKantor));
+    const adaWilayah = Boolean(wilayahSelect.value);
+    kantorSelect.disabled = !adaWilayah || daftarKantor.length === 0;
+    if (!adaWilayah) infoKantor.textContent = "Pilih wilayah terlebih dahulu.";
+    else if (!daftarKantor.length && !infoKantor.dataset.memuat) infoKantor.textContent = "Tidak ada kantor cabang pada wilayah ini.";
+    else if (daftarKantor.length) infoKantor.textContent = `${daftarKantor.length} kantor cabang di wilayah ini.`;
+  }
+
+  function renderFaskes() {
     const kata = cariInput.value.trim().toLowerCase();
     const cocok = kata
-      ? daftarFaskes.filter(
-          (f) => f.label.toLowerCase().includes(kata) || f.kode.toLowerCase().includes(kata)
-        )
+      ? daftarFaskes.filter((f) => f.label.toLowerCase().includes(kata) || f.kode.toLowerCase().includes(kata))
       : daftarFaskes;
 
-    faskesSelect.replaceChildren(new Option(daftarFaskes.length ? "-- Pilih faskes --" : "-- Tidak ada faskes --", ""));
+    const teksKosong = !kantorSelect.value
+      ? "-- Pilih kantor cabang terlebih dahulu --"
+      : daftarFaskes.length || infoFaskes.dataset.memuat
+        ? "-- Pilih faskes --"
+        : "-- Tidak ada faskes --";
+    faskesSelect.replaceChildren(new Option(teksKosong, ""));
     for (const f of cocok) {
-      const opt = new Option(f.label, f.id, false, f.id === idTerpilih);
-      opt.dataset.kode = f.kode;
-      faskesSelect.add(opt);
+      const o = new Option(f.label, f.id, false, f.id === idFaskes);
+      o.dataset.kode = f.kode;
+      faskesSelect.add(o);
     }
 
-    const adaWilayah = Boolean(wilayahSelect.value);
-    faskesSelect.disabled = !adaWilayah;
-    cariInput.disabled = !adaWilayah || daftarFaskes.length === 0;
-    if (!adaWilayah) {
-      info.textContent = "Pilih wilayah terlebih dahulu.";
+    const adaKantor = Boolean(kantorSelect.value);
+    faskesSelect.disabled = !adaKantor || daftarFaskes.length === 0;
+    cariInput.disabled = !adaKantor || daftarFaskes.length === 0;
+    if (!adaKantor) {
+      infoFaskes.textContent = wilayahSelect.value ? "Pilih kantor cabang terlebih dahulu." : "Pilih wilayah dan kantor cabang terlebih dahulu.";
+    } else if (!daftarFaskes.length && !infoFaskes.dataset.memuat) {
+      infoFaskes.textContent = "Tidak ada faskes pada kantor cabang ini.";
     } else if (kata) {
-      info.textContent = `${cocok.length} dari ${daftarFaskes.length} faskes cocok dengan pencarian.`;
-    } else {
-      info.textContent = `${daftarFaskes.length} faskes di wilayah ini.`;
+      infoFaskes.textContent = `${cocok.length} dari ${daftarFaskes.length} faskes cocok dengan pencarian.`;
+    } else if (daftarFaskes.length) {
+      infoFaskes.textContent = `${daftarFaskes.length} faskes di kantor cabang ini.`;
     }
     perbaruiKode();
+  }
+
+  async function ambil(url) {
+    const resp = await fetch(url, { headers: { Accept: "application/json" }, credentials: "same-origin" });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    return (await resp.json()).results;
+  }
+
+  function resetFaskes() {
+    nomorFaskes += 1; // batalkan permintaan faskes yang masih berjalan
+    daftarFaskes = [];
+    idFaskes = "";
+    cariInput.value = "";
+    delete infoFaskes.dataset.memuat;
+    renderFaskes();
+  }
+
+  async function muatKantor() {
+    const wilayahId = wilayahSelect.value;
+    const nomor = ++nomorKantor;
+    daftarKantor = [];
+    idKantor = "";
+    if (wilayahId) infoKantor.dataset.memuat = "1";
+    else delete infoKantor.dataset.memuat;
+    renderKantor(); // kosongkan dulu kantor, supaya tingkat faskes di bawahnya dirender dari keadaan yang sudah bersih
+    resetFaskes(); // wilayah berubah: faskes dan kode ikut direset
+    if (!wilayahId) return;
+
+    infoKantor.textContent = "Memuat daftar kantor cabang...";
+    try {
+      const hasil = await ambil(`${urlKantor}?wilayah=${encodeURIComponent(wilayahId)}`);
+      if (nomor !== nomorKantor) return; // sudah ada pilihan wilayah yang lebih baru
+      daftarKantor = hasil.map((k) => ({ id: String(k.id), nama: k.nama }));
+    } catch (err) {
+      if (nomor !== nomorKantor) return;
+      delete infoKantor.dataset.memuat;
+      infoKantor.textContent = "Gagal memuat kantor cabang. Muat ulang halaman atau login kembali.";
+      return;
+    }
+    delete infoKantor.dataset.memuat;
+    renderKantor();
   }
 
   async function muatFaskes() {
     const wilayahId = wilayahSelect.value;
-    const nomor = ++permintaanTerakhir;
+    const kantorId = kantorSelect.value;
+    idKantor = kantorId;
+    const nomor = ++nomorFaskes;
     daftarFaskes = [];
-    idTerpilih = "";
+    idFaskes = "";
     cariInput.value = "";
-    render();
-    if (!wilayahId) return;
+    if (wilayahId && kantorId) infoFaskes.dataset.memuat = "1";
+    else delete infoFaskes.dataset.memuat;
+    renderFaskes();
+    if (!wilayahId || !kantorId) return;
 
-    info.textContent = "Memuat daftar faskes...";
+    infoFaskes.textContent = "Memuat daftar faskes...";
     try {
-      const resp = await fetch(`${apiUrl}?wilayah=${encodeURIComponent(wilayahId)}`, {
-        headers: { Accept: "application/json" },
-        credentials: "same-origin",
-      });
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const data = await resp.json();
-      if (nomor !== permintaanTerakhir) return; // sudah ada pilihan wilayah yang lebih baru
-      daftarFaskes = data.results.map((f) => ({ id: String(f.id), label: f.label, kode: f.kode }));
-      render();
+      const hasil = await ambil(
+        `${urlFaskes}?wilayah=${encodeURIComponent(wilayahId)}&kantor=${encodeURIComponent(kantorId)}`
+      );
+      if (nomor !== nomorFaskes) return; // kantor berubah lagi saat menunggu
+      daftarFaskes = hasil.map((f) => ({ id: String(f.id), label: f.label, kode: f.kode }));
     } catch (err) {
-      if (nomor !== permintaanTerakhir) return;
-      info.textContent = "Gagal memuat daftar faskes. Muat ulang halaman atau login kembali.";
+      if (nomor !== nomorFaskes) return;
+      delete infoFaskes.dataset.memuat;
+      infoFaskes.textContent = "Gagal memuat daftar faskes. Muat ulang halaman atau login kembali.";
+      return;
     }
+    delete infoFaskes.dataset.memuat;
+    renderFaskes();
   }
 
-  wilayahSelect.addEventListener("change", muatFaskes);
+  wilayahSelect.addEventListener("change", muatKantor);
+  kantorSelect.addEventListener("change", muatFaskes);
   faskesSelect.addEventListener("change", () => {
-    idTerpilih = faskesSelect.value;
+    idFaskes = faskesSelect.value;
     perbaruiKode();
   });
-  cariInput.addEventListener("input", render);
+  cariInput.addEventListener("input", renderFaskes);
 
-  render();
+  renderKantor();
+  renderFaskes();
 })();

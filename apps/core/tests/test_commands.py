@@ -125,6 +125,18 @@ class SeedDemoTests(TestCase):
         self.assertEqual([e.versi for e in exports], [1, 2])
         self.assertEqual(PDFBertandaTangan.objects.filter(export__kredensial=c).count(), 2)
 
+    def test_faskes_demo_punya_kantor_demo_dan_tidak_menggandakan_saat_diulang(self):
+        from apps.core.management.commands.seed_demo import FASKES_DEMO
+        from apps.faskes.models import Faskes, KantorCabang, Wilayah
+
+        self.seed()
+        self.seed()
+        wilayah = Wilayah.objects.get(nama="DEMO (Data Fiktif)")
+        self.assertEqual(KantorCabang.objects.filter(wilayah=wilayah).count(), 1)
+        self.assertEqual(Faskes.objects.filter(wilayah=wilayah).count(), len(FASKES_DEMO))
+        self.assertFalse(Faskes.objects.filter(wilayah=wilayah, kantor__isnull=True).exists())  # tampil di dropdown berjenjang
+        self.assertEqual(Wilayah.objects.count(), 1)  # tidak mengganggu master 11 Kanwil
+
     def test_b_siap_export(self):
         self.seed()
         b = self.kredensial("DEMO-002")

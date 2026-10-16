@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Lower
 
@@ -33,10 +34,10 @@ def scope_eligible(scope):
 
 
 class Wilayah(TimeStampedModel):
-    """Wilayah asal master faskes (saat ini level provinsi, mis. "DKI JAKARTA").
+    """Wilayah / Kanwil asal master faskes (mis. "DKI JAKARTA", "JATIM", "SUMBAGUT").
 
-    Tidak ada daftar wilayah yang di-hardcode: wilayah baru dari seluruh
-    Indonesia cukup ditambahkan sebagai baris baru (lewat import atau admin).
+    Tidak ada daftar wilayah yang di-hardcode: wilayah baru cukup ditambahkan
+    sebagai baris baru (lewat import atau admin). Master terbaru memuat 11 Kanwil.
     """
 
     nama = models.CharField("nama", max_length=100)
@@ -54,6 +55,29 @@ class Wilayah(TimeStampedModel):
         return self.nama
 
 
+class KantorCabang(TimeStampedModel):
+    """Kantor Cabang (kolom `nama_kantor` pada master) di bawah satu wilayah/Kanwil.
+
+    Hirarki master: Wilayah -> Kantor Cabang -> Faskes. Nama kantor unik per wilayah
+    (tanpa membedakan huruf besar/kecil); kantor dengan nama sama di wilayah berbeda
+    adalah dua baris berbeda.
+    """
+
+    wilayah = models.ForeignKey(Wilayah, verbose_name="wilayah", on_delete=models.PROTECT, related_name="kantor_cabang")
+    nama = models.CharField("nama kantor cabang", max_length=100)
+
+    class Meta:
+        ordering = ["nama"]
+        verbose_name = "kantor cabang"
+        verbose_name_plural = "kantor cabang"
+        constraints = [
+            models.UniqueConstraint("wilayah", Lower("nama"), name="faskes_kantor_wilayah_nama_unik"),
+        ]
+
+    def __str__(self):
+        return self.nama
+
+
 class FaskesQuerySet(models.QuerySet):
     def eligible_kredensial_rs(self):
         """Faskes yang boleh dipakai membuat Kredensial PLKK Rumah Sakit."""
@@ -65,10 +89,14 @@ class FaskesQuerySet(models.QuerySet):
 class Faskes(TimeStampedModel):
     """Master fasilitas kesehatan.
 
-    Identitas faskes adalah kombinasi wilayah + kode_faskes (kode TIDAK
-    diasumsikan unik secara nasional). Kode disimpan sebagai teks apa adanya
-    karena merupakan identifier, bukan angka. Import ulang memakai kombinasi
-    ini sehingga tidak membuat baris ganda.
+    Identitas faskes adalah `kode_faskes` (KODE PLKK): pada master terbaru kode unik
+    di seluruh 11 Kanwil, sehingga kode dipakai sebagai kunci utama import/rekonsiliasi
+    (nama faskes tidak pernah dipakai sebagai kunci). Kode disimpan sebagai teks apa
+    adanya karena merupakan identifier, bukan angka. Import ulang tidak membuat baris ganda.
+
+    `kantor` (Kantor Cabang) wajib untuk faskes yang ada di master terbaru. Kosong (NULL)
+    hanya pada faskes lama yang tidak ada di master terbaru: record dipertahankan demi
+    histori kredensial, tetapi tidak muncul di dropdown pembuatan kredensial.
 
     Master memuat semua faskes dari sumber (termasuk yang bukan rumah sakit);
     `scope_rumah_sakit` memisahkan master dari faskes yang eligible untuk
@@ -82,6 +110,15 @@ class Faskes(TimeStampedModel):
         verbose_name="wilayah",
         on_delete=models.PROTECT,
         related_name="faskes",
+    )
+    kantor = models.ForeignKey(
+        KantorCabang,
+        verbose_name="kantor cabang",
+        on_delete=models.PROTECT,
+        related_name="faskes",
+        null=True,
+        blank=True,
+        help_text="Kosong hanya untuk faskes lama yang tidak ada di master terbaru.",
     )
     kode_faskes = models.CharField("kode faskes", max_length=30)
     nama_faskes = models.CharField("nama faskes", max_length=255)
@@ -99,7 +136,7 @@ class Faskes(TimeStampedModel):
         verbose_name = "faskes"
         verbose_name_plural = "faskes"
         constraints = [
-            models.UniqueConstraint(fields=["wilayah", "kode_faskes"], name="faskes_wilayah_kode_unik"),
+            models.UniqueConstraint(fields=["kode_faskes"], name="faskes_kode_unik_nasional"),
             models.CheckConstraint(
                 condition=models.Q(scope_rumah_sakit__in=ScopeRumahSakit.values),
                 name="faskes_scope_rumah_sakit_valid",
@@ -108,10 +145,17 @@ class Faskes(TimeStampedModel):
         indexes = [
             # Dropdown faskes: filter per wilayah, urut nama.
             models.Index(fields=["wilayah", "nama_faskes"], name="faskes_wilayah_nama_idx"),
+            # Dropdown faskes per Kantor Cabang, urut nama.
+            models.Index(fields=["kantor", "nama_faskes"], name="faskes_kantor_nama_idx"),
         ]
 
     def __str__(self):
         return f"{self.nama_faskes} ({self.kode_faskes})"
+
+    def clean(self):
+        super().clean()
+        if self.kantor_id and self.wilayah_id and self.kantor.wilayah_id != self.wilayah_id:
+            raise ValidationError({"kantor": "Kantor cabang harus berada pada wilayah yang sama dengan faskes."})
 
     @property
     def eligible_kredensial_rs(self):

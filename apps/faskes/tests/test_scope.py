@@ -11,7 +11,7 @@ from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from apps.faskes.models import Faskes, ScopeRumahSakit, Wilayah
+from apps.faskes.models import Faskes, KantorCabang, ScopeRumahSakit, Wilayah
 
 from .test_import_faskes import ROWS_DASAR, ImportFaskesTestBase
 
@@ -62,15 +62,18 @@ class ScopeApiDropdownTests(TestCase):
     def setUpTestData(cls):
         cls.admin = get_user_model().objects.create_user("admin", password="x", is_staff=True)
         cls.wilayah = Wilayah.objects.create(nama="DKI JAKARTA")
-        cls.a = Faskes.objects.create(wilayah=cls.wilayah, kode_faskes="3204", nama_faskes="RS TEBET")
+        cls.kantor = KantorCabang.objects.create(wilayah=cls.wilayah, nama="JAKARTA UJI")
+        cls.a = Faskes.objects.create(wilayah=cls.wilayah, kantor=cls.kantor, kode_faskes="3204", nama_faskes="RS TEBET")
         cls.b = Faskes.objects.create(
             wilayah=cls.wilayah,
+            kantor=cls.kantor,
             kode_faskes="7113",
             nama_faskes="RS TEBET",
             scope_rumah_sakit=ScopeRumahSakit.NON_RUMAH_SAKIT,
         )
         cls.klinik = Faskes.objects.create(
             wilayah=cls.wilayah,
+            kantor=cls.kantor,
             kode_faskes="9001",
             nama_faskes="KLINIK Y",
             scope_rumah_sakit=ScopeRumahSakit.NON_RUMAH_SAKIT,

@@ -2,7 +2,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from apps.faskes.models import Faskes, Wilayah, nama_faskes_ganda
+from apps.faskes.models import Faskes, KantorCabang, Wilayah, nama_faskes_ganda
 
 from . import legalitas
 from .models import (
@@ -37,17 +37,28 @@ class FaskesSelect(forms.Select):
 
 
 class KredensialBaruForm(forms.Form):
-    """Langkah awal kredensial: pilih wilayah, faskes, dan periode.
+    """Langkah awal kredensial: pilih wilayah, kantor cabang, faskes, dan periode.
 
-    Kode faskes sengaja tidak menjadi field form: nilainya selalu diambil dari
-    master faskes yang dipilih sehingga tidak dapat diisi/diubah manual.
+    Hirarki master: Wilayah -> Kantor Cabang -> Faskes -> Kode. Tiap tingkat HANYA menerima pilihan yang berada
+    di bawah tingkat sebelumnya (queryset dibatasi di server), sehingga POST manual dengan kombinasi tidak
+    sah (kantor milik wilayah lain, faskes milik kantor lain) ditolak walau JavaScript dilewati.
+
+    Kode faskes bukan input bebas: nilainya selalu diambil dari master faskes yang dipilih. Field `kode_faskes`
+    hanya untuk verifikasi (dikirim oleh halaman, readonly); bila terisi dan tidak sama dengan kode faskes
+    terpilih, form ditolak.
     Hanya faskes yang eligible untuk Kredensial PLKK Rumah Sakit yang dapat dipilih.
     """
 
     wilayah = forms.ModelChoiceField(
-        label="Wilayah",
+        label="Wilayah / Kanwil",
         queryset=Wilayah.objects.all(),
         empty_label="-- Pilih wilayah --",
+    )
+    kantor = forms.ModelChoiceField(
+        label="Kantor Cabang",
+        queryset=KantorCabang.objects.none(),
+        empty_label="-- Pilih kantor cabang --",
+        error_messages={"invalid_choice": "Kantor cabang tidak ditemukan pada wilayah yang dipilih."},
     )
     faskes = FaskesChoiceField(
         label="Nama Faskes",
@@ -55,9 +66,10 @@ class KredensialBaruForm(forms.Form):
         empty_label="-- Pilih faskes --",
         widget=FaskesSelect,
         error_messages={
-            "invalid_choice": "Faskes tidak ditemukan pada wilayah yang dipilih, atau ditandai bukan rumah sakit."
+            "invalid_choice": "Faskes tidak ditemukan pada kantor cabang yang dipilih, atau ditandai bukan rumah sakit."
         },
     )
+    kode_faskes = forms.CharField(label="Kode Faskes", required=False, max_length=30)
     periode = forms.IntegerField(
         label="Periode (Tahun)",
         min_value=PERIODE_MIN,
@@ -73,18 +85,24 @@ class KredensialBaruForm(forms.Form):
 
         if self.is_bound:
             wilayah_id = self.data.get(self.add_prefix("wilayah"))
+            kantor_id = self.data.get(self.add_prefix("kantor"))
         else:
             wilayah_id = self.initial.get("wilayah") or self._satu_satunya_wilayah()
+            kantor_id = self.initial.get("kantor")
             self.fields["wilayah"].initial = wilayah_id
 
-        # Faskes yang boleh dipilih hanya yang berada di wilayah terpilih dan eligible;
-        # selain itu otomatis ditolak sebagai pilihan tidak valid.
-        if wilayah_id and str(wilayah_id).isdecimal():
-            di_wilayah = Faskes.objects.filter(wilayah_id=int(wilayah_id))
-            self.fields["faskes"].queryset = di_wilayah.eligible_kredensial_rs().order_by("nama_faskes", "kode_faskes")
-            # Duplikat nama dihitung dari seluruh master wilayah agar label tidak
-            # berubah-ubah hanya karena klasifikasi faskes lain.
-            self.fields["faskes"].nama_ganda = nama_faskes_ganda(di_wilayah)
+        # Kantor cabang hanya dari wilayah terpilih; faskes hanya dari kombinasi wilayah + kantor terpilih (dan
+        # eligible). Selain itu otomatis ditolak sebagai pilihan tidak valid.
+        if _id_valid(wilayah_id):
+            self.fields["kantor"].queryset = KantorCabang.objects.filter(wilayah_id=int(wilayah_id)).order_by("nama")
+            if _id_valid(kantor_id):
+                di_kantor = Faskes.objects.filter(wilayah_id=int(wilayah_id), kantor_id=int(kantor_id))
+                self.fields["faskes"].queryset = di_kantor.eligible_kredensial_rs().order_by("nama_faskes", "kode_faskes")
+                # Duplikat nama dihitung dari seluruh master AKTIF wilayah (tanpa faskes legacy yang tidak
+                # ditampilkan) agar label tidak berubah-ubah karena klasifikasi faskes lain atau pemilihan kantor.
+                self.fields["faskes"].nama_ganda = nama_faskes_ganda(
+                    Faskes.objects.filter(wilayah_id=int(wilayah_id), kantor__isnull=False)
+                )
 
     @staticmethod
     def _satu_satunya_wilayah():
@@ -93,7 +111,21 @@ class KredensialBaruForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
+        wilayah, kantor = cleaned.get("wilayah"), cleaned.get("kantor")
         faskes, periode = cleaned.get("faskes"), cleaned.get("periode")
+
+        # Pertahanan berlapis (queryset sudah membatasi): rantai master harus konsisten.
+        if kantor and wilayah and kantor.wilayah_id != wilayah.pk:
+            self.add_error("kantor", "Kantor cabang tidak ditemukan pada wilayah yang dipilih.")
+            return cleaned
+        if faskes and (faskes.wilayah_id != getattr(wilayah, "pk", None) or faskes.kantor_id != getattr(kantor, "pk", None)):
+            self.add_error("faskes", "Faskes tidak ditemukan pada kantor cabang yang dipilih, atau ditandai bukan rumah sakit.")
+            return cleaned
+        kode = (cleaned.get("kode_faskes") or "").strip()
+        if faskes and kode and kode != faskes.kode_faskes:
+            self.add_error("kode_faskes", "Kode faskes tidak sesuai dengan faskes yang dipilih.")
+            return cleaned
+
         if faskes and periode:
             ada = Kredensial.objects.filter(faskes=faskes, periode=periode).order_by("-versi").first()
             if ada is not None:
@@ -104,6 +136,11 @@ class KredensialBaruForm(forms.Form):
                     code="sudah_ada",
                 )
         return cleaned
+
+
+def _id_valid(nilai):
+    """Nilai id berupa angka desimal positif yang masuk akal (bukan teks bebas)."""
+    return bool(nilai) and str(nilai).isdecimal() and 0 < int(nilai) < 2**63
 
 
 class _IdentitasForm(forms.ModelForm):

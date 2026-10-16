@@ -214,3 +214,17 @@ per wilayah); belum ada pembatasan laju percobaan login. Bila Client Secret pern
 baru di Google Cloud (Credentials → Client → Reset secret) dan perbarui `.env`/Vercel.
 
 **Rollback cepat:** ubah `AUTH_WAJIB=False` lalu redeploy (atau Vercel → Instant Rollback).
+
+---
+
+## 10. Master faskes 11 Kanwil di Production (BELUM dijalankan)
+
+Urutan yang aman (jangan lompat langkah; jangan unggah file Excel ke Vercel/Blob/GitHub):
+1. Merge kode (migrasi `faskes.0004` aditif; deploy tidak menjalankan `migrate`).
+2. Dari mesin lokal, dengan `DATABASE_URL` = URL *unpooled* Neon (lihat bagian 4): `manage.py migrate`.
+3. **Dry-run dulu** dari mesin lokal terhadap Neon: `manage.py import_faskes "data/raw/PLKK_AKTIF_11_KANWIL.xlsx" --master-plkk --dry-run`.
+   Baca laporan *Existing only* dan *dipakai kredensial*: faskes lama yang dipakai kredensial tetapi tidak ada di master baru
+   (mis. kredensial uji) dipertahankan, tidak dihapus, dan butuh keputusan manual.
+4. Import sungguhan tanpa `--dry-run` hanya setelah laporan dry-run disetujui. Idempoten: aman diulang.
+5. Rollback data: tidak ada penghapusan oleh import, jadi tidak ada yang hilang; kantor cabang hanya ditambahkan/diisi.
+

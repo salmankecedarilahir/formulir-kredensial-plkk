@@ -7,7 +7,7 @@ from django.urls import reverse
 from apps.accounts.aktor import USERNAME_AKTOR_SISTEM, aktor_untuk, get_system_actor, nama_tampil
 from apps.aspek_lainnya.models import AspekLainnya
 from apps.aspek_lainnya.tests.base import AspekLainnyaTestMixin, jawaban_maks
-from apps.faskes.models import Faskes, Wilayah
+from apps.faskes.models import Faskes, KantorCabang, Wilayah
 from apps.kredensial.models import Kredensial
 
 User = get_user_model()
@@ -49,11 +49,12 @@ class AuditPenggunaLoginTests(TestCase):
         self.user = User.objects.create(username=EMAIL, email=EMAIL)
         self.client.force_login(self.user)
         wilayah = Wilayah.objects.create(nama="DKI JAKARTA")
-        self.faskes = Faskes.objects.create(wilayah=wilayah, kode_faskes="K001", nama_faskes="RS Alfa")
+        self.kantor = KantorCabang.objects.create(wilayah=wilayah, nama="JAKARTA UJI")
+        self.faskes = Faskes.objects.create(wilayah=wilayah, kantor=self.kantor, kode_faskes="K001", nama_faskes="RS Alfa")
         self.wilayah = wilayah
 
     def test_kredensial_dibuat_atas_nama_pengguna_login(self):
-        response = self.client.post(reverse("kredensial:baru"), {"wilayah": self.wilayah.pk, "faskes": self.faskes.pk, "periode": 2026})
+        response = self.client.post(reverse("kredensial:baru"), {"wilayah": self.wilayah.pk, "kantor": self.kantor.pk, "faskes": self.faskes.pk, "periode": 2026})
         self.assertEqual(response.status_code, 302)
         self.assertEqual(Kredensial.objects.get().dibuat_oleh, self.user)
         self.assertFalse(User.objects.filter(username=USERNAME_AKTOR_SISTEM).exists())  # aktor sistem tidak perlu dibuat
@@ -74,6 +75,7 @@ class AuditAspekLainnyaTests(AspekLainnyaTestMixin, TestCase):
 class ModeDemoAktorTests(TestCase):
     def test_tanpa_login_kredensial_dibuat_atas_nama_sistem(self):
         wilayah = Wilayah.objects.create(nama="DKI JAKARTA")
-        faskes = Faskes.objects.create(wilayah=wilayah, kode_faskes="K001", nama_faskes="RS Alfa")
-        self.client.post(reverse("kredensial:baru"), {"wilayah": wilayah.pk, "faskes": faskes.pk, "periode": 2026})
+        kantor = KantorCabang.objects.create(wilayah=wilayah, nama="JAKARTA UJI")
+        faskes = Faskes.objects.create(wilayah=wilayah, kantor=kantor, kode_faskes="K001", nama_faskes="RS Alfa")
+        self.client.post(reverse("kredensial:baru"), {"wilayah": wilayah.pk, "kantor": kantor.pk, "faskes": faskes.pk, "periode": 2026})
         self.assertEqual(Kredensial.objects.get().dibuat_oleh, get_system_actor())
