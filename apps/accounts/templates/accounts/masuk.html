@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Masuk{% endblock %}
+{% block content %}
+<section class="card" style="max-width: 28rem; margin: 2rem auto;">
+  <h1>Masuk</h1>
+  <p class="muted">Aplikasi internal. Masuk dengan akun Google <strong>@{{ domain }}</strong>.</p>
+  {% if pesan %}<div class="alert alert--error" role="alert">{{ pesan }}</div>{% endif %}
+  {% if tombol %}
+    <p><a class="btn btn--primary btn--block" href="{% url 'accounts:google_mulai' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Masuk dengan Google</a></p>
+  {% endif %}
+</section>
+{% endblock %}

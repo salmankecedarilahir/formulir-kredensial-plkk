@@ -183,3 +183,25 @@ sehingga `check --deploy` hanya melaporkan `security.W004` dan `security.W008`.
 - **Seed**: jalankan `seed_demo` dengan `DOKUMEN_STORAGE=blob` dan token Blob di shell lokal agar berkas seed berada di Blob;
   seed dengan filesystem lokal menghasilkan rujukan yang tidak dapat diunduh di Vercel.
 - **Jaringan lokal** yang memblokir port 5432 (mis. sebagian Wi-Fi kantor) tidak dapat menjalankan `migrate`/`seed_demo` ke Neon.
+
+---
+
+## 9. Login Google khusus domain @bpjsketenagakerjaan.go.id (opsional)
+
+Kode login sudah ada; **default mati** (`AUTH_WAJIB=False`, mode demo di atas). Tidak ada tabel baru (tanpa migrasi).
+
+**Aturan:** hanya email terverifikasi Google dengan domain persis `AUTH_DOMAIN_DIIZINKAN` (default `bpjsketenagakerjaan.go.id`)
+dan klaim Workspace `hd` yang sama. Domain tiruan, subdomain, dan Gmail biasa ditolak (403). Parameter `hd` pada tombol
+hanya petunjuk tampilan; kepastian dicek di server.
+
+**Setup (sekali, perlu akses Google Cloud Console; mode "Internal" membutuhkan admin Workspace BPJS TK):**
+1. Google Cloud Console → APIs & Services → OAuth consent screen: pilih **Internal** (hanya organisasi) bila tersedia.
+2. Credentials → Create OAuth client ID → **Web application**.
+3. *Authorized redirect URIs*: `https://<domain-production>/akun/google/callback/` (persis, termasuk garis miring akhir).
+   URL preview Vercel berubah-ubah sehingga tidak dapat dipakai login; uji lokal: `http://127.0.0.1:8000/akun/google/callback/`.
+4. Vercel → Environment Variables (Production): `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` (rahasia), lalu
+   `AUTH_WAJIB=True` **terakhir** (tanpa kedua nilai Google, aplikasi sengaja gagal start). Opsional `GOOGLE_OAUTH_REDIRECT_URI`
+   bila ingin tetap. Redeploy.
+5. Uji: buka `/` tanpa login → dialihkan ke `/akun/masuk/`; masuk dengan akun domain → Dashboard; akun Gmail → ditolak.
+
+**Rollback cepat:** ubah `AUTH_WAJIB=False` lalu redeploy (atau Vercel → Instant Rollback).

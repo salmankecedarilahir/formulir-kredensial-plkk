@@ -99,6 +99,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "apps.accounts.middleware.LoginDiperlukanMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -142,9 +143,20 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Autentikasi
 # ---------------------------------------------------------------------------
 
-# Aplikasi TIDAK memiliki login/logout pengguna (demo tanpa autentikasi; lihat README "Tanpa autentikasi").
-# django.contrib.auth + custom User tetap terpasang: dipakai sebagai framework internal (route /admin/ TIDAK dipasang) dan sebagai user audit internal `system-demo` (apps/accounts/aktor.py).
+# Login Google (OpenID Connect) khusus domain email BPJS Ketenagakerjaan, dikendalikan saklar AUTH_WAJIB:
+#   AUTH_WAJIB=False (default) : mode demo tanpa login (semua halaman terbuka; aktor audit = user internal `system-demo`).
+#   AUTH_WAJIB=True            : semua halaman (termasuk unduhan dokumen/PDF) hanya untuk pengguna yang sudah masuk.
+# Pembatasan domain dicek di server (apps/accounts/oauth.py). django.contrib.auth + custom User terpasang; route /admin/ TIDAK dipasang.
 AUTH_USER_MODEL = "accounts.User"
+AUTH_WAJIB = env_bool("AUTH_WAJIB", default=False)
+AUTH_DOMAIN_DIIZINKAN = os.environ.get("AUTH_DOMAIN_DIIZINKAN", "bpjsketenagakerjaan.go.id").strip().lower()
+GOOGLE_OAUTH_CLIENT_ID = os.environ.get("GOOGLE_OAUTH_CLIENT_ID", "").strip()
+GOOGLE_OAUTH_CLIENT_SECRET = os.environ.get("GOOGLE_OAUTH_CLIENT_SECRET", "").strip()
+# Opsional: redirect URI tetap (harus persis sama dengan yang didaftarkan di Google Cloud). Kosong = dibangun dari request.
+GOOGLE_OAUTH_REDIRECT_URI = os.environ.get("GOOGLE_OAUTH_REDIRECT_URI", "").strip()
+LOGIN_URL = "accounts:masuk"
+if AUTH_WAJIB and not (GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET and AUTH_DOMAIN_DIIZINKAN):
+    raise ImproperlyConfigured("AUTH_WAJIB=True memerlukan GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, dan AUTH_DOMAIN_DIIZINKAN.")
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},

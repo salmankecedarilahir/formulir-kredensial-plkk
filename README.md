@@ -3,9 +3,18 @@
 Website lokal (Django) untuk digitalisasi **Formulir Kredensial PLKK Rumah Sakit**.
 Dijalankan di **localhost** melalui browser, atau sebagai deployment demo tanpa autentikasi.
 
-> ## ⚠️ Tanpa autentikasi (demo)
+> ## 🔐 Login Google khusus domain (opsional, saklar `AUTH_WAJIB`)
 >
-> Aplikasi ini **TIDAK memiliki login, password, maupun pembatasan pengguna**. Membuka URL root (`/`) langsung
+> Login Google (OpenID Connect) tersedia dan hanya menerima email **@bpjsketenagakerjaan.go.id** (domain dicek di server:
+> email terverifikasi, domain persis, dan akun Workspace dengan `hd` yang sama). Tanpa form daftar/password; akun dibuat
+> otomatis pada login pertama. **Default `AUTH_WAJIB=False` = mode demo tanpa login** (peringatan di bawah berlaku).
+> Isi `AUTH_WAJIB=True` beserta `GOOGLE_OAUTH_CLIENT_ID` dan `GOOGLE_OAUTH_CLIENT_SECRET` untuk mewajibkan login di semua
+> halaman (termasuk unduhan dokumen/PDF). Panduan setup Google Cloud: `docs/DEPLOY-VERCEL.md` bagian 9.
+> Saat ini login hanya **menjaga akses**; kolom audit masih memakai aktor `Sistem` (belum nama pengguna yang login).
+
+> ## ⚠️ Tanpa autentikasi (mode demo, `AUTH_WAJIB=False`)
+>
+> Aplikasi ini **TIDAK memiliki login, password, maupun pembatasan pengguna** selama `AUTH_WAJIB` mati. Membuka URL root (`/`) langsung
 > menampilkan Dashboard. **Siapa pun yang mengetahui URL dapat melihat data, membuat/mengubah kredensial,
 > serta men-generate, mengunduh, dan mengunggah dokumen.**
 >
