@@ -155,6 +155,11 @@ GOOGLE_OAUTH_CLIENT_SECRET = os.environ.get("GOOGLE_OAUTH_CLIENT_SECRET", "").st
 # Opsional: redirect URI tetap (harus persis sama dengan yang didaftarkan di Google Cloud). Kosong = dibangun dari request.
 GOOGLE_OAUTH_REDIRECT_URI = os.environ.get("GOOGLE_OAUTH_REDIRECT_URI", "").strip()
 LOGIN_URL = "accounts:masuk"
+TEST_RUNNER = "config.testrunner.RunnerTestMandiri"  # test tidak bergantung pada AUTH_WAJIB/kredensial Google di .env
+# Login tidak disimpan: cookie sesi hilang saat browser ditutup (membuka web lagi = login ulang), dan sesi yang dibiarkan
+# terbuka berakhir otomatis setelah SESSION_MAKS_JAM jam. Hanya berlaku bila AUTH_WAJIB aktif (mode demo tidak memakai sesi).
+SESSION_EXPIRE_AT_BROWSER_CLOSE = env_bool("SESSION_EXPIRE_AT_BROWSER_CLOSE", default=AUTH_WAJIB)
+SESSION_COOKIE_AGE = int(os.environ.get("SESSION_MAKS_JAM", "8")) * 3600
 if AUTH_WAJIB and not (GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET and AUTH_DOMAIN_DIIZINKAN):
     raise ImproperlyConfigured("AUTH_WAJIB=True memerlukan GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, dan AUTH_DOMAIN_DIIZINKAN.")
 

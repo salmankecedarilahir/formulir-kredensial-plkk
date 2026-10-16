@@ -204,4 +204,13 @@ hanya petunjuk tampilan; kepastian dicek di server.
    bila ingin tetap. Redeploy.
 5. Uji: buka `/` tanpa login → dialihkan ke `/akun/masuk/`; masuk dengan akun domain → Dashboard; akun Gmail → ditolak.
 
+**Sesi:** login tidak disimpan. Cookie sesi hilang saat browser ditutup (membuka web lagi = login ulang) dan sesi berakhir
+otomatis setelah `SESSION_MAKS_JAM` jam (default 8). Semua halaman diberi `Cache-Control: no-store` agar tombol Back setelah
+Keluar tidak menampilkan data. Catatan: opsi Chrome "Lanjutkan dari tempat terakhir ditutup" dapat memulihkan cookie sesi.
+Bila Google tidak terjangkau saat login, pengguna melihat pesan (HTTP 502), bukan error 500.
+
+**Keterbatasan yang diketahui:** semua akun domain BPJS TK berhak penuh (belum ada peran/pembatasan per pengguna atau
+per wilayah); belum ada pembatasan laju percobaan login. Bila Client Secret pernah dibagikan lewat chat/surel, buat yang
+baru di Google Cloud (Credentials → Client → Reset secret) dan perbarui `.env`/Vercel.
+
 **Rollback cepat:** ubah `AUTH_WAJIB=False` lalu redeploy (atau Vercel → Instant Rollback).
