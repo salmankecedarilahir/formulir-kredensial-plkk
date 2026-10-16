@@ -65,8 +65,8 @@ class GenerateExportView(View):
             return _kembali(request, kredensial)
         messages.success(
             request,
-            f"PDF resmi export v{export.versi} berhasil dibuat (nilai {export.persentase_tampil}, kategori "
-            f"{export.kategori}). Unduh dan cetak, tandatangani secara manual, lalu upload hasil scan-nya.",
+            f"PDF resmi export v{export.versi} berhasil dibuat. Unduh dan cetak, tandatangani secara manual, "
+            "lalu upload hasil scan-nya.",
         )
         for p in export.peringatan:
             messages.warning(request, f"Export v{export.versi}: {p}")

@@ -60,7 +60,7 @@ class SDMBaruTanpaNilaiTests(JumlahTestBase):
     def test_penolakan_6_dan_0_tetap_dengan_pesan(self):
         self.upload_rekap()
         response = self.post_sdm("simpan_lanjut", jumlah={**JUMLAH_STANDAR, "jumlah_dokter_umum": 6})
-        self.assertContains(response, "belum dikonfirmasi")
+        self.assertContains(response, "perlu dikonfirmasi sebelum dapat dilanjutkan")
         self.assertBersih(response.content.decode())
 
     def test_csrf_tetap_403_tanpa_token(self):

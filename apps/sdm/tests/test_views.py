@@ -259,10 +259,13 @@ class SimpanSDMViewTests(SDMViewTestBase):
     def test_lanjut_ditolak_bila_dokter_umum_tepat_6_dan_ui_perlu_konfirmasi(self):
         self.finalkan(daftar_dokter_umum(6))
         response = self.kirim_sdm("simpan_lanjut", jawaban_manual())
-        self.assertContains(response, "Aturan penilaian untuk jumlah dokter umum tepat 6 belum dikonfirmasi.")
+        self.assertContains(response, "Jumlah dokter umum perlu dikonfirmasi sebelum dapat dilanjutkan.")
+        self.assertNotContains(response, "tepat 6")  # pesan tidak menyebut angka batas
+        self.assertNotContains(response, "penilaian")
         self.assertIsNone(AspekSDM.objects.get(kredensial=self.kredensial).nilai_aspek_a)
         response = self.client.get(self.url)
-        self.assertContains(response, "Perlu konfirmasi aturan jumlah dokter umum tepat 6")
+        self.assertContains(response, "Jumlah dokter umum perlu dikonfirmasi sebelum dapat dilanjutkan.")
+        self.assertNotContains(response, "tepat 6")
         self.assertContains(response, "PERLU KONFIRMASI")
         self.assertIsNone(response.context["hasil_nilai"].nilai_aspek)
         self.assertFalse(response.context["langkah"][2]["selesai"])

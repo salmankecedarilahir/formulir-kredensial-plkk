@@ -122,6 +122,7 @@ class KredensialDetailView(View):
             "rekap_sip": sdm_services.rekap_sip_current(kredensial),
             "ringkasan_sdm": ringkasan_sdm,
             "nilai_sdm": sdm_services.evaluasi_sdm(kredensial, aspek=aspek_sdm, ringkasan=ringkasan_sdm),
+            "PESAN_UMUM_KONFIRMASI": sdm_services.PESAN_JUMLAH_UMUM_KONFIRMASI,
             "aspek_sarpras": aspek_sarpras,
             "nilai_sarpras": sarpras_services.evaluasi_sarpras(aspek=aspek_sarpras),
             "aspek_lainnya": aspek_lainnya,

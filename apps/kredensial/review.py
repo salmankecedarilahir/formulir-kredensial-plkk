@@ -250,8 +250,14 @@ def _review_sdm(kredensial):
     errors = sdm_services.validasi_jawaban(aspek.jawaban(), kredensial, lengkap=True, aspek=aspek)
 
     perlu_konfirmasi = [b for b in hasil.butir if b.status == aturan_sdm.STATUS_PERLU_KONFIRMASI]
-    alasan = [f"SDM PERLU KONFIRMASI: {b.keterangan}." for b in perlu_konfirmasi]
-    sudah = {aturan_sdm.PESAN_ATURAN_6_BELUM_DIKONFIRMASI, aturan_sdm.PESAN_ATURAN_0_BELUM_DIKONFIRMASI}
+    # Redaksi netral untuk dokter umum (tanpa angka batas/alasan penilaian); kondisi PERLU KONFIRMASI tidak berubah.
+    alasan = [
+        f"SDM PERLU KONFIRMASI: {sdm_services.PESAN_JUMLAH_UMUM_KONFIRMASI}"
+        if b.kode == "jumlah_dokter_umum"
+        else f"SDM PERLU KONFIRMASI: {b.keterangan}."
+        for b in perlu_konfirmasi
+    ]
+    sudah = {sdm_services.PESAN_JUMLAH_UMUM_KONFIRMASI}
     alasan += [f"SDM: {p}" for p in errors.get("__all__", []) if p not in sudah]
     if baru:
         jumlah_kosong = [n for n in katalog_sdm.FIELD_JUMLAH if n in errors]

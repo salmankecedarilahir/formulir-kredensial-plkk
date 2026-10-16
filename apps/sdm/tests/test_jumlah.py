@@ -288,7 +288,7 @@ class FormulirHttpTests(JumlahTestBase):
             with self.subTest(umum=umum):
                 response = self.post_sdm("simpan_lanjut", jumlah={**JUMLAH_STANDAR, "jumlah_dokter_umum": umum})
                 self.assertEqual(response.status_code, 200)
-                self.assertContains(response, "belum dikonfirmasi")
+                self.assertContains(response, "perlu dikonfirmasi sebelum dapat dilanjutkan")
                 self.assertIsNone(self.aspek().nilai_aspek_a)
 
     def test_draft_dokter_umum_6_boleh_tersimpan_tetapi_ditandai_perlu_konfirmasi(self):
@@ -434,7 +434,8 @@ class OcrRekapTests(JumlahTestBase):
         self.assertEqual(DokterTerverifikasi.objects.count(), 0)
         self.assertEqual(self.aspek().nilai_aspek_a, nilai_sebelum)
         self.assertEqual(services.evaluasi_sdm(self.segar()).nilai_aspek, nilai_sebelum)
-        self.assertContains(response, "tidak memengaruhi nilai")
+        self.assertContains(response, "hanya dibaca sebagai teks pendukung")
+        self.assertNotContains(response, "memengaruhi nilai")  # tidak menyinggung mekanisme penilaian
 
     def test_raw_ocr_append_only_setiap_percobaan_baris_baru(self):
         dokumen = self.upload_rekap()

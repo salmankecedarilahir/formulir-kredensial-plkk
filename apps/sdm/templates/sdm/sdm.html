@@ -289,7 +289,7 @@
             <td data-label="No">1</td>
             <td data-label="Kategori pemantauan">Jumlah dokter umum <p class="field__help">Dihitung dari daftar dokter final.</p></td>
             <td data-label="Jumlah / pilihan">{% if ringkasan_final %}<strong>{{ ringkasan_final.dokter_umum }}</strong> dokter umum{% else %}<span class="muted">Menunggu daftar dokter final</span>{% endif %}
-              {% if nilai_umum.status == STATUS_PERLU_KONFIRMASI %}<br><span class="perlu-konfirmasi">PERLU KONFIRMASI</span><p class="field__help">{{ nilai_umum.keterangan }}</p>{% endif %}</td>
+              {% if nilai_umum.status == STATUS_PERLU_KONFIRMASI %}<br><span class="perlu-konfirmasi">PERLU KONFIRMASI</span><p class="field__help">{{ PESAN_UMUM_KONFIRMASI }}</p>{% endif %}</td>
           </tr>
           <tr>
             <td data-label="No">2</td>

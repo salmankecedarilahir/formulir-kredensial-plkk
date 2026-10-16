@@ -12,6 +12,7 @@ from apps.ocr.parser_daftar_dokter import parse_baris
 from apps.sarpras.models import AspekSarpras
 from apps.scoring import sdm as aturan_sdm
 from apps.sdm import katalog as katalog_sdm
+from apps.sdm import services as sdm_services
 from apps.sdm.models import AspekSDM, JawabanSDM
 from apps.sdm.tests.base import SDMTestMixin, daftar_dokter_umum, jawaban_manual
 
@@ -71,7 +72,8 @@ class AlurTahap1Sampai5Tests(SDMTestMixin, TestCase):
         self.finalkan(daftar_dokter_umum(6))
         response = self._sdm()
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, aturan_sdm.PESAN_ATURAN_6_BELUM_DIKONFIRMASI)
+        self.assertContains(response, sdm_services.PESAN_JUMLAH_UMUM_KONFIRMASI)  # pesan netral, kondisi tetap menolak
+        self.assertNotContains(response, "tepat 6")
         self.assertIsNone(AspekSDM.objects.get(kredensial=self.kredensial).nilai_aspek_a)
 
     def test_sdm_draft_tetap_di_halaman_sdm(self):
