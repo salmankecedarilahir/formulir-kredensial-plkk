@@ -1,6 +1,11 @@
 """Halaman Aspek SDM dan aksi daftar dokter. Semua URL bersarang di bawah kredensial:
 
-    /kredensial/<pk>/sdm/                               halaman SDM (A-E) + Simpan Draft / Simpan & Lanjutkan
+    /kredensial/<pk>/sdm/                               halaman SDM + Simpan Draft / Simpan & Lanjutkan.
+                                                        Credential baru: Rekap SIP Dokter + jumlah dokter + Ya/Tidak
+                                                        (sdm_jumlah.html). Credential lama (punya daftar dokter):
+                                                        daftar dokter + Verifikasi Tahap 1/2 (sdm.html)
+    /kredensial/<pk>/sdm/rekap-sip/upload/              upload SATU dokumen Rekap SIP Dokter (alur baru)
+    /kredensial/<pk>/sdm/rekap-sip/<dok>/baca-teks/     ekstraksi teks opsional Rekap SIP (informasi pendukung)
     /kredensial/<pk>/sdm/review/                        Review Final (GET) + KONFIRMASI DAFTAR DOKTER FINAL (POST)
     /kredensial/<pk>/sdm/dokumen/upload/                upload daftar dokter (+ ekstraksi/OCR lokal)
     /kredensial/<pk>/sdm/dokumen/<dok>/proses/          jalankan ulang ekstraksi (dokumen tanpa kandidat)
@@ -27,19 +32,20 @@ from django.views import View
 
 from apps.accounts.aktor import get_system_actor
 from apps.documents.forms import UploadDokumenForm
-from apps.documents.models import JenisDokumen, StatusEkstraksi, StatusProses
+from apps.documents.models import Dokumen, JenisDokumen, StatusEkstraksi, StatusProses
 from apps.documents.services import PESAN_OCR_GAGAL, DokumenError
 from apps.kredensial.steps import susun_langkah
 from apps.kredensial.views import AKSI_DRAFT, AKSI_LANJUT, _ambil_kredensial, tolak_bila_formulir_terkunci
 from apps.scoring import sdm as aturan
 
 from . import katalog, services
-from .forms import ID_FORM_KANDIDAT, ID_FORM_SDM, AspekSDMForm, KandidatForm
+from .forms import ID_FORM_KANDIDAT, ID_FORM_SDM, AspekSDMForm, AspekSDMJumlahForm, KandidatForm
 from .models import KandidatDokter, LogDaftarDokter, StatusDaftarDokter, StatusKandidat
 
 AKSI_SIMPAN_KANDIDAT = "simpan"
 AKSI_KONFIRMASI_TAHAP_1 = "konfirmasi_tahap_1"
 PREFIX_UPLOAD = "daftar"
+PREFIX_UPLOAD_REKAP = "rekap"
 
 
 def _kembali(kredensial, anchor="daftar-dokter"):
@@ -143,6 +149,8 @@ def _kelompok_nilai(hasil):
 def render_sdm(request, kredensial, *, form=None, form_kandidat=None, form_tambah=None, form_upload=None, status=200):
     """Render halaman Aspek SDM (dipakai juga oleh aksi agar error tampil tanpa kehilangan isian)."""
     aspek = services.aspek_sdm(kredensial)
+    if not aspek.memakai_daftar_dokter:
+        return render_sdm_jumlah(request, kredensial, aspek, form=form, form_upload=form_upload, status=status)
     status_daftar = aspek.status_daftar_dokter
     tahap_1_terbuka = kredensial.formulir_bisa_diedit and status_daftar == StatusDaftarDokter.TAHAP_1
 
@@ -238,6 +246,69 @@ def render_sdm(request, kredensial, *, form=None, form_kandidat=None, form_tamba
     return render(request, "sdm/sdm.html", context, status=status)
 
 
+def _panel_rekap(dokumen):
+    """Tampilan satu dokumen Rekap SIP Dokter (status baca teks bersifat informasi pendukung)."""
+    if dokumen is None:
+        return None
+    hasil = dokumen.ekstraksi_terakhir
+    berhasil = hasil is not None and hasil.status == StatusEkstraksi.BERHASIL
+    return {
+        "dokumen": dokumen,
+        "ekstraksi": hasil,
+        "berhasil": berhasil,
+        "gagal": hasil is not None and hasil.status == StatusEkstraksi.GAGAL,
+        "catatan": (hasil.field_terparsing.get("catatan") or []) if berhasil else [],
+        "halaman_total": _jumlah_halaman_pdf(dokumen),
+        "bisa_baca": dokumen.status_proses != StatusProses.PROCESSING,
+    }
+
+
+LABEL_KELOMPOK_BARU = {
+    "Dokter spesialis (17 kategori resmi)": "Dokter spesialis",
+    "Tenaga kesehatan lain (butir 3-8)": "Tenaga kesehatan lain",
+}
+
+
+def render_sdm_jumlah(request, kredensial, aspek, *, form=None, form_upload=None, status=200):
+    """Halaman Aspek SDM untuk credential baru: Rekap SIP Dokter + jumlah dokter + Ya/Tidak (tanpa daftar dokter)."""
+    if form is None:
+        form = AspekSDMJumlahForm(kredensial=kredensial, aspek=aspek)
+    hasil = services.evaluasi_sdm(kredensial, aspek=aspek)
+    nilai_butir = {b.kode: b for b in hasil.butir}
+    rekap = services.rekap_sip_current(kredensial)
+    kelompok = [{**g, "label": LABEL_KELOMPOK_BARU.get(g["label"], g["label"])} for g in _kelompok_nilai(hasil)]
+
+    context = {
+        "kredensial": kredensial,
+        "aspek": aspek,
+        "langkah": susun_langkah(kredensial, aktif="sdm"),
+        "form": form,
+        "bisa_diedit": kredensial.formulir_bisa_diedit,
+        "rekap": _panel_rekap(rekap),
+        "histori_rekap": list(
+            Dokumen.objects.filter(kredensial=kredensial, jenis=JenisDokumen.REKAP_SIP_DOKTER, is_current=False)
+            .select_related("diupload_oleh")
+            .order_by("-diganti_pada", "-pk")
+        ),
+        "form_upload": form_upload or UploadDokumenForm(prefix=PREFIX_UPLOAD_REKAP),
+        "field_dokter_umum": form[katalog.FIELD_JUMLAH_DOKTER_UMUM],
+        "nilai_umum": nilai_butir["jumlah_dokter_umum"],
+        "field_spesialis": [(label, form[katalog.FIELD_JUMLAH_SPESIALIS[kode]]) for kode, label in katalog.SPESIALISASI_RESMI],
+        "manual_tenaga_kesehatan": [form[nama] for nama, _ in katalog.TENAGA_KESEHATAN_MANUAL],
+        "manual_tenaga_lainnya": [form[nama] for nama, _ in katalog.TENAGA_LAINNYA],
+        "manual_sertifikasi": [form[nama] for nama, _ in katalog.SERTIFIKASI],
+        "hasil_nilai": hasil,
+        "kelompok_nilai": kelompok,
+        "LABEL_STATUS": aturan.LABEL_STATUS,
+        "STATUS_FINAL": aturan.STATUS_FINAL,
+        "STATUS_PERLU_KONFIRMASI": aturan.STATUS_PERLU_KONFIRMASI,
+        "ID_FORM_SDM": ID_FORM_SDM,
+        "AKSI_DRAFT": AKSI_DRAFT,
+        "AKSI_LANJUT": AKSI_LANJUT,
+    }
+    return render(request, "sdm/sdm_jumlah.html", context, status=status)
+
+
 class SDMView(View):
     """Halaman Aspek SDM.
 
@@ -263,10 +334,18 @@ class SDMView(View):
 
         lanjut = request.POST.get("aksi") == AKSI_LANJUT
         aspek = services.aspek_sdm(kredensial)
-        form = AspekSDMForm(request.POST, kredensial=kredensial, aspek=aspek, lengkap=lanjut)
+        jumlah_baru = not aspek.memakai_daftar_dokter
+        form_kelas = AspekSDMJumlahForm if jumlah_baru else AspekSDMForm
+        form = form_kelas(request.POST, kredensial=kredensial, aspek=aspek, lengkap=lanjut)
         if form.is_valid():
             try:
-                services.simpan_aspek_sdm(kredensial, form.jawaban(), oleh=get_system_actor(), lengkap=lanjut)
+                services.simpan_aspek_sdm(
+                    kredensial,
+                    form.jawaban(),
+                    oleh=get_system_actor(),
+                    lengkap=lanjut,
+                    jumlah=form.jumlah() if jumlah_baru else None,
+                )
             except services.SDMTidakValid as exc:  # lapis kedua: aturan dicek ulang di service
                 for nama, pesan in exc.errors.items():
                     form.add_error(nama if nama in form.fields else None, pesan)
@@ -275,7 +354,7 @@ class SDMView(View):
         if form.errors:
             messages.error(
                 request,
-                "Data SDM belum disimpan. Lengkapi semua butir dan periksa pesan yang bertanda salah."
+                "Data SDM belum disimpan. Lengkapi semua isian dan periksa pesan yang bertanda salah."
                 if lanjut
                 else "Draft SDM belum disimpan. Periksa pesan yang bertanda salah.",
             )
@@ -318,6 +397,8 @@ class ReviewFinalView(View):
     def get(self, request, pk):
         kredensial = _ambil_kredensial(pk)
         aspek = services.aspek_sdm(kredensial)
+        if not aspek.memakai_daftar_dokter:  # credential baru tidak memakai daftar dokter
+            return redirect("sdm:sdm", pk=kredensial.pk)
         if aspek.status_daftar_dokter == StatusDaftarDokter.TAHAP_1:
             messages.warning(request, "Review Final tersedia setelah Verifikasi Tahap 1 dikonfirmasi.")
             return _kembali(kredensial)
@@ -366,6 +447,54 @@ def _pesan_ekstraksi(request, hasil, kandidat):
         )
     else:
         messages.warning(request, "Teks terbaca, tetapi tidak ada baris dokter yang dikenali. Tambahkan dokter secara manual.")
+
+
+def _kembali_rekap(kredensial):
+    return redirect(f"{reverse('sdm:sdm', args=[kredensial.pk])}#rekap-sip")
+
+
+class UploadRekapSipView(_AksiSDMView):
+    """Upload SATU dokumen Rekap SIP Dokter. Tidak ada ekstraksi otomatis; tidak membuat dokter; tidak menilai."""
+
+    def post(self, request, pk):
+        form = UploadDokumenForm(request.POST, request.FILES, prefix=PREFIX_UPLOAD_REKAP)
+        if not form.is_valid():
+            messages.error(request, "Rekap SIP Dokter belum diupload. Periksa pesan pada kolom upload.")
+            return render_sdm(request, self.kredensial, form_upload=form)
+        try:
+            dokumen = services.upload_rekap_sip(
+                kredensial=self.kredensial, berkas=form.cleaned_data["berkas"], oleh=get_system_actor()
+            )
+        except ValidationError as exc:  # lapis kedua validasi file
+            form.add_error("berkas", exc)
+            return render_sdm(request, self.kredensial, form_upload=form)
+        except (services.SDMError, DokumenError) as exc:
+            messages.error(request, str(exc))
+            return _kembali_rekap(self.kredensial)
+        messages.success(request, f"Rekap SIP Dokter {dokumen.nama_file_asli} berhasil diupload.")
+        return _kembali_rekap(self.kredensial)
+
+
+class BacaTeksRekapSipView(_AksiSDMView):
+    """Ekstraksi teks opsional (informasi pendukung). Gagal/OCR nonaktif bukan masalah: rekap tetap sah."""
+
+    def post(self, request, pk, dok):
+        dokumen = get_object_or_404(
+            self.kredensial.dokumen.select_related("kredensial"), pk=dok, jenis=JenisDokumen.REKAP_SIP_DOKTER
+        )
+        try:
+            hasil = services.ekstrak_teks_rekap_sip(dokumen, paksa_ocr=request.POST.get("paksa_ocr") == "1")
+        except (services.SDMError, DokumenError) as exc:
+            messages.error(request, str(exc))
+        else:
+            if hasil.status == StatusEkstraksi.BERHASIL:
+                messages.info(request, "Teks Rekap SIP Dokter terbaca (informasi pendukung, tidak memengaruhi nilai).")
+            else:
+                messages.warning(
+                    request,
+                    "Teks tidak terbaca otomatis. Tidak masalah: rekap tetap tersimpan dan diperiksa manual dari dokumen asli.",
+                )
+        return _kembali_rekap(self.kredensial)
 
 
 class UploadDaftarDokterView(_AksiSDMView):

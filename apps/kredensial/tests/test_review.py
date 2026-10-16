@@ -207,7 +207,8 @@ class ReviewBelumLengkapTests(ReviewTestBase):
             "Identitas PLKK belum lengkap",
             "Identitas Pemilik belum lengkap",
             "Legalitas: 8 dari 8 butir belum dijawab.",
-            "Daftar dokter aktif belum FINAL",
+            "SDM: Rekap SIP Dokter belum diunggah",  # credential baru: tanpa daftar dokter FINAL / Verifikasi Tahap 1-2
+            "SDM: 18 dari 18 jumlah dokter belum diisi.",
             "Sarana dan Prasarana: 42 dari 42 butir belum dijawab.",
             "Aspek Lainnya: 4 dari 4 butir belum dijawab.",
         )

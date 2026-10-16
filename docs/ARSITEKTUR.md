@@ -590,6 +590,14 @@ Aturan legalitas Tahap 3 tidak berubah.
 
 ## 15. Aspek SDM, daftar dokter aktif, dan verifikasi dua tahap (Tahap 4)
 
+> **Pembaruan (penyederhanaan SDM, masukan mentor).** Credential BARU memakai alur input jumlah: satu dokumen
+> `Dokumen` jenis `REKAP_SIP_DOKTER` (satu current per kredensial) + 18 kolom `AspekSDM.jumlah_*` (NULL = belum diisi,
+> 0 = tidak ada, tanpa batas atas bisnis; BigInt hanya batas teknis). Model daftar dokter di bawah TIDAK dihapus dan tetap
+> dipakai credential lama. Alur ditentukan `AspekSDM.memakai_daftar_dokter` (jumlah/Rekap terisi -> baru; daftar final, snapshot
+> Tahap 1, kandidat, atau dokumen daftar dokter -> lama; kosong -> baru). Aturan nilai (`apps/scoring/sdm.py`), 33/57/8, bobot 4/3/2,
+> dan 319 tidak berubah; `ringkasan_final()` mengembalikan dict berbentuk sama sehingga Review, snapshot, dan mapping PDF tidak berubah.
+> OCR untuk Rekap SIP hanya teks pendukung (parser `rekap_sip` tidak membuat kandidat). Bagian di bawah menjelaskan alur lama.
+
 **Struktur.** App baru `sdm` (model terpisah dari `Kredensial`). `AspekSDM` 1—1 `Kredensial` menyimpan
 14 butir manual (3-state) dan penunjuk daftar dokter; jumlah dokter **tidak pernah** disimpan sebagai input.
 File daftar dokter adalah `Dokumen` jenis `DAFTAR_DOKTER_AKTIF` (validasi, nama UUID, storage privat, unduh

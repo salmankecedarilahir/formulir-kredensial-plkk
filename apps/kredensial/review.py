@@ -15,9 +15,11 @@ Prasyarat hasil akhir FINAL:
   3.   Legalitas lengkap dan lolos aturan Tahap 3 pada tanggal acuan (8 butir terjawab; Ya pada
        Izin Operasional/SIP didukung dokumen terverifikasi yang masih berlaku). Legalitas TIDAK dinilai
        dengan angka dan tidak masuk 319.
-  4-5. SDM: daftar dokter FINAL, semua pilihan manual terjawab, tidak ada butir PERLU KONFIRMASI
-       (dokter umum 0 atau 6), Nilai Aspek (a) final DAN sudah dicatat lewat "Simpan & Lanjutkan"
-       (nilai tercatat sama dengan hasil hitung ulang, untuk daftar final yang sama).
+  4-5. SDM: credential BARU (input jumlah): Rekap SIP Dokter sudah diunggah, seluruh jumlah dokter terisi,
+       semua pilihan Ya/Tidak terjawab; credential LAMA: daftar dokter FINAL. Keduanya: tidak ada butir PERLU
+       KONFIRMASI (dokter umum 0 atau 6), Nilai Aspek (a) final DAN sudah dicatat lewat "Simpan & Lanjutkan"
+       (nilai tercatat sama dengan hasil hitung ulang, untuk daftar final yang sama bila credential lama).
+       Credential baru TIDAK menunggu Verifikasi Tahap 1/2.
   6.   Sarpras: 42 butir terjawab, Nilai Aspek (b) final dan sudah dicatat (sama dengan hitung ulang).
   7.   Aspek Lainnya: 4 butir terjawab, Nilai Aspek (c) final dan sudah dicatat (sama dengan hitung ulang).
   8.   Tidak ada NEEDS_REVIEW pada aturan nilai yang dipakai.
@@ -233,11 +235,16 @@ def _review_legalitas(kredensial, tanggal_acuan):
 # ---------------------------------------------------------------------------
 
 
+def _teks_jumlah(nilai):
+    return "Belum diisi" if nilai is None else nilai
+
+
 def _review_sdm(kredensial):
     aspek = (
         AspekSDM.objects.filter(kredensial=kredensial).select_related("daftar_final").first()
         or AspekSDM(kredensial=kredensial)
     )
+    baru = not aspek.memakai_daftar_dokter  # credential baru: Rekap SIP + jumlah (tanpa Verifikasi Tahap 1/2)
     ringkasan = sdm_services.ringkasan_final(aspek)
     hasil = sdm_services.evaluasi_sdm(kredensial, aspek=aspek, ringkasan=ringkasan)
     errors = sdm_services.validasi_jawaban(aspek.jawaban(), kredensial, lengkap=True, aspek=aspek)
@@ -246,6 +253,10 @@ def _review_sdm(kredensial):
     alasan = [f"SDM PERLU KONFIRMASI: {b.keterangan}." for b in perlu_konfirmasi]
     sudah = {aturan_sdm.PESAN_ATURAN_6_BELUM_DIKONFIRMASI, aturan_sdm.PESAN_ATURAN_0_BELUM_DIKONFIRMASI}
     alasan += [f"SDM: {p}" for p in errors.get("__all__", []) if p not in sudah]
+    if baru:
+        jumlah_kosong = [n for n in katalog_sdm.FIELD_JUMLAH if n in errors]
+        if jumlah_kosong:
+            alasan.append(f"SDM: {len(jumlah_kosong)} dari {len(katalog_sdm.FIELD_JUMLAH)} jumlah dokter belum diisi.")
     belum_manual = [n for n in aspek.ITEM if n in errors]
     if belum_manual:
         alasan.append(f"SDM: {len(belum_manual)} dari {len(aspek.ITEM)} pilihan tenaga kesehatan/tenaga lainnya/sertifikasi belum dijawab.")
@@ -255,18 +266,31 @@ def _review_sdm(kredensial):
         alasan.append(PESAN_BELUM_DICATAT.format(kode="SDM (a)", halaman="SDM"))
 
     status = _status(alasan, perlu_konfirmasi=bool(perlu_konfirmasi))
-    items = [("Daftar dokter aktif", aspek.status_daftar_dokter.label)]
-    if ringkasan:
+    rekap = sdm_services.rekap_sip_current(kredensial) if baru and aspek.pk else None
+    if baru:
+        items = [("Rekap SIP Dokter", f"Sudah diunggah ({rekap.nama_file_asli})" if rekap else "Belum diunggah")]
         items += [
-            ("Dokter umum", ringkasan["dokter_umum"]),
-            ("Dokter spesialis (semua)", ringkasan["dokter_spesialis"]),
-            ("Dokter spesialis kategori resmi", sum(ringkasan["per_spesialisasi"].values())),
+            ("Dokter umum", _teks_jumlah(ringkasan["dokter_umum"])),
+            ("Dokter spesialis (semua)", _teks_jumlah(ringkasan["dokter_spesialis"])),
             (
                 "Kategori spesialis resmi yang ada",
                 f"{sum(1 for j in ringkasan['per_spesialisasi'].values() if j)} / {len(katalog_sdm.KODE_SPESIALISASI_RESMI)}",
             ),
-            ("Total dokter aktif", ringkasan["total"]),
+            ("Total dokter", _teks_jumlah(ringkasan["total"])),
         ]
+    else:
+        items = [("Daftar dokter aktif", aspek.status_daftar_dokter.label)]
+        if ringkasan:
+            items += [
+                ("Dokter umum", ringkasan["dokter_umum"]),
+                ("Dokter spesialis (semua)", ringkasan["dokter_spesialis"]),
+                ("Dokter spesialis kategori resmi", sum(ringkasan["per_spesialisasi"].values())),
+                (
+                    "Kategori spesialis resmi yang ada",
+                    f"{sum(1 for j in ringkasan['per_spesialisasi'].values() if j)} / {len(katalog_sdm.KODE_SPESIALISASI_RESMI)}",
+                ),
+                ("Total dokter aktif", ringkasan["total"]),
+            ]
     items.append(("Pilihan manual terjawab", f"{len(aspek.ITEM) - len(aspek.belum_dijawab())} / {len(aspek.ITEM)}"))
     return BagianReview(
         kode="sdm",
@@ -276,7 +300,13 @@ def _review_sdm(kredensial):
         alasan=alasan,
         ringkasan=items,
         nilai=hasil.nilai_aspek if status == STATUS_SIAP else None,
-        data={"jawaban": aspek.jawaban(), "ringkasan": ringkasan, "daftar_final_id": aspek.daftar_final_id},
+        data={
+            "jawaban": aspek.jawaban(),
+            "ringkasan": ringkasan,
+            "daftar_final_id": aspek.daftar_final_id,
+            "mode_input": "JUMLAH" if baru else "DAFTAR_DOKTER",
+            "rekap_sip": {"id": rekap.pk, "nama_file": rekap.nama_file_asli, "sha256": rekap.sha256} if rekap else None,
+        },
         evaluasi=hasil,
     )
 

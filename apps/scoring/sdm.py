@@ -29,6 +29,7 @@ LABEL_STATUS = {
 
 PESAN_DOKTER_UMUM_6 = "Perlu konfirmasi aturan jumlah dokter umum tepat 6"
 PESAN_DOKTER_UMUM_0 = "Perlu konfirmasi aturan jumlah dokter umum 0 (belum ada aturan penilaian)"
+PESAN_JUMLAH_BELUM_ADA = "Jumlah dokter belum tersedia."
 PESAN_ATURAN_6_BELUM_DIKONFIRMASI = "Aturan penilaian untuk jumlah dokter umum tepat 6 belum dikonfirmasi."
 PESAN_ATURAN_0_BELUM_DIKONFIRMASI = "Aturan penilaian untuk jumlah dokter umum 0 belum dikonfirmasi."
 
@@ -65,11 +66,12 @@ class HasilNilaiSDM:
 def nilai_jumlah_dokter_umum(jumlah):
     """Nilai butir "Jumlah dokter umum". Kembalikan (nilai, status, keterangan).
 
-    `jumlah` None = daftar dokter final belum ada (belum lengkap). Tepat 6 dan 0 tidak
+    `jumlah` None = jumlah dokter belum tersedia (belum diisi / daftar belum final): belum lengkap.
+    Tidak ada batas atas jumlah: angka berapa pun di atas 6 bernilai 2. Tepat 6 dan 0 tidak
     pernah diberi nilai sampai aturannya dikonfirmasi.
     """
     if jumlah is None:
-        return None, STATUS_BELUM_LENGKAP, "Daftar dokter aktif belum final."
+        return None, STATUS_BELUM_LENGKAP, PESAN_JUMLAH_BELUM_ADA
     if jumlah < 0:
         raise ValueError("Jumlah dokter umum tidak boleh negatif.")
     if jumlah == 6:
@@ -84,7 +86,7 @@ def nilai_jumlah_dokter_umum(jumlah):
 def nilai_ada(jumlah):
     """Dokter spesialis per kategori resmi: jumlah > 0 -> Ada (1); 0 -> Tidak (0)."""
     if jumlah is None:
-        return None, STATUS_BELUM_LENGKAP, "Daftar dokter aktif belum final."
+        return None, STATUS_BELUM_LENGKAP, PESAN_JUMLAH_BELUM_ADA
     if jumlah < 0:
         raise ValueError("Jumlah dokter tidak boleh negatif.")
     return (1, STATUS_FINAL, "Ada") if jumlah > 0 else (0, STATUS_FINAL, "Tidak")
@@ -102,8 +104,8 @@ def nilai_jawaban_manual(jawaban, label_ya="Ya"):
 def hitung_nilai_aspek_sdm(*, jumlah_dokter_umum, jumlah_per_spesialisasi, spesialisasi_resmi, jawaban_manual):
     """Hitung Nilai Aspek SDM (a) dari butir-butirnya.
 
-    - jumlah_dokter_umum: int, atau None bila daftar dokter final belum ada
-    - jumlah_per_spesialisasi: {kode: int} untuk kategori resmi, atau None bila belum final
+    - jumlah_dokter_umum: int, atau None bila jumlah dokter belum tersedia
+    - jumlah_per_spesialisasi: {kode: int | None} untuk kategori resmi (None = belum diisi), atau None bila belum tersedia
     - spesialisasi_resmi: urutan ((kode, label), ...) 17 kategori resmi; spesialisasi lain diabaikan
     - jawaban_manual: urutan ((kode, label, jawaban, label_ya), ...)
     """

@@ -1,3 +1,5 @@
+import re
+
 from django import forms
 
 from . import katalog, services
@@ -102,6 +104,89 @@ class AspekSDMForm(forms.Form):
         if any(nama in self.errors for nama in AspekSDM.ITEM):
             return cleaned
         errors = services.validasi_jawaban(self.jawaban(), self.kredensial, lengkap=self.lengkap, aspek=self.aspek)
+        for nama, pesan in errors.items():
+            self.add_error(nama if nama in self.fields else None, pesan)
+        return cleaned
+
+
+POLA_JUMLAH = re.compile(r"[0-9]+")
+POLA_JUMLAH_NEGATIF = re.compile(r"-[0-9]+")
+PESAN_JUMLAH_INVALID = "Masukkan bilangan bulat, tanpa huruf, titik, atau koma."
+PESAN_JUMLAH_NEGATIF = "Jumlah tidak boleh negatif."
+PESAN_JUMLAH_TERLALU_BESAR = "Angka terlalu besar untuk disimpan."
+
+
+def _batas_teknis(nilai):
+    # Batas TEKNIS kolom BigInt, bukan batas bisnis: jumlah dokter tidak dibatasi di atas ini.
+    if nilai > services.JUMLAH_BATAS_TEKNIS:
+        raise forms.ValidationError(PESAN_JUMLAH_TERLALU_BESAR, code="terlalu_besar")
+
+
+class JumlahField(forms.IntegerField):
+    """Jumlah dokter: bilangan bulat >= 0, TANPA batas atas (tidak ada atribut max di HTML maupun validasi bisnis).
+
+    Lebih ketat dari IntegerField bawaan: "1.000", "1,5", "5.0", "1e3", dan spasi di tengah ditolak (bawaan Django
+    diam-diam membaca "1.000" sebagai 1). Kosong = belum diisi (None).
+    """
+
+    default_error_messages = {"invalid": PESAN_JUMLAH_INVALID, "min_value": PESAN_JUMLAH_NEGATIF}
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault("validators", [_batas_teknis])
+        super().__init__(
+            min_value=0,
+            widget=forms.NumberInput(
+                attrs={"inputmode": "numeric", "pattern": "[0-9]*", "step": "1", "autocomplete": "off", "placeholder": "0"}
+            ),
+            **kwargs,
+        )
+
+    def to_python(self, value):
+        if value in self.empty_values:
+            return None
+        teks = str(value).strip()
+        if POLA_JUMLAH_NEGATIF.fullmatch(teks):
+            raise forms.ValidationError(self.error_messages["min_value"], code="min_value")
+        if not POLA_JUMLAH.fullmatch(teks):
+            raise forms.ValidationError(self.error_messages["invalid"], code="invalid")
+        return int(teks)
+
+
+class AspekSDMJumlahForm(AspekSDMForm):
+    """Alur input jumlah (credential baru): jumlah dokter umum + 17 spesialis, ditambah butir Ya/Tidak.
+
+    - Simpan Draft (`lengkap=False`): jumlah boleh kosong; yang diisi tetap harus bilangan bulat >= 0.
+    - Simpan & Lanjutkan (`lengkap=True`): semua jumlah wajib diisi (0 = tidak ada), semua butir Ya/Tidak
+      dijawab, Rekap SIP Dokter sudah diunggah, dan jumlah dokter umum memiliki aturan nilai.
+    Tidak ada batas maksimum jumlah.
+    """
+
+    def __init__(self, data=None, *, kredensial, aspek, lengkap=False, **kwargs):
+        super().__init__(data, kredensial=kredensial, aspek=aspek, lengkap=lengkap, **kwargs)
+        pesan_kosong = {"required": services.PESAN_JUMLAH_KOSONG}
+        self.fields[katalog.FIELD_JUMLAH_DOKTER_UMUM] = JumlahField(
+            label="Jumlah dokter umum",
+            required=lengkap,
+            initial=getattr(aspek, katalog.FIELD_JUMLAH_DOKTER_UMUM),
+            error_messages=pesan_kosong,
+        )
+        for kode, label in katalog.SPESIALISASI_RESMI:
+            nama = katalog.FIELD_JUMLAH_SPESIALIS[kode]
+            self.fields[nama] = JumlahField(label=label, required=lengkap, initial=getattr(aspek, nama), error_messages=pesan_kosong)
+        for nama, field in self.fields.items():
+            if nama in katalog.FIELD_JUMLAH:
+                field.widget.attrs["aria-label"] = f"Jumlah {field.label}"
+
+    def jumlah(self):
+        return {nama: self.cleaned_data.get(nama) for nama in katalog.FIELD_JUMLAH}
+
+    def clean(self):
+        cleaned = forms.Form.clean(self)  # sengaja melewati clean() alur lama (daftar dokter FINAL)
+        if any(nama in self.errors for nama in (*AspekSDM.ITEM, *katalog.FIELD_JUMLAH)):
+            return cleaned
+        errors = services.validasi_jawaban(
+            self.jawaban(), self.kredensial, lengkap=self.lengkap, aspek=self.aspek, jumlah=self.jumlah()
+        )
         for nama, pesan in errors.items():
             self.add_error(nama if nama in self.fields else None, pesan)
         return cleaned

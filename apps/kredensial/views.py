@@ -118,6 +118,8 @@ class KredensialDetailView(View):
                 for nomor, nama in enumerate(AspekLegalitas.ITEM, start=1)
             ],
             "aspek_sdm": aspek_sdm,
+            "sdm_baru": not aspek_sdm.memakai_daftar_dokter,
+            "rekap_sip": sdm_services.rekap_sip_current(kredensial),
             "ringkasan_sdm": ringkasan_sdm,
             "nilai_sdm": sdm_services.evaluasi_sdm(kredensial, aspek=aspek_sdm, ringkasan=ringkasan_sdm),
             "aspek_sarpras": aspek_sarpras,
@@ -237,21 +239,6 @@ def _jawaban_sementara(aspek, nama, evaluasi, masalah):
     return bool(getattr(aspek, nama) == JawabanLegalitas.YA and masalah.get(nama) and hasil and not hasil.ya_dilarang)
 
 
-def _referensi_identitas(kredensial):
-    """Data Identitas yang ditampilkan sebagai REFERENSI pada butir 3, 5, 6 (bukan pengisi otomatis)."""
-    plkk = getattr(kredensial, "identitas_plkk", None)
-    if plkk is None:
-        return {}
-    return {
-        "npwp": ("NPWP pada Identitas", plkk.npwp or "-"),
-        "dokter_penanggung_jawab_bpjs_ketenagakerjaan": (
-            "Dokter penanggung jawab pada Identitas",
-            plkk.nama_dokter_penanggung_jawab or "-",
-        ),
-        "jenis_rumah_sakit_umum_atau_khusus": ("Jenis pada Identitas", plkk.get_jenis_display() or "-"),
-    }
-
-
 def _info_durasi(dokumen):
     """Durasi + tanggal dasar yang terdeteksi (bukan tanggal berakhir, belum terverifikasi)."""
     info = info_durasi_ekstraksi(dokumen.ekstraksi_berhasil_terakhir)
@@ -316,7 +303,6 @@ def render_legalitas(request, kredensial, *, form=None, form_upload=None, form_k
         .select_related("diupload_oleh")
         .order_by("-diganti_pada", "-pk")
     )
-    referensi = _referensi_identitas(kredensial)
 
     butir = []
     for nomor, nama in enumerate(AspekLegalitas.ITEM, start=1):
@@ -328,7 +314,6 @@ def render_legalitas(request, kredensial, *, form=None, form_upload=None, form_k
             "evaluasi": evaluasi.get(nama),
             "masalah": masalah.get(nama),
             "sementara": _jawaban_sementara(aspek, nama, evaluasi, masalah),
-            "referensi": referensi.get(nama),
         }
         jenis = legalitas.JENIS_DOKUMEN_BUTIR.get(nama)
         if jenis:

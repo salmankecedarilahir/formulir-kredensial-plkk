@@ -54,12 +54,15 @@ class SDMViewTestBase(SDMTestMixin, TestCase):
 
 
 class HalamanSDMTests(SDMViewTestBase):
-    def test_halaman_kosong_menampilkan_section_a_sampai_e_dan_stepper(self):
+    def test_halaman_daftar_dokter_lama_menampilkan_section_a_sampai_e_dan_stepper(self):
+        # Alur LAMA (daftar dokter + Verifikasi Tahap 1/2) tampil untuk credential yang sudah memulai daftar dokter.
+        # Credential baru/kosong memakai halaman input jumlah (apps/sdm/tests/test_jumlah.py).
+        services.upload_daftar_dokter(kredensial=self.kredensial, berkas=unggah_pdf_daftar(), oleh=self.admin)
         response = self.client.get(self.url)
 
         self.assertEqual(response.status_code, 200)
         for teks in ("A. Daftar Dokter Aktif", "B. Tenaga Kesehatan", "C. Tenaga Lainnya", "D. Sertifikasi",
-                     "E. Ringkasan Nilai Aspek SDM", "Upload daftar dokter aktif", "Menunggu daftar dokter final",
+                     "E. Ringkasan Nilai Aspek SDM", "Tambah file daftar dokter", "Menunggu daftar dokter final",
                      "Apoteker", "Dokter di Ruang gawat darurat", "Tenaga administrasi", "Basic Life Support (BTLS)",
                      "Telinga hidung tenggorokan-bedah kepala leher (THT-KL)", "Anastesi", "Simpan Draft"):  # fmt: skip
             self.assertContains(response, teks)
@@ -224,6 +227,7 @@ class SimpanSDMViewTests(SDMViewTestBase):
         self.assertEqual((aspek.apoteker, aspek.perawat), (JawabanSDM.YA, JawabanSDM.BELUM_DIJAWAB))
 
     def test_lanjut_tanpa_daftar_final_ditolak(self):
+        services.upload_daftar_dokter(kredensial=self.kredensial, berkas=unggah_pdf_daftar(), oleh=self.admin)  # alur lama
         response = self.kirim_sdm("simpan_lanjut", jawaban_manual())
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Daftar dokter aktif belum FINAL")

@@ -32,6 +32,7 @@ from .models import (
     EKSTENSI_TIPE_FILE,
     FIELD_DATA,
     JENIS_LEGALITAS,
+    JENIS_SATU_CURRENT,
     SUBFOLDER_JENIS,
     Dokumen,
     HasilEkstraksi,
@@ -57,7 +58,7 @@ class DokumenError(Exception):
 def buat_ekstraktor(jenis=None):
     """Adapter ekstraksi dari settings. Daftar dokter boleh lebih banyak halaman (multi-page)."""
     kelas = import_string(settings.OCR_EKSTRAKTOR)
-    if jenis == JenisDokumen.DAFTAR_DOKTER_AKTIF:
+    if jenis in (JenisDokumen.DAFTAR_DOKTER_AKTIF, JenisDokumen.REKAP_SIP_DOKTER):
         return kelas(maks_halaman=settings.OCR_MAKS_HALAMAN_DAFTAR_DOKTER)
     return kelas()
 
@@ -76,7 +77,7 @@ def _pastikan_bisa_diedit(kredensial):
 def upload_dokumen(*, kredensial, jenis, berkas, oleh, menggantikan=None):
     """Simpan file upload sebagai Dokumen current baru untuk `kredensial`.
 
-    - Izin Operasional: selalu menggantikan izin current (paling banyak satu current).
+    - Izin Operasional dan Rekap SIP Dokter: selalu menggantikan dokumen current (paling banyak satu current).
     - SIP: dokumen baru (dokter lain) atau, bila `menggantikan` diisi, upload ulang SIP tersebut.
     Dokumen lama tetap tersimpan (file + data) dengan `is_current=False`.
     """
@@ -96,7 +97,7 @@ def upload_dokumen(*, kredensial, jenis, berkas, oleh, menggantikan=None):
     )
     try:
         with transaction.atomic():
-            if jenis == JenisDokumen.IZIN_OPERASIONAL:
+            if jenis in JENIS_SATU_CURRENT:
                 lama = list(dokumen_current(kredensial, jenis).select_for_update())
             else:
                 lama = [menggantikan] if menggantikan is not None else []
@@ -117,7 +118,9 @@ def upload_dokumen(*, kredensial, jenis, berkas, oleh, menggantikan=None):
                 diupload_pada=sekarang,
                 menggantikan=lama[0] if lama else None,
             )
-            if jenis in JENIS_LEGALITAS:  # dokumen legalitas baru memengaruhi dukungan jawaban Ya (Daftar dokter: tidak)
+            # Dokumen legalitas baru memengaruhi dukungan jawaban Ya; Rekap SIP memengaruhi kelengkapan SDM.
+            # (Daftar dokter lama: tidak.)
+            if jenis in JENIS_LEGALITAS or jenis == JenisDokumen.REKAP_SIP_DOKTER:
                 kredensial_services.tandai_data_berubah(kredensial)
     except IntegrityError as exc:
         penyimpanan.delete(nama_tersimpan)
