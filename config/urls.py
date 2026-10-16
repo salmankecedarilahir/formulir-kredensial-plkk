@@ -12,6 +12,7 @@ from django.urls import include, path
 # terpasang sebagai framework internal (model User, ModelAdmin diuji lewat apps/core/tests/urls_admin.py).
 
 urlpatterns = [
+    path("akun/", include("apps.accounts.urls")),
     path("faskes/", include("apps.faskes.urls")),
     path("kredensial/<int:pk>/legalitas/dokumen/", include("apps.documents.urls")),
     path("kredensial/<int:pk>/sdm/", include("apps.sdm.urls")),

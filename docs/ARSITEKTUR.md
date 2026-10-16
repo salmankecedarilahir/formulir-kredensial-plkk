@@ -69,7 +69,7 @@ Transisi status dijalankan oleh fungsi service di `apps/kredensial/services.py`
 | App | Sekarang | Rencana |
 |---|---|---|
 | `core` | `TimeStampedModel` | utilitas bersama |
-| `accounts` | custom `User` (Django admin internal + aktor audit sistem `system-demo`, `aktor.py`); **tanpa login/logout** | autentikasi/role RS/BPJS bila dibutuhkan |
+| `accounts` | custom `User`; aktor audit sistem `system-demo` (`aktor.py`); **login Google khusus domain** (`oauth.py`, `views.py`, `middleware.py`; aktif bila `AUTH_WAJIB=True`, default demo tanpa login) | autentikasi/role RS/BPJS bila dibutuhkan |
 | `faskes` | `Wilayah`, `Faskes` (+ klasifikasi cakupan RS), API dropdown, `import_faskes` | wilayah lain di Indonesia (cukup import) |
 | `kredensial` | `Kredensial` (snapshot, versi), `IdentitasPLKK`, `IdentitasPemilik`, `AspekLegalitas`, services, aturan legalitas, stepper, dashboard, halaman identitas & legalitas | aspek sarana/lainnya, review, transisi status berikutnya |
 | `documents` | `Dokumen` (jenis Izin Operasional, SIP, Daftar Dokter Aktif), `HasilEkstraksi`, `VerifikasiDokumen`, validasi upload, storage privat, workflow & view dokumen, system check template PDF | export PDF (overlay), PDF bertanda tangan |

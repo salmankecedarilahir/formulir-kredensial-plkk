@@ -18,6 +18,12 @@
         <a href="{% url 'kredensial:dashboard' %}">Dashboard</a>
         <a href="{% url 'kredensial:baru' %}">Buat Kredensial Baru</a>
       </nav>
+      {% if user.is_authenticated %}
+      <form class="nav__akun" method="post" action="{% url 'accounts:keluar' %}">{% csrf_token %}
+        <span class="nav__email">{{ user.email }}</span>
+        <button class="btn btn--ghost btn--sm" type="submit">Keluar</button>
+      </form>
+      {% endif %}
     </div>
   </header>
 

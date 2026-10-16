@@ -46,6 +46,8 @@ code { background: #eef2f6; padding: .1rem .3rem; border-radius: 4px; font-size:
 .nav { display: flex; gap: 1rem; flex: 1; flex-wrap: wrap; }
 .nav a { color: #fff; text-decoration: none; opacity: .9; }
 .nav a:hover { opacity: 1; text-decoration: underline; }
+.nav__akun { display: flex; align-items: center; gap: .6rem; margin: 0; }
+.nav__email { color: #fff; font-size: .85rem; opacity: .9; }
 
 /* Layout umum */
 .page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap; }

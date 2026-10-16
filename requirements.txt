@@ -11,6 +11,10 @@ reportlab>=4.2,<6         # menggambar lapisan isian (overlay) PDF resmi; font s
 psycopg[binary]>=3.2,<4   # driver PostgreSQL (psycopg 3)
 vercel>=0.11,<1           # SDK Python Vercel: Blob private (BLOB_READ_WRITE_TOKEN)
 
+# Login Google (OpenID Connect) khusus domain email BPJS Ketenagakerjaan (apps/accounts). Aktif bila AUTH_WAJIB=True.
+authlib>=1.3,<2           # klien OAuth/OIDC (state, nonce, verifikasi ID token)
+requests>=2.32,<3         # transport HTTP yang dipakai Authlib
+
 # OCR memakai program Tesseract yang dipasang terpisah di komputer ini (bukan paket pip),
 # beserta data bahasa Indonesia "ind". Lihat README bagian "OCR lokal". Tanpa Tesseract,
 # aplikasi tetap berjalan: ekstraksi gagal dengan rapi dan data dokumen diisi manual.
