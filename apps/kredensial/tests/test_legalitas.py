@@ -309,7 +309,7 @@ class SimpanDraftLegalitasTests(LegalitasTestBase):
         self.assertEqual(pesan(response), [PESAN_DRAFT])
         aspek = self.aspek()
         self.assertEqual((aspek.npwp, aspek.izin_operasional, aspek.surat_izin_praktik), (YA, TIDAK, BELUM))
-        self.assertEqual(aspek.diperbarui_oleh, get_system_actor())
+        self.assertEqual(aspek.diperbarui_oleh, self.admin)
         self.assertContains(response, 'value="YA" form="form-legalitas" id="id_legalitas-npwp_0" checked')
 
     def test_draft_ya_dengan_dokumen_belum_verified_boleh(self):
@@ -428,7 +428,7 @@ class ManipulasiPostLegalitasTests(LegalitasTestBase):
         self.assertEqual(self.aspek().npwp, YA)
         self.assertEqual(AspekLegalitas.objects.get(kredensial=lain).npwp, BELUM)
         self.assertEqual(Kredensial.objects.get(pk=self.kredensial.pk).status, StatusKredensial.DRAFT)
-        self.assertEqual(self.aspek().diperbarui_oleh, get_system_actor())
+        self.assertEqual(self.aspek().diperbarui_oleh, self.admin)
 
 
 class InfoDurasiLegalitasTests(LegalitasTestBase):

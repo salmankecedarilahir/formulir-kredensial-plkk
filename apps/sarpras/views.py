@@ -9,7 +9,7 @@ from django.contrib import messages
 from django.shortcuts import redirect, render
 from django.views import View
 
-from apps.accounts.aktor import get_system_actor
+from apps.accounts.aktor import aktor_untuk
 from apps.kredensial.steps import susun_langkah
 from apps.kredensial.views import AKSI_DRAFT, AKSI_LANJUT, _ambil_kredensial, tolak_bila_formulir_terkunci
 from apps.scoring import sarpras as aturan
@@ -94,7 +94,7 @@ class SarprasView(View):
         form = AspekSarprasForm(request.POST, aspek=aspek, lengkap=lanjut)
         if form.is_valid():
             try:
-                services.simpan_aspek_sarpras(kredensial, form.jawaban(), oleh=get_system_actor(), lengkap=lanjut)
+                services.simpan_aspek_sarpras(kredensial, form.jawaban(), oleh=aktor_untuk(request), lengkap=lanjut)
             except services.SarprasTidakValid as exc:  # lapis kedua: aturan dicek ulang di service
                 for kode, pesan in exc.errors.items():
                     form.add_error(kode if kode in form.fields else None, pesan)

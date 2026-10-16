@@ -1,8 +1,11 @@
-"""Aktor sistem untuk jejak audit.
+"""Aktor untuk jejak audit.
 
-Aplikasi demo ini TIDAK memiliki autentikasi pengguna: siapa pun yang membuka URL dapat memakai
-seluruh alur. Kolom audit (dibuat_oleh, diupload_oleh, diverifikasi_oleh, ...) tetap diisi, tetapi
-dengan satu user internal bernama `system-demo` yang dikelola di sini (bukan `request.user`).
+Bila pengguna login (AUTH_WAJIB=True), aktor audit = pengguna yang login (`aktor_untuk(request)`). Bila tidak ada login
+(mode demo), aktor = user internal `system-demo` seperti di bawah.
+
+Pada mode demo (AUTH_WAJIB=False) tidak ada autentikasi: siapa pun yang membuka URL dapat memakai seluruh alur.
+Kolom audit (dibuat_oleh, diupload_oleh, diverifikasi_oleh, ...) tetap diisi, dengan satu user internal bernama
+`system-demo` yang dikelola di sini.
 
 - User internal tidak aktif, tanpa password yang dapat dipakai, bukan staff: tidak dapat login
   (baik ke aplikasi maupun ke Django admin).
@@ -32,6 +35,17 @@ def get_system_actor():
     except IntegrityError:  # request lain membuatnya lebih dulu
         user = User.objects.get(**filter_user)
     return user
+
+
+def aktor_untuk(request):
+    """Aktor audit untuk request ini: pengguna yang login (AUTH_WAJIB=True), atau `system-demo` pada mode demo tanpa login.
+
+    Hanya pengguna aktif yang dihitung; request anonim (mode demo) memakai aktor sistem seperti sebelumnya.
+    """
+    user = getattr(request, "user", None)
+    if user is not None and user.is_authenticated and user.is_active:
+        return user
+    return get_system_actor()
 
 
 def nama_tampil(user):

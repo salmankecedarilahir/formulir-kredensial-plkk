@@ -10,7 +10,7 @@ Dijalankan di **localhost** melalui browser, atau sebagai deployment demo tanpa 
 > otomatis pada login pertama. **Default `AUTH_WAJIB=False` = mode demo tanpa login** (peringatan di bawah berlaku).
 > Isi `AUTH_WAJIB=True` beserta `GOOGLE_OAUTH_CLIENT_ID` dan `GOOGLE_OAUTH_CLIENT_SECRET` untuk mewajibkan login di semua
 > halaman (termasuk unduhan dokumen/PDF). Panduan setup Google Cloud: `docs/DEPLOY-VERCEL.md` bagian 9.
-> Saat ini login hanya **menjaga akses**; kolom audit masih memakai aktor `Sistem` (belum nama pengguna yang login).
+> Saat login aktif, kolom audit (dibuat/diupload/diverifikasi oleh, dst.) tercatat atas **email pengguna yang login**; pada mode demo tetap aktor `Sistem`.
 
 > ## ⚠️ Tanpa autentikasi (mode demo, `AUTH_WAJIB=False`)
 >

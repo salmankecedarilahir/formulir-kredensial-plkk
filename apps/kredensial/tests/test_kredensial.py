@@ -232,7 +232,7 @@ class KredensialBaruViewTests(DataUjiMixin, TestCase):
         self.assertEqual(kredensial.faskes, self.faskes)
         self.assertEqual(kredensial.periode, 2026)
         self.assertEqual(kredensial.status, StatusKredensial.DRAFT)
-        self.assertEqual(kredensial.dibuat_oleh, get_system_actor())
+        self.assertEqual(kredensial.dibuat_oleh, self.admin)
         self.assertTrue(IdentitasPLKK.objects.filter(kredensial=kredensial).exists())
         self.assertTrue(IdentitasPemilik.objects.filter(kredensial=kredensial).exists())
 

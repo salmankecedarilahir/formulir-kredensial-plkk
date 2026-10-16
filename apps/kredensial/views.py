@@ -8,7 +8,7 @@ from django.urls import reverse
 from django.views import View
 from django.views.generic import FormView, TemplateView
 
-from apps.accounts.aktor import get_system_actor
+from apps.accounts.aktor import aktor_untuk
 from apps.documents.forms import KonfirmasiDokumenForm, UploadDokumenForm
 from apps.documents.models import Dokumen, JenisDokumen, StatusEkstraksi, VerifikasiDokumen
 from apps.documents.services import PESAN_OCR_GAGAL, info_durasi_ekstraksi, nilai_awal_koreksi
@@ -72,7 +72,7 @@ class KredensialBaruView(FormView):
             kredensial = services.buat_kredensial(
                 faskes=form.cleaned_data["faskes"],
                 periode=form.cleaned_data["periode"],
-                dibuat_oleh=get_system_actor(),
+                dibuat_oleh=aktor_untuk(self.request),
             )
         except services.KredensialError as exc:
             # Mis. dibuat bersamaan oleh admin lain, atau klasifikasi faskes berubah.
@@ -373,7 +373,7 @@ class LegalitasView(View):
         if form.is_valid():
             try:
                 with transaction.atomic():
-                    legalitas.simpan_legalitas(kredensial, form.jawaban(), oleh=get_system_actor(), lengkap=lanjut)
+                    legalitas.simpan_legalitas(kredensial, form.jawaban(), oleh=aktor_untuk(request), lengkap=lanjut)
             except legalitas.LegalitasTidakValid as exc:  # lapis kedua: aturan dicek ulang di service
                 for nama, pesan in exc.errors.items():
                     form.add_error(nama if nama in form.fields else None, pesan)

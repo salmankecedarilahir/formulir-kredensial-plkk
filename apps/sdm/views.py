@@ -30,7 +30,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views import View
 
-from apps.accounts.aktor import get_system_actor
+from apps.accounts.aktor import aktor_untuk
 from apps.documents.forms import UploadDokumenForm
 from apps.documents.models import Dokumen, JenisDokumen, StatusEkstraksi, StatusProses
 from apps.documents.services import PESAN_OCR_GAGAL, DokumenError
@@ -344,7 +344,7 @@ class SDMView(View):
                 services.simpan_aspek_sdm(
                     kredensial,
                     form.jawaban(),
-                    oleh=get_system_actor(),
+                    oleh=aktor_untuk(request),
                     lengkap=lanjut,
                     jumlah=form.jumlah() if jumlah_baru else None,
                 )
@@ -413,7 +413,7 @@ class ReviewFinalView(View):
         if terkunci:
             return terkunci
         try:
-            services.konfirmasi_final(kredensial, tahap_1=request.POST.get("tahap_1", ""), oleh=get_system_actor())
+            services.konfirmasi_final(kredensial, tahap_1=request.POST.get("tahap_1", ""), oleh=aktor_untuk(request))
         except services.SDMError as exc:
             messages.error(request, str(exc))
             aspek = services.aspek_sdm(kredensial)
@@ -466,7 +466,7 @@ class UploadRekapSipView(_AksiSDMView):
             return render_sdm(request, self.kredensial, form_upload=form)
         try:
             dokumen = services.upload_rekap_sip(
-                kredensial=self.kredensial, berkas=form.cleaned_data["berkas"], oleh=get_system_actor()
+                kredensial=self.kredensial, berkas=form.cleaned_data["berkas"], oleh=aktor_untuk(request)
             )
         except ValidationError as exc:  # lapis kedua validasi file
             form.add_error("berkas", exc)
@@ -508,9 +508,9 @@ class UploadDaftarDokterView(_AksiSDMView):
             return render_sdm(request, self.kredensial, form_upload=form)
         try:
             dokumen = services.upload_daftar_dokter(
-                kredensial=self.kredensial, berkas=form.cleaned_data["berkas"], oleh=get_system_actor()
+                kredensial=self.kredensial, berkas=form.cleaned_data["berkas"], oleh=aktor_untuk(request)
             )
-            hasil, kandidat = services.proses_daftar_dokter(dokumen, oleh=get_system_actor())
+            hasil, kandidat = services.proses_daftar_dokter(dokumen, oleh=aktor_untuk(request))
         except ValidationError as exc:  # lapis kedua validasi file
             form.add_error("berkas", exc)
             return render_sdm(request, self.kredensial, form_upload=form)
@@ -527,7 +527,7 @@ class ProsesDaftarDokterView(_AksiSDMView):
         dokumen = _ambil_dokumen(self.kredensial, dok)
         try:
             hasil, kandidat = services.proses_daftar_dokter(
-                dokumen, oleh=get_system_actor(), paksa_ocr=request.POST.get("paksa_ocr") == "1"
+                dokumen, oleh=aktor_untuk(request), paksa_ocr=request.POST.get("paksa_ocr") == "1"
             )
         except services.SDMError as exc:
             messages.error(request, str(exc))
@@ -540,7 +540,7 @@ class KeluarkanDokumenView(_AksiSDMView):
     def post(self, request, pk, dok):
         dokumen = _ambil_dokumen(self.kredensial, dok)
         try:
-            jumlah = services.keluarkan_dokumen(dokumen, oleh=get_system_actor())
+            jumlah = services.keluarkan_dokumen(dokumen, oleh=aktor_untuk(request))
         except services.SDMError as exc:
             messages.error(request, str(exc))
             return _kembali(self.kredensial)
@@ -572,7 +572,7 @@ class SimpanKandidatView(_AksiSDMView):
             return render_sdm(request, self.kredensial, form_kandidat=forms_)
         perubahan = [(k, forms_[k.pk].cleaned_data) for k in kandidat if k.pk in terkirim]
         try:
-            jumlah = services.simpan_perubahan_kandidat(self.kredensial, perubahan, oleh=get_system_actor())
+            jumlah = services.simpan_perubahan_kandidat(self.kredensial, perubahan, oleh=aktor_untuk(request))
         except services.SDMError as exc:
             messages.error(request, str(exc))
             return _kembali(self.kredensial)
@@ -580,7 +580,7 @@ class SimpanKandidatView(_AksiSDMView):
             messages.success(request, f"Perubahan kandidat disimpan ({jumlah} baris berubah).")
             return _kembali(self.kredensial, "kandidat")
         try:
-            services.konfirmasi_tahap_1(self.kredensial, oleh=get_system_actor())
+            services.konfirmasi_tahap_1(self.kredensial, oleh=aktor_untuk(request))
         except services.SDMTidakValid as exc:
             messages.error(request, "Verifikasi Tahap 1 belum dapat dikonfirmasi: " + " ".join(exc.errors.get("__all__", [])))
             return _kembali(self.kredensial, "kandidat")
@@ -598,7 +598,7 @@ class TambahDokterView(_AksiSDMView):
             messages.error(request, "Dokter belum ditambahkan. Periksa isian.")
             return render_sdm(request, self.kredensial, form_tambah=form)
         try:
-            kandidat = services.tambah_dokter_manual(self.kredensial, form.cleaned_data, oleh=get_system_actor())
+            kandidat = services.tambah_dokter_manual(self.kredensial, form.cleaned_data, oleh=aktor_untuk(request))
         except services.SDMError as exc:
             messages.error(request, str(exc))
             return _kembali(self.kredensial)
@@ -610,7 +610,7 @@ class HapusKandidatView(_AksiSDMView):
     def post(self, request, pk, kandidat):
         obj = _ambil_kandidat(self.kredensial, kandidat)
         try:
-            services.hapus_kandidat(self.kredensial, obj, oleh=get_system_actor())
+            services.hapus_kandidat(self.kredensial, obj, oleh=aktor_untuk(request))
         except services.SDMError as exc:
             messages.error(request, str(exc))
         else:
@@ -622,7 +622,7 @@ class PulihkanKandidatView(_AksiSDMView):
     def post(self, request, pk, kandidat):
         obj = _ambil_kandidat(self.kredensial, kandidat)
         try:
-            services.pulihkan_kandidat(self.kredensial, obj, oleh=get_system_actor())
+            services.pulihkan_kandidat(self.kredensial, obj, oleh=aktor_untuk(request))
         except services.SDMError as exc:
             messages.error(request, str(exc))
         else:
@@ -648,7 +648,7 @@ class GabungDuplikatView(_AksiSDMView):
             return _kembali(self.kredensial, "duplikat")
         dipertahankan, digabung = (a, b) if pertahankan == str(a.pk) else (b, a)
         try:
-            services.gabungkan_duplikat(self.kredensial, dipertahankan=dipertahankan, digabung=digabung, oleh=get_system_actor())
+            services.gabungkan_duplikat(self.kredensial, dipertahankan=dipertahankan, digabung=digabung, oleh=aktor_untuk(request))
         except services.SDMError as exc:
             messages.error(request, str(exc))
         else:
@@ -660,7 +660,7 @@ class TetapPisahView(_AksiSDMView):
     def post(self, request, pk):
         a, b = _pasangan_dari_post(request, self.kredensial)
         try:
-            services.tetap_pisah(self.kredensial, a, b, oleh=get_system_actor())
+            services.tetap_pisah(self.kredensial, a, b, oleh=aktor_untuk(request))
         except services.SDMError as exc:
             messages.error(request, str(exc))
         else:
@@ -671,7 +671,7 @@ class TetapPisahView(_AksiSDMView):
 class KembaliTahap1View(_AksiSDMView):
     def post(self, request, pk):
         try:
-            services.kembali_ke_tahap_1(self.kredensial, oleh=get_system_actor())
+            services.kembali_ke_tahap_1(self.kredensial, oleh=aktor_untuk(request))
         except services.SDMError as exc:
             messages.error(request, str(exc))
         else:
