@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 
 from django.conf import settings
 from django.shortcuts import redirect
+from django.utils.cache import add_never_cache_headers
 from django.urls import reverse
 
 
@@ -16,12 +17,19 @@ class LoginDiperlukanMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        if settings.AUTH_WAJIB and not request.user.is_authenticated and not self._dikecualikan(request.path):
+        if not settings.AUTH_WAJIB:
+            return self.get_response(request)
+        if not request.user.is_authenticated and not self._dikecualikan(request.path):
             url_masuk = reverse("accounts:masuk")
             if request.method == "GET":
                 url_masuk += "?" + urlencode({"next": request.get_full_path()})
-            return redirect(url_masuk)
-        return self.get_response(request)
+            response = redirect(url_masuk)
+        else:
+            response = self.get_response(request)
+        if not request.path.startswith("/" + settings.STATIC_URL.lstrip("/")):
+            # Halaman tidak disimpan cache browser: setelah Keluar, tombol Back tidak menampilkan data lagi.
+            add_never_cache_headers(response)
+        return response
 
     @staticmethod
     def _dikecualikan(path):

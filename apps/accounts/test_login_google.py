@@ -17,6 +17,8 @@ from apps.core.tests.test_deploy_settings import ENV_PRODUKSI, jalankan_python
 
 User = get_user_model()
 DOMAIN = "bpjsketenagakerjaan.go.id"
+# .env developer boleh berisi nilai login; python-dotenv tidak menimpa variabel yang sudah ada (walau kosong).
+NETRAL_DOTENV = {"AUTH_WAJIB": "False", "AUTH_DOMAIN_DIIZINKAN": "bpjsketenagakerjaan.go.id", "GOOGLE_OAUTH_CLIENT_ID": "", "GOOGLE_OAUTH_CLIENT_SECRET": "", "GOOGLE_OAUTH_REDIRECT_URI": ""}
 KONFIG = {"AUTH_WAJIB": True, "GOOGLE_OAUTH_CLIENT_ID": "id-uji", "GOOGLE_OAUTH_CLIENT_SECRET": "rahasia-uji", "AUTH_DOMAIN_DIIZINKAN": DOMAIN}
 
 
@@ -264,12 +266,12 @@ class KonfigurasiSettingsTests(SimpleTestCase):
     KODE = "import os; os.environ.setdefault('DJANGO_SETTINGS_MODULE','config.settings'); from django.conf import settings as s; print(s.AUTH_WAJIB, s.AUTH_DOMAIN_DIIZINKAN)"
 
     def test_default_mode_demo_dan_domain_bpjstk(self):
-        hasil = jalankan_python(self.KODE)
+        hasil = jalankan_python(self.KODE, NETRAL_DOTENV)
         self.assertEqual(hasil.returncode, 0, hasil.stderr)
         self.assertEqual(hasil.stdout.split(), ["False", DOMAIN])
 
     def test_auth_wajib_tanpa_kredensial_google_gagal_cepat(self):
-        hasil = jalankan_python(self.KODE, {**ENV_PRODUKSI, "AUTH_WAJIB": "True"})
+        hasil = jalankan_python(self.KODE, {**ENV_PRODUKSI, **NETRAL_DOTENV, "AUTH_WAJIB": "True"})
         self.assertNotEqual(hasil.returncode, 0)
         self.assertIn("GOOGLE_OAUTH_CLIENT_ID", hasil.stderr)
 
@@ -278,3 +280,75 @@ class KonfigurasiSettingsTests(SimpleTestCase):
         hasil = jalankan_python(self.KODE, env)
         self.assertEqual(hasil.returncode, 0, hasil.stderr)
         self.assertEqual(hasil.stdout.split(), ["True", DOMAIN])
+
+
+@override_settings(SESSION_EXPIRE_AT_BROWSER_CLOSE=True, **KONFIG)
+class SesiTidakDisimpanTests(TestCase):
+    def masuk(self, client=None):
+        klien = client or self.client
+        with pakai_klien(KlienPalsu(info())):
+            return klien.get(reverse("accounts:google_callback"))
+
+    def test_cookie_sesi_hilang_saat_browser_ditutup(self):
+        response = self.masuk()
+        cookie = response.cookies["sessionid"]
+        self.assertEqual(cookie["max-age"], "")  # bukan cookie persisten: tanpa Max-Age
+        self.assertEqual(cookie["expires"], "")  # dan tanpa Expires
+        self.assertTrue(cookie["httponly"])
+
+    def test_sesi_di_server_punya_batas_umur(self):
+        from django.conf import settings
+
+        self.masuk()
+        self.assertEqual(self.client.session.get_expiry_age(), settings.SESSION_COOKIE_AGE)
+        self.assertLessEqual(settings.SESSION_COOKIE_AGE, 8 * 3600)
+
+    def test_halaman_tidak_disimpan_cache(self):
+        self.masuk()
+        for url in ("/", "/kredensial/baru/"):
+            with self.subTest(url=url):
+                kontrol = self.client.get(url)["Cache-Control"]
+                self.assertIn("no-store", kontrol)
+                self.assertIn("private", kontrol)
+        self.assertIn("no-store", Client().get("/")["Cache-Control"])  # juga pada pengalihan ke halaman masuk
+        self.assertIn("no-store", Client().get(reverse("accounts:masuk"))["Cache-Control"])
+
+    def test_cookie_sesi_lama_tidak_berlaku_di_browser_baru(self):
+        self.masuk()
+        self.assertEqual(self.client.get("/").status_code, 200)
+        browser_baru = Client()  # tanpa cookie sesi = browser ditutup lalu dibuka lagi
+        self.assertEqual(browser_baru.get("/").status_code, 302)
+
+    def test_keluar_menghapus_sesi_di_server(self):
+        self.masuk()
+        kunci = self.client.session.session_key
+        self.client.post(reverse("accounts:keluar"))
+        from django.contrib.sessions.models import Session
+
+        self.assertFalse(Session.objects.filter(session_key=kunci).exists())
+
+    def test_cookie_lama_dicuri_tidak_berlaku_setelah_keluar(self):
+        self.masuk()
+        cookie_lama = self.client.cookies["sessionid"].value
+        self.client.post(reverse("accounts:keluar"))
+        penyerang = Client()
+        penyerang.cookies["sessionid"] = cookie_lama
+        self.assertEqual(penyerang.get("/").status_code, 302)
+
+
+class SesiSettingsTests(SimpleTestCase):
+    KODE = "import os; os.environ.setdefault('DJANGO_SETTINGS_MODULE','config.settings'); from django.conf import settings as s; print(s.SESSION_EXPIRE_AT_BROWSER_CLOSE, s.SESSION_COOKIE_AGE)"
+
+    def test_default_mode_login_sesi_hilang_saat_browser_ditutup_umur_8_jam(self):
+        env = {**ENV_PRODUKSI, "AUTH_WAJIB": "True", "GOOGLE_OAUTH_CLIENT_ID": "id", "GOOGLE_OAUTH_CLIENT_SECRET": "rahasia"}
+        hasil = jalankan_python(self.KODE, env)
+        self.assertEqual(hasil.returncode, 0, hasil.stderr)
+        self.assertEqual(hasil.stdout.split(), ["True", str(8 * 3600)])
+
+    def test_mode_demo_tidak_berubah(self):
+        hasil = jalankan_python(self.KODE, NETRAL_DOTENV)
+        self.assertEqual(hasil.stdout.split()[0], "False")
+
+    def test_umur_sesi_dapat_diatur(self):
+        env = {**ENV_PRODUKSI, "AUTH_WAJIB": "True", "GOOGLE_OAUTH_CLIENT_ID": "id", "GOOGLE_OAUTH_CLIENT_SECRET": "rahasia", "SESSION_MAKS_JAM": "2"}
+        self.assertEqual(jalankan_python(self.KODE, env).stdout.split()[1], str(2 * 3600))
