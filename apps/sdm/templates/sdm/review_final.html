@@ -25,7 +25,7 @@
   </div>
   {% if nilai_umum.status == STATUS_PERLU_KONFIRMASI %}
     <div class="alert alert--warning"><strong>PERLU KONFIRMASI:</strong> {{ nilai_umum.keterangan }}. Daftar tetap dapat difinalkan,
-      tetapi Nilai Aspek SDM (a) tidak dapat difinalisasi sampai aturannya dikonfirmasi.</div>
+      tetapi Aspek SDM belum dapat dilanjutkan sampai dikonfirmasi.</div>
   {% endif %}
 </section>
 
@@ -36,7 +36,7 @@
       <thead><tr><th>Spesialisasi</th><th>Jumlah dokter</th><th>Formulir</th></tr></thead>
       <tbody>
         {% for s in baris_spesialis %}
-          <tr><td>{{ s.label }}</td><td>{{ s.jumlah }}</td><td><strong>{{ s.keterangan }}</strong> ({{ s.nilai }})</td></tr>
+          <tr><td>{{ s.label }}</td><td>{{ s.jumlah }}</td><td><strong>{{ s.keterangan }}</strong></td></tr>
         {% endfor %}
       </tbody>
     </table>

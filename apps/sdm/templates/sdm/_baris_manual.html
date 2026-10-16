@@ -1,4 +1,4 @@
-{# Satu butir pilihan manual SDM: nomor, label, radio Ada/Ya - Tidak, nilai dari jawaban tersimpan. #}
+{# Satu butir pilihan manual SDM: nomor, label, radio Ada/Ya - Tidak (nilai scoring tidak ditampilkan). #}
 <tr class="{% if field.errors %}baris--error{% endif %}">
   <td data-label="No">{{ nomor }}</td>
   <td data-label="Kategori pemantauan">{{ field.label }}
@@ -10,5 +10,4 @@
     </div>
     {% for error in field.errors %}<p class="field__error" role="alert">{{ error }}</p>{% endfor %}
   </td>
-  <td data-label="Nilai">{% if butir.nilai is None %}<span class="muted">-</span>{% else %}{{ butir.nilai }}{% endif %}</td>
 </tr>

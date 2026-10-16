@@ -62,7 +62,7 @@ class HalamanSDMTests(SDMViewTestBase):
 
         self.assertEqual(response.status_code, 200)
         for teks in ("A. Daftar Dokter Aktif", "B. Tenaga Kesehatan", "C. Tenaga Lainnya", "D. Sertifikasi",
-                     "E. Ringkasan Nilai Aspek SDM", "Tambah file daftar dokter", "Menunggu daftar dokter final",
+                     "Tambah file daftar dokter", "Menunggu daftar dokter final",
                      "Apoteker", "Dokter di Ruang gawat darurat", "Tenaga administrasi", "Basic Life Support (BTLS)",
                      "Telinga hidung tenggorokan-bedah kepala leher (THT-KL)", "Anastesi", "Simpan Draft"):  # fmt: skip
             self.assertContains(response, teks)
