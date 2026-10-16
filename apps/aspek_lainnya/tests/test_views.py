@@ -41,8 +41,8 @@ class HalamanAspekLainnyaTests(AspekLainnyaViewTestBase):
             with self.subTest(butir=b.kode):
                 self.assertContains(response, f">{b.label}</td>", html=False)
                 self.assertContains(response, f'name="lainnya-{b.kode}"', count=len(b.pilihan))
-        self.assertContains(response, "Nilai Aspek (c)")
-        self.assertContains(response, "/ maks. 8")
+        self.assertNotContains(response, "Nilai Aspek (c)")  # nilai scoring tidak tampil pada halaman pengisian
+        self.assertNotContains(response, "maks. 8")
         self.assertContains(response, "Simpan Draft")
         self.assertContains(response, "Simpan &amp; Lanjutkan")
         self.assertContains(response, "4 dari 4 butir belum dijawab")
@@ -60,15 +60,23 @@ class HalamanAspekLainnyaTests(AspekLainnyaViewTestBase):
         )]  # fmt: skip
         self.assertEqual(posisi_label, sorted(posisi_label))
 
-    def test_pilihan_dan_nilai_sesuai_formulir(self):
+    def test_pilihan_sesuai_formulir_tanpa_angka_nilai(self):
+        """Radio, kode, dan label Ya/Tidak tetap; angka nilai scoring TIDAK tampil di samping pilihan."""
         html = self.client.get(self.url).content.decode()
         for b in katalog.SEMUA_BUTIR:
             with self.subTest(butir=b.kode):
                 nilai_radio = re.findall(rf'name="lainnya-{b.kode}" value="([^"]+)"', html)
                 self.assertEqual(nilai_radio, ["TIDAK", "YA"])  # tanpa BELUM_DIJAWAB
-                for label, nilai, kode in (("Tidak", 0, "TIDAK"), ("Ya", 2, "YA")):
-                    pola = rf'value="{kode}"[^>]*id="id_lainnya-{b.kode}_\d+"[^>]*> <span>{label}</span> <span class="nilai-pilihan">{nilai}</span>'
+                for label, kode in (("Tidak", "TIDAK"), ("Ya", "YA")):
+                    pola = rf'value="{kode}"[^>]*id="id_lainnya-{b.kode}_\d+"[^>]*> <span>{label}</span></label>'
                     self.assertRegex(html, pola)
+        self.assertNotIn("nilai-pilihan", html)
+
+    def test_nilai_internal_katalog_tidak_berubah(self):
+        """Angka disembunyikan hanya dari UI: Tidak = 0 dan Ya = 2 tetap di katalog (maks. 4 x 2 = 8)."""
+        self.assertEqual(katalog.NILAI_MAKS, 8)
+        for b in katalog.SEMUA_BUTIR:
+            self.assertEqual([(p.kode, p.nilai) for p in b.pilihan], [("TIDAK", 0), ("YA", 2)])
 
     def test_stepper_aspek_lainnya_aktif_review_tersedia(self):
         # Tahap 7: Review tersedia (sebelumnya "Belum tersedia").
@@ -114,8 +122,8 @@ class SimpanDraftTests(AspekLainnyaViewTestBase):
         self.assertFalse(hasil.final)
         self.assertIsNone(hasil.nilai_aspek)
         self.assertEqual(hasil.subtotal_sementara, 2)
-        self.assertContains(response, "subtotal sementara 2, bukan nilai final")
-        self.assertContains(response, "2 (sementara)")
+        self.assertNotContains(response, "subtotal sementara")  # subtotal tidak tampil di halaman pengisian
+        self.assertNotContains(response, "(sementara)")
         self.assertContains(response, "2 dari 4 butir belum dijawab")
         self.assertFalse(response.context["langkah"][4]["selesai"])
         self.assertRegex(response.content.decode(), r'name="lainnya-standar_pelayanan" value="YA"[^>]*checked')
@@ -133,7 +141,8 @@ class SimpanDraftTests(AspekLainnyaViewTestBase):
         hasil = response.context["hasil_nilai"]
         self.assertIsNone(hasil.nilai_aspek)
         self.assertEqual(self.muat().standar_pelayanan, BELUM)
-        self.assertContains(response, "Belum lengkap (subtotal sementara 0, bukan nilai final)")
+        self.assertNotContains(response, "subtotal sementara")
+        self.assertContains(response, "1 dari 4 butir belum dijawab")
         self.assertFalse(response.context["langkah"][4]["selesai"])
 
     def test_aksi_tidak_dikenal_dianggap_draft(self):

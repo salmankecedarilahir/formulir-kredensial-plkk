@@ -15,18 +15,16 @@
   <section class="card" id="butir-aspek-lainnya">
     <div class="card__head">
       <h2>Aspek Lainnya <span class="muted">(bagian D formulir resmi)</span></h2>
-      <span class="muted">Subtotal: {% if hasil_nilai.final %}<strong>{{ hasil_nilai.nilai_aspek }}</strong>{% else %}{{ hasil_nilai.subtotal_sementara }} (sementara){% endif %} / maks. {{ hasil_nilai.nilai_maks }}</span>
     </div>
     <p class="field__help">
-      {{ jumlah_butir }} butir, urut sesuai formulir resmi. Pilih satu jawaban per butir; angka di samping pilihan
-      adalah nilai sesuai formulir. Nilai dihitung ulang oleh sistem dari jawaban yang disimpan.
+      {{ jumlah_butir }} butir, urut sesuai formulir resmi. Pilih satu jawaban per butir.
     </p>
     {% if jumlah_belum_dijawab %}
       <p class="field__help">Tersimpan: {{ jumlah_belum_dijawab }} dari {{ jumlah_butir }} butir belum dijawab.</p>
     {% endif %}
     <div class="table-wrap">
       <table class="table table--sdm table--stack">
-        <thead><tr><th>No</th><th>Kategori</th><th>Pemantauan</th><th>Nilai</th></tr></thead>
+        <thead><tr><th>No</th><th>Kategori</th><th>Pemantauan</th></tr></thead>
         <tbody>
           {% for b in baris %}
             <tr class="{% if b.field.errors %}baris--error{% endif %}">
@@ -35,40 +33,16 @@
               <td data-label="Pemantauan" class="stack-penuh">
                 <div class="radio-group radio-group--kolom" role="radiogroup" aria-label="{{ b.butir.label }}">
                   {% for radio, pilihan in b.pilihan %}
-                    <label class="radio">{{ radio.tag }} <span>{{ pilihan.label }}</span> <span class="nilai-pilihan">{{ pilihan.nilai }}</span></label>
+                    <label class="radio">{{ radio.tag }} <span>{{ pilihan.label }}</span></label>
                   {% endfor %}
                 </div>
                 {% for error in b.field.errors %}<p class="field__error" role="alert">{{ error }}</p>{% endfor %}
               </td>
-              <td data-label="Nilai">{% if b.nilai.nilai is None %}<span class="muted">-</span>{% else %}{{ b.nilai.nilai }}{% endif %}</td>
             </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
-  </section>
-
-  <section class="card" id="ringkasan-nilai">
-    <h2>Ringkasan Nilai Aspek Lainnya</h2>
-    <div class="nilai-aspek{% if hasil_nilai.final %} nilai-aspek--final{% endif %}">
-      <span>Nilai Aspek (c) <span class="muted">/ maks. {{ hasil_nilai.nilai_maks }}</span></span>
-      {% if hasil_nilai.final %}
-        <strong class="nilai-aspek__angka">{{ hasil_nilai.nilai_aspek }}</strong>
-      {% elif hasil_nilai.status == STATUS_PERLU_KONFIRMASI %}
-        <strong class="perlu-konfirmasi">PERLU KONFIRMASI &mdash; belum dapat difinalisasi</strong>
-      {% else %}
-        <strong class="muted">Belum lengkap (subtotal sementara {{ hasil_nilai.subtotal_sementara }}, bukan nilai final)</strong>
-      {% endif %}
-    </div>
-    {% for pesan in hasil_nilai.pesan %}
-      <p class="{% if hasil_nilai.status == STATUS_PERLU_KONFIRMASI %}alert alert--warning{% else %}field__help{% endif %}">{{ pesan }}</p>
-    {% endfor %}
-    {% if aspek.nilai_aspek_c is not None %}
-      <p class="field__help">Tercatat saat Simpan &amp; Lanjutkan terakhir: <strong>{{ aspek.nilai_aspek_c }}</strong>
-        ({{ aspek.dinilai_pada|date:"d M Y H:i" }}{% if aspek.dinilai_oleh %} oleh Sistem{% endif %}).</p>
-    {% endif %}
-    <p class="field__help">Nilai di halaman ini dihitung dari jawaban yang sudah disimpan. Ini subtotal bagian Aspek Lainnya
-      saja; pembobotan, total nilai akhir, dan persentase kredensial dihitung pada halaman Review.</p>
   </section>
 
   {% if log %}
@@ -78,7 +52,7 @@
         <ul class="riwayat">
           {% for l in log %}
             <li>{{ l.pada|date:"d M Y H:i" }} &middot; {{ l.get_aksi_display }}{% if l.oleh %} oleh Sistem{% endif %}
-              &middot; {{ l.perubahan|length }} butir berubah{% if l.nilai_aspek_c is not None %} &middot; Nilai (c) {{ l.nilai_aspek_c }}{% endif %}</li>
+              &middot; {{ l.perubahan|length }} butir berubah</li>
           {% endfor %}
         </ul>
       </details>

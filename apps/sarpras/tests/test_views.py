@@ -41,8 +41,8 @@ class HalamanSarprasTests(SarprasViewTestBase):
             with self.subTest(butir=b.kode):
                 self.assertContains(response, f">{b.label}</td>", html=False)
                 self.assertContains(response, f'name="sarpras-{b.kode}"', count=len(b.pilihan))
-        self.assertContains(response, "Nilai Aspek (b)")
-        self.assertContains(response, "/ maks. 57")
+        self.assertNotContains(response, "Nilai Aspek (b)")  # nilai scoring tidak tampil pada halaman pengisian
+        self.assertNotContains(response, "maks. 57")
         self.assertContains(response, "Simpan Draft")
         self.assertContains(response, "Simpan &amp; Lanjutkan")
 
@@ -53,15 +53,26 @@ class HalamanSarprasTests(SarprasViewTestBase):
         posisi_kelompok = [html.index(f'id="kelompok-{k.kode}"') for k in katalog.KELOMPOK]
         self.assertEqual(posisi_kelompok, sorted(posisi_kelompok))
 
-    def test_pilihan_dan_nilai_per_butir_sesuai_formulir(self):
+    def test_pilihan_sesuai_formulir_tanpa_angka_nilai(self):
+        """Radio, kode, dan label tetap; angka nilai scoring TIDAK tampil di samping pilihan (nilai tetap di katalog)."""
         html = self.client.get(self.url).content.decode()
         for b in katalog.SEMUA_BUTIR:
             with self.subTest(butir=b.kode):
                 nilai_radio = re.findall(rf'name="sarpras-{b.kode}" value="([^"]+)"', html)
                 self.assertEqual(nilai_radio, list(b.kode_pilihan))  # urutan pilihan formulir, tanpa BELUM_DIJAWAB
                 for p in b.pilihan:
-                    pola = rf'value="{p.kode}"[^>]*id="id_sarpras-{b.kode}_\d+"[^>]*> <span>{re.escape(p.label)}</span> <span class="nilai-pilihan">{p.nilai}</span>'
+                    # label langsung diikuti penutup <label>: tidak ada elemen angka di samping pilihan
+                    pola = rf'value="{p.kode}"[^>]*id="id_sarpras-{b.kode}_\d+"[^>]*> <span>{re.escape(p.label)}</span></label>'
                     self.assertRegex(html, pola)
+        self.assertNotIn("nilai-pilihan", html)
+
+    def test_nilai_internal_katalog_tidak_berubah(self):
+        """Angka disembunyikan hanya dari UI: nilai pilihan di katalog tetap (maks. 57 = jumlah nilai tertinggi)."""
+        self.assertEqual(katalog.NILAI_MAKS, 57)
+        self.assertEqual(sum(b.nilai_maks for b in katalog.SEMUA_BUTIR), 57)
+        self.assertEqual(katalog.BUTIR["genset"].ambil_pilihan("YA").nilai, 2)
+        self.assertEqual(katalog.BUTIR["genset"].ambil_pilihan("TIDAK").nilai, 0)
+        self.assertEqual([p.nilai for p in katalog.BUTIR["tempat_parkir"].pilihan], [0, 1, 1, 2])
 
     def test_label_ui_memakai_ejaan_benar_untuk_salah_ketik_formulir(self):
         response = self.client.get(self.url)
@@ -109,7 +120,8 @@ class SimpanDraftTests(SarprasViewTestBase):
         self.assertFalse(hasil.final)
         self.assertIsNone(hasil.nilai_aspek)
         self.assertEqual(hasil.subtotal_sementara, 5)
-        self.assertContains(response, "subtotal sementara 5, bukan nilai final")
+        self.assertNotContains(response, "subtotal sementara")  # subtotal tidak tampil di halaman pengisian
+        self.assertNotContains(response, "Subtotal")
         self.assertContains(response, "39 dari 42 butir belum dijawab")
         self.assertFalse(response.context["langkah"][3]["selesai"])
         # pilihan tersimpan tampil terpilih
