@@ -219,12 +219,175 @@ baru di Google Cloud (Credentials → Client → Reset secret) dan perbarui `.en
 
 ## 10. Master faskes 11 Kanwil di Production (BELUM dijalankan)
 
-Urutan yang aman (jangan lompat langkah; jangan unggah file Excel ke Vercel/Blob/GitHub):
-1. Merge kode (migrasi `faskes.0004` aditif; deploy tidak menjalankan `migrate`).
-2. Dari mesin lokal, dengan `DATABASE_URL` = URL *unpooled* Neon (lihat bagian 4): `manage.py migrate`.
-3. **Dry-run dulu** dari mesin lokal terhadap Neon: `manage.py import_faskes "data/raw/PLKK_AKTIF_11_KANWIL.xlsx" --master-plkk --dry-run`.
-   Baca laporan *Existing only* dan *dipakai kredensial*: faskes lama yang dipakai kredensial tetapi tidak ada di master baru
-   (mis. kredensial uji) dipertahankan, tidak dihapus, dan butuh keputusan manual.
-4. Import sungguhan tanpa `--dry-run` hanya setelah laporan dry-run disetujui. Idempoten: aman diulang.
-5. Rollback data: tidak ada penghapusan oleh import, jadi tidak ada yang hilang; kantor cabang hanya ditambahkan/diisi.
+> ## ⚠️ URUTAN INI WAJIB: MIGRASI DULU, BARU MERGE
+>
+> Merge PR ke `main` langsung men-deploy kode baru ke Production, sedangkan `migrate` tidak ikut berjalan saat deploy.
+> Kode baru memakai kolom `faskes_faskes.kantor_id`; bila di-deploy pada skema lama, **halaman Buat Kredensial, semua halaman
+> kredensial, dan API faskes menjawab 500** (diuji lokal: `no such column: faskes_faskes.kantor_id`). Sebaliknya, migrasi
+> `faskes.0004` bersifat **aditif dan kompatibel mundur**: kode lama di atas skema baru berjalan normal (semua halaman 200 dan
+> pembuatan kredensial lewat form lama berhasil; diuji lokal). Karena itu migrasi dijalankan **sebelum** merge.
 
+File Excel master (`data/raw/PLKK_AKTIF_11_KANWIL.xlsx`) hanya dibaca di mesin lokal. **Jangan** diunggah ke GitHub, Vercel,
+Blob, atau cloud mana pun. Migrasi dan import dijalankan dari mesin lokal ke Neon (URL *unpooled*), bukan saat build/deploy.
+
+**Persiapan koneksi (dipakai di langkah 2, 3, 5, dan 9).** Buka terminal PowerShell **baru**, masuk ke folder proyek dengan
+venv aktif, lalu isi variabel sementara (nilai sama seperti bagian 4 langkah 4; `migrate` dan import tidak menyentuh Blob,
+jadi `BLOB_READ_WRITE_TOKEN` tidak diperlukan):
+
+```powershell
+$env:DATABASE_URL      = "<URL UNPOOLED Neon>"
+$env:DJANGO_SECRET_KEY = "<nilai sama dengan produksi>"
+$env:DJANGO_DEBUG      = "False"
+$env:OCR_DINONAKTIFKAN = "1"
+```
+
+Setelah selesai, **tutup terminal itu** (atau hapus keempat variabel). Variabel yang tertinggal membuat `runserver` lokal
+terhubung ke database Production, atau gagal dengan `DJANGO_SECRET_KEY wajib diisi`.
+
+Perintah di langkah 3 dan 5 memerlukan kode PR #18, jadi jalankan dari cabang PR (sebelum merge):
+`git fetch origin; git checkout feature/master-faskes-cascading`.
+
+Disarankan membuat titik pemulihan di Neon (branch atau restore point) **sebelum langkah 3** dan **sebelum langkah 9**.
+
+### Urutan
+
+**1. Siapkan PR #18.** `git fetch origin; git checkout feature/master-faskes-cascading`. Pastikan `git status` bersih dan
+`manage.py makemigrations --check` melaporkan *No changes detected*.
+
+**2. Precheck Production, HANYA-BACA (hanya `SELECT`).** Jalankan lewat Neon SQL Editor atau `psql` ke URL unpooled; jangan
+menjalankan `migrate`/`import_faskes` pada langkah ini. Catat semua hasilnya sebagai pembanding.
+
+```sql
+-- (a) Duplikat kode_faskes: WAJIB 0 baris. Bila ada, BERHENTI: unique nasional akan gagal. Laporkan, jangan hapus data.
+SELECT kode_faskes, count(*) FROM faskes_faskes GROUP BY 1 HAVING count(*) > 1;
+
+-- (b) Duplikat kode yang hanya beda huruf besar/kecil atau spasi (informasi; tidak diblok oleh constraint):
+SELECT lower(btrim(kode_faskes)), count(*) FROM faskes_faskes GROUP BY 1 HAVING count(*) > 1;
+
+-- (c) Status migrasi: faskes sampai 0003 (0004 BELUM ada), documents sampai 0006, sdm sampai 0003.
+SELECT app, name FROM django_migrations WHERE app IN ('faskes', 'documents', 'sdm') ORDER BY id;
+
+-- (d) Jumlah awal (pembanding setelah langkah 3 dan 10):
+SELECT (SELECT count(*) FROM faskes_wilayah)      AS wilayah,
+       (SELECT count(*) FROM faskes_faskes)       AS faskes,
+       (SELECT count(*) FROM kredensial_kredensial) AS kredensial;
+
+-- (e) Faskes yang dipakai kredensial (calon "existing-only dipakai kredensial" bila tidak ada di master baru):
+SELECT f.kode_faskes, f.nama_faskes, count(*) AS kredensial
+FROM faskes_faskes f JOIN kredensial_kredensial k ON k.faskes_id = f.id GROUP BY 1, 2 ORDER BY 1;
+```
+
+Bila migrasi `documents.0006` atau `sdm.0003` belum tercatat di (c), jalankan `migrate` pada langkah 3 tetap benar, tetapi catat
+bahwa kode Production saat ini mungkin belum memakainya.
+
+**3. Jalankan migrasi Production lebih dulu** (dari cabang PR, dengan variabel koneksi di atas):
+
+```powershell
+.\.venv\Scripts\python.exe manage.py showmigrations faskes documents sdm
+.\.venv\Scripts\python.exe manage.py migrate
+```
+
+Yang harus terjadi: hanya `faskes.0004_kantor_cabang_kode_unik_nasional` (dan migrasi lain yang memang pending) yang diterapkan,
+tanpa error. Migrasi bersifat atomic di PostgreSQL: bila gagal (mis. duplikat kode dari langkah 2a), tidak ada perubahan
+setengah jadi. Jangan mengubah file migrasi untuk mengatasi kegagalan; laporkan dulu.
+
+**4. Verifikasi skema/migrasi Production.**
+
+```powershell
+.\.venv\Scripts\python.exe manage.py showmigrations faskes documents sdm   # semua [X], termasuk faskes 0004
+```
+
+```sql
+SELECT indexname FROM pg_indexes
+WHERE indexname IN ('faskes_kode_unik_nasional', 'faskes_kantor_wilayah_nama_unik', 'faskes_wilayah_kode_unik');
+-- Harus: faskes_kode_unik_nasional dan faskes_kantor_wilayah_nama_unik ADA; faskes_wilayah_kode_unik TIDAK ada.
+-- (pg_indexes dipakai karena unique berbasis ekspresi Lower(...) dibuat sebagai unique index, bukan di pg_constraint.)
+SELECT count(*) FROM faskes_kantorcabang;                                   -- 0 (master belum diimport)
+SELECT count(*) FROM faskes_faskes WHERE kantor_id IS NOT NULL;             -- 0
+-- Ulangi (d) dari langkah 2: jumlah wilayah, faskes, dan kredensial HARUS sama dengan sebelum migrasi.
+```
+
+Lalu buka Production (masih kode lama): Dashboard dan satu halaman kredensial lama harus tetap terbuka (200). Bila tidak,
+berhenti dan jangan lanjut ke import/merge.
+
+**5. Dry-run import master** (dari cabang PR; database dibatalkan setelah dihitung):
+
+```powershell
+.\.venv\Scripts\python.exe manage.py import_faskes "data/raw/PLKK_AKTIF_11_KANWIL.xlsx" --master-plkk --dry-run
+```
+
+Catatan: dry-run tetap membuka transaksi ke database lalu membatalkannya (rollback); tidak ada data tersimpan. Di PostgreSQL
+nilai sequence ID yang terpakai tidak dikembalikan, jadi import sungguhan nanti akan punya celah nomor ID (tidak berbahaya).
+
+**6. Review hasil dry-run (gerbang keputusan).** Lanjut hanya bila semuanya sesuai:
+
+| Pemeriksaan | Harus |
+|---|---|
+| Kanwil / Kantor Cabang / Faskes (di file) | 11 / 125 / 4.325 |
+| Conflicts (kode sama, wilayah berbeda) | 0 |
+| Skipped (baris kosong/tidak valid/duplikat) | 0 |
+| `Matched` + `New only` | 4.325 (Matched = faskes lama yang kodenya ada di master; New only = baru) |
+| Pesan "nama berbeda dengan file" / perlu `--perbarui-nama` | tidak muncul. Bila muncul: BERHENTI, jangan pakai `--perbarui-nama` tanpa keputusan |
+| Error "kode muncul dengan wilayah/kantor berbeda" | tidak muncul |
+
+Baca juga bagian **Existing only (hanya di DB)**: faskes lama yang tidak ada di master baru. Record-nya **dipertahankan** (tidak
+dihapus, tanpa kantor, tidak muncul di dropdown); yang **dipakai kredensial** ditandai "PERLU KEPUTUSAN" dan dicocokkan dengan
+daftar 2(e). Daftar "nama sama tetapi kode berbeda" hanya informasi: kedua record tetap terpisah, tidak digabung. Bila hasil tidak
+sesuai: berhenti di sini. Migrasi sudah aman (kompatibel mundur), jadi Production tetap berjalan dengan kode lama.
+
+**7. Merge PR #18 ke `main`** (hanya bila langkah 6 sesuai). Merge memicu deploy Production otomatis; skema sudah siap (langkah 3).
+
+**8. Tunggu deploy Vercel selesai, lalu verifikasi runtime.** Deployment Production berstatus *success*. Dashboard dan beberapa
+halaman kredensial lama terbuka (200); `/faskes/api/kantor/?wilayah=<id>` menjawab 200. **Perilaku yang diharapkan sampai langkah 9:**
+pilihan Kantor Cabang masih kosong (master belum diimport), sehingga pembuatan kredensial baru belum bisa; ini bukan galat.
+Lanjutkan langkah 9 segera agar jendela ini singkat.
+
+**9. Import master sungguhan ke Production** (kode sama dengan langkah 5, tanpa `--dry-run`):
+
+```powershell
+.\.venv\Scripts\python.exe manage.py import_faskes "data/raw/PLKK_AKTIF_11_KANWIL.xlsx" --master-plkk
+```
+
+Berjalan dalam satu transaksi dan idempoten: bila terhenti, tidak ada data setengah jadi dan aman diulang. Tidak ada penghapusan.
+
+**10. Verifikasi pasca-import.**
+
+```sql
+SELECT count(*) FROM faskes_wilayah w
+ WHERE EXISTS (SELECT 1 FROM faskes_kantorcabang c WHERE c.wilayah_id = w.id);   -- 11 Kanwil
+SELECT count(*) FROM faskes_kantorcabang;                                       -- 125
+SELECT count(*) FROM faskes_faskes WHERE kantor_id IS NOT NULL;                 -- 4325 master aktif
+SELECT count(DISTINCT kode_faskes) FROM faskes_faskes WHERE kantor_id IS NOT NULL;  -- 4325 kode unik
+SELECT kode_faskes, count(*) FROM faskes_faskes GROUP BY 1 HAVING count(*) > 1; -- 0 baris (tanpa duplikat)
+SELECT count(*) FROM faskes_faskes f JOIN faskes_kantorcabang c ON c.id = f.kantor_id
+ WHERE c.wilayah_id <> f.wilayah_id;                                            -- 0 (tanpa konflik wilayah/kantor)
+SELECT count(*) FROM faskes_faskes WHERE kantor_id IS NULL;                     -- legacy existing-only tetap ada
+SELECT count(*) FROM kredensial_kredensial k JOIN faskes_faskes f ON f.id = k.faskes_id;  -- = jumlah kredensial (langkah 2d)
+```
+
+Catatan angka: jumlah `faskes_faskes` sesudah import = jumlah sebelum + *Created* pada dry-run. Hasil `kantor_id IS NULL` = *Existing only*
+pada dry-run, **ditambah** faskes dari wilayah "DEMO (Data Fiktif)" bila `seed_demo` pernah dijalankan di Production (wilayah itu
+bukan bagian dari 11 Kanwil dan tidak ikut dilaporkan sebagai existing-only). Jumlah total `faskes_wilayah` bisa 12 karena wilayah demo; yang
+dihitung sebagai Kanwil adalah wilayah yang punya kantor cabang. **Jangan menjalankan `seed_demo` ulang** setelah import tanpa
+menyadari bahwa ia membuat Kantor Cabang demo (wilayah demo lalu ikut tampil di dropdown dan angka menjadi 12 Kanwil / 126 kantor).
+
+Verifikasi di aplikasi (Production):
+- **Idempoten:** ulangi dry-run (langkah 5): *Created 0, Updated 0, Unchanged 4325*.
+- **Legacy tidak muncul:** faskes existing-only (mis. yang dipakai kredensial lama) tidak ada di pilihan faskes mana pun.
+- **Kredensial lama tetap bisa dibuka:** Detail, Identitas, dan Review untuk kredensial lama (termasuk yang faskesnya existing-only);
+  nama dan kode faskes tetap benar.
+- **Cascading berfungsi:** Wilayah → Kantor Cabang → Nama Faskes → Kode otomatis (mis. DKI JAKARTA → JAKARTA CEGER → RSUD PASAR REBO →
+  `FJ09190104693`); mengganti wilayah/kantor mereset tingkat di bawahnya.
+- **Validasi server:** POST manual dengan kombinasi wilayah/kantor/faskes/kode palsu ditolak (tidak ada kredensial baru terbentuk).
+- Tidak ada error 500 pada Dashboard, halaman kredensial, dan `/faskes/api/*`.
+
+### Bila ada masalah
+
+| Kondisi | Tindakan |
+|---|---|
+| Langkah 2a menemukan duplikat kode | Berhenti. Jangan `migrate`. Laporkan daftar duplikatnya untuk keputusan. |
+| `migrate` gagal (langkah 3) | Atomic, tidak ada yang berubah. Jangan edit migrasi; laporkan pesan galat. |
+| Dry-run tidak sesuai tabel langkah 6 | Berhenti; jangan merge. Production tetap aman dengan kode lama di atas skema baru. |
+| Galat setelah merge (langkah 8) | Vercel **Instant Rollback** ke deployment sebelumnya: kode lama kompatibel dengan skema baru. |
+| Import sungguhan terhenti (langkah 9) | Satu transaksi: tidak ada data setengah jadi. Perbaiki penyebab lalu ulangi (idempoten). |
+| Perlu membatalkan hasil import | Import tidak punya perintah balik. Pulihkan dari titik pemulihan Neon yang dibuat sebelum langkah 9. |
