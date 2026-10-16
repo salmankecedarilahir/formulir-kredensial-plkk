@@ -24,8 +24,8 @@
     <div class="card stat"><span class="stat__label">Total Dokter Aktif</span><span class="stat__value">{{ ringkasan.total }}</span></div>
   </div>
   {% if nilai_umum.status == STATUS_PERLU_KONFIRMASI %}
-    <div class="alert alert--warning"><strong>PERLU KONFIRMASI:</strong> {{ nilai_umum.keterangan }}. Daftar tetap dapat difinalkan,
-      tetapi Nilai Aspek SDM (a) tidak dapat difinalisasi sampai aturannya dikonfirmasi.</div>
+    <div class="alert alert--warning"><strong>PERLU KONFIRMASI:</strong> {{ PESAN_UMUM_KONFIRMASI }} Daftar tetap dapat difinalkan,
+      tetapi Aspek SDM belum dapat dilanjutkan sampai dikonfirmasi.</div>
   {% endif %}
 </section>
 
@@ -36,13 +36,13 @@
       <thead><tr><th>Spesialisasi</th><th>Jumlah dokter</th><th>Formulir</th></tr></thead>
       <tbody>
         {% for s in baris_spesialis %}
-          <tr><td>{{ s.label }}</td><td>{{ s.jumlah }}</td><td><strong>{{ s.keterangan }}</strong> ({{ s.nilai }})</td></tr>
+          <tr><td>{{ s.label }}</td><td>{{ s.jumlah }}</td><td><strong>{{ s.keterangan }}</strong></td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
   {% if ringkasan.spesialis_lain %}
-    <p class="field__help">Spesialisasi di luar 17 kategori resmi (ikut total, tidak memengaruhi nilai kategori resmi):
+    <p class="field__help">Spesialisasi di luar 17 kategori resmi (ikut total):
       {% for label, jumlah in ringkasan.spesialisasi_lain.items %}{{ label }}: {{ jumlah }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
   {% endif %}
 </section>

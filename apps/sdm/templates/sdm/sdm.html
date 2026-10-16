@@ -283,30 +283,29 @@
     <h2>B. Tenaga Kesehatan</h2>
     <div class="table-wrap">
       <table class="table table--sdm table--stack">
-        <thead><tr><th>No</th><th>Kategori pemantauan</th><th>Jumlah / pilihan</th><th>Nilai</th></tr></thead>
+        <thead><tr><th>No</th><th>Kategori pemantauan</th><th>Jumlah / pilihan</th></tr></thead>
         <tbody>
           <tr>
             <td data-label="No">1</td>
-            <td data-label="Kategori pemantauan">Jumlah dokter umum <p class="field__help">Dihitung dari daftar dokter final (1&ndash;5 = 1; lebih dari 6 = 2).</p></td>
-            <td data-label="Jumlah / pilihan">{% if ringkasan_final %}<strong>{{ ringkasan_final.dokter_umum }}</strong> dokter umum{% else %}<span class="muted">Menunggu daftar dokter final</span>{% endif %}</td>
-            <td data-label="Nilai">{% if nilai_umum.final %}<strong>{{ nilai_umum.nilai }}</strong>{% elif nilai_umum.status == STATUS_PERLU_KONFIRMASI %}<span class="perlu-konfirmasi">PERLU KONFIRMASI</span><p class="field__help">{{ nilai_umum.keterangan }}</p>{% else %}-{% endif %}</td>
+            <td data-label="Kategori pemantauan">Jumlah dokter umum <p class="field__help">Dihitung dari daftar dokter final.</p></td>
+            <td data-label="Jumlah / pilihan">{% if ringkasan_final %}<strong>{{ ringkasan_final.dokter_umum }}</strong> dokter umum{% else %}<span class="muted">Menunggu daftar dokter final</span>{% endif %}
+              {% if nilai_umum.status == STATUS_PERLU_KONFIRMASI %}<br><span class="perlu-konfirmasi">PERLU KONFIRMASI</span><p class="field__help">{{ PESAN_UMUM_KONFIRMASI }}</p>{% endif %}</td>
           </tr>
           <tr>
             <td data-label="No">2</td>
-            <td colspan="3" data-label="Kategori pemantauan">Jumlah dokter spesialis <p class="field__help">Ada bila minimal satu dokter pada daftar final; jumlah sebenarnya ditampilkan.</p></td>
+            <td colspan="2" data-label="Kategori pemantauan">Jumlah dokter spesialis <p class="field__help">Ada bila minimal satu dokter pada daftar final; jumlah sebenarnya ditampilkan.</p></td>
           </tr>
           {% for s in baris_spesialis %}
             <tr class="baris-sub">
               <td></td>
               <td data-label="Spesialis">{{ s.label }}</td>
               <td data-label="Jumlah">{% if s.jumlah is None %}<span class="muted">-</span>{% else %}{{ s.jumlah }} dokter &rarr; <strong>{{ s.keterangan }}</strong>{% endif %}</td>
-              <td data-label="Nilai">{% if s.nilai is None %}-{% else %}{{ s.nilai }}{% endif %}</td>
             </tr>
           {% endfor %}
           {% if ringkasan_final.spesialis_lain %}
-            <tr class="baris-sub"><td></td><td colspan="3" class="muted stack-kosong">{{ ringkasan_final.spesialis_lain }} dokter dengan spesialisasi di luar 17 kategori resmi
+            <tr class="baris-sub"><td></td><td colspan="2" class="muted stack-kosong">{{ ringkasan_final.spesialis_lain }} dokter dengan spesialisasi di luar 17 kategori resmi
               ({% for label, jumlah in ringkasan_final.spesialisasi_lain.items %}{{ label }}: {{ jumlah }}{% if not forloop.last %}, {% endif %}{% endfor %})
-              tetap dihitung pada total dokter, tetapi tidak memengaruhi nilai kategori resmi.</td></tr>
+              tetap dihitung pada total dokter.</td></tr>
           {% endif %}
           {% for nomor, field, butir in manual_tenaga_kesehatan %}
             {% include "sdm/_baris_manual.html" %}
@@ -320,7 +319,7 @@
     <h2>C. Tenaga Lainnya</h2>
     <div class="table-wrap">
       <table class="table table--sdm table--stack">
-        <thead><tr><th>No</th><th>Kategori pemantauan</th><th>Pilihan</th><th>Nilai</th></tr></thead>
+        <thead><tr><th>No</th><th>Kategori pemantauan</th><th>Pilihan</th></tr></thead>
         <tbody>{% for nomor, field, butir in manual_tenaga_lainnya %}{% include "sdm/_baris_manual.html" %}{% endfor %}</tbody>
       </table>
     </div>
@@ -330,52 +329,14 @@
     <h2>D. Sertifikasi</h2>
     <div class="table-wrap">
       <table class="table table--sdm table--stack">
-        <thead><tr><th>No</th><th>Kategori pemantauan</th><th>Pilihan</th><th>Nilai</th></tr></thead>
+        <thead><tr><th>No</th><th>Kategori pemantauan</th><th>Pilihan</th></tr></thead>
         <tbody>{% for nomor, field, butir in manual_sertifikasi %}{% include "sdm/_baris_manual.html" %}{% endfor %}</tbody>
       </table>
     </div>
   </section>
 
-  <section class="card" id="ringkasan-nilai">
-    <h2>E. Ringkasan Nilai Aspek SDM</h2>
-    <div class="table-wrap">
-      <table class="table">
-        <thead><tr><th>Kelompok</th><th>Nilai</th><th>Status</th></tr></thead>
-        <tbody>
-          {% for g in kelompok_nilai %}
-            <tr>
-              <td>{{ g.label }}</td>
-              <td>{% if g.nilai is None %}-{% else %}{{ g.nilai }}{% endif %} <span class="muted">/ maks. {{ g.maks }}</span></td>
-              <td>{% if g.status == STATUS_PERLU_KONFIRMASI %}<span class="perlu-konfirmasi">PERLU KONFIRMASI</span>{% else %}{% for kode, label in LABEL_STATUS.items %}{% if kode == g.status %}{{ label }}{% endif %}{% endfor %}{% endif %}</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    <div class="nilai-aspek{% if hasil_nilai.final %} nilai-aspek--final{% endif %}">
-      <span>Nilai Aspek (a)</span>
-      {% if hasil_nilai.final %}
-        <strong class="nilai-aspek__angka">{{ hasil_nilai.nilai_aspek }}</strong>
-      {% elif hasil_nilai.status == STATUS_PERLU_KONFIRMASI %}
-        <strong class="perlu-konfirmasi">PERLU KONFIRMASI &mdash; belum dapat difinalisasi</strong>
-      {% else %}
-        <strong class="muted">Belum lengkap</strong>
-      {% endif %}
-    </div>
-    {% for pesan in hasil_nilai.pesan %}
-      <p class="{% if hasil_nilai.status == STATUS_PERLU_KONFIRMASI %}alert alert--warning{% else %}field__help{% endif %}">{{ pesan }}</p>
-    {% endfor %}
-    {% if aspek.nilai_aspek_a is not None %}
-      <p class="field__help">Tercatat saat Simpan &amp; Lanjutkan terakhir: <strong>{{ aspek.nilai_aspek_a }}</strong>
-        ({{ aspek.dinilai_pada|date:"d M Y H:i" }}{% if aspek.dinilai_oleh %} oleh Sistem{% endif %}).</p>
-    {% endif %}
-    <p class="field__help">Ini subtotal bagian SDM saja. Pembobotan (a &times; 4), total nilai akhir, dan persentase
-      kredensial dihitung pada halaman Review.</p>
-  </section>
-
   <p class="field__help"><strong>Simpan Draft</strong> boleh belum lengkap (daftar dokter belum final, pilihan belum dijawab).
-    <strong>Simpan &amp; Lanjutkan</strong> mewajibkan daftar dokter FINAL, semua pilihan dijawab, dan jumlah dokter umum yang
-    sudah memiliki aturan nilai.</p>
+    <strong>Simpan &amp; Lanjutkan</strong> mewajibkan daftar dokter FINAL dan semua pilihan dijawab.</p>
   <div class="form-actions form-actions--split">
     <a class="btn btn--ghost" href="{% url 'kredensial:detail' kredensial.pk %}">Kembali ke ringkasan</a>
     <div class="form-actions__kanan">

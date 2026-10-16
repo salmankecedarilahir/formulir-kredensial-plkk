@@ -330,7 +330,7 @@ class ReviewBelumLengkapTests(ReviewTestBase):
         sdm = hasil.per_kode["sdm"]
         self.assertEqual(sdm.status, review.STATUS_PERLU_KONFIRMASI)
         self.assertIsNone(sdm.nilai)  # tidak ada nilai otomatis
-        self.assertBelumFinal(hasil.hasil, "SDM PERLU KONFIRMASI", "dokter umum 0")
+        self.assertBelumFinal(hasil.hasil, "SDM PERLU KONFIRMASI", "Jumlah dokter umum perlu dikonfirmasi")
         self.assertIsNone(hasil.hasil.a)
         response = self.buka()
         self.assertHalamanBelumSiap(response)
@@ -339,7 +339,7 @@ class ReviewBelumLengkapTests(ReviewTestBase):
     def test_dokter_umum_6_perlu_konfirmasi_menahan_hasil_akhir(self):
         hasil = self._sdm_dokter_umum(6)
         self.assertEqual(hasil.per_kode["sdm"].status, review.STATUS_PERLU_KONFIRMASI)
-        self.assertBelumFinal(hasil.hasil, "SDM PERLU KONFIRMASI", "dokter umum tepat 6")
+        self.assertBelumFinal(hasil.hasil, "SDM PERLU KONFIRMASI", "Jumlah dokter umum perlu dikonfirmasi")
         self.assertIsNone(hasil.hasil.a)
         self.assertHalamanBelumSiap(self.buka())
 

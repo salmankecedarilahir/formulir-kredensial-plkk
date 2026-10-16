@@ -571,7 +571,7 @@ class SimpanAspekSDMTests(SDMTestCase):
         self.finalkan(daftar_dokter_umum(6))
         with self.assertRaises(services.SDMTidakValid) as ctx:
             services.simpan_aspek_sdm(self.kredensial, jawaban_manual(), oleh=self.admin, lengkap=True)
-        self.assertEqual(ctx.exception.errors["__all__"], ["Aturan penilaian untuk jumlah dokter umum tepat 6 belum dikonfirmasi."])
+        self.assertEqual(ctx.exception.errors["__all__"], ["Jumlah dokter umum perlu dikonfirmasi sebelum dapat dilanjutkan."])
         self.assertIsNone(self.aspek().nilai_aspek_a)
         self.assertFalse(services.sdm_lengkap(self.kredensial))
         # Draft tetap boleh.
@@ -582,7 +582,7 @@ class SimpanAspekSDMTests(SDMTestCase):
         self.finalkan(teks_daftar("dr. Spesialis Fiktif, Sp.PD"))
         with self.assertRaises(services.SDMTidakValid) as ctx:
             services.simpan_aspek_sdm(self.kredensial, jawaban_manual(), oleh=self.admin, lengkap=True)
-        self.assertIn("jumlah dokter umum 0 belum dikonfirmasi", ctx.exception.errors["__all__"][0])
+        self.assertEqual(ctx.exception.errors["__all__"], ["Jumlah dokter umum perlu dikonfirmasi sebelum dapat dilanjutkan."])
 
     def test_nilai_tercatat_dikosongkan_saat_draft_atau_daftar_dibuka_kembali(self):
         self.finalkan()

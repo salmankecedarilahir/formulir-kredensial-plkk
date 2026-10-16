@@ -96,7 +96,15 @@ class TabelKartuTests(DataUjiMixin, TestCase):
     def test_aspek_lainnya(self):
         self.assertSemuaSelBerlabel(reverse("aspek_lainnya:aspek_lainnya", args=[self.kredensial.pk]))
 
-    def test_sdm(self):
+    def test_sdm_baru_tanpa_tabel(self):
+        # SDM baru berupa kartu Ya/Tidak + input jumlah: tidak ada tabel yang perlu diubah menjadi kartu.
+        html = self.client.get(reverse("sdm:sdm", args=[self.kredensial.pk])).content.decode()
+        self.assertNotIn("<table", html)
+
+    def test_sdm_lama(self):
+        from apps.sdm.models import KandidatDokter
+
+        KandidatDokter.objects.create(kredensial=self.kredensial, sumber="MANUAL", nama="dr. Fiktif Lama", kategori="DOKTER_UMUM")
         self.assertSemuaSelBerlabel(reverse("sdm:sdm", args=[self.kredensial.pk]))
 
     def test_ringkasan_legalitas(self):

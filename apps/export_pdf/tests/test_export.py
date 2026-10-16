@@ -133,11 +133,11 @@ class KesiapanExportTests(ExportBase):
 
     def test_sdm_dokter_umum_0_menolak(self):
         self.sdm_dokter_umum_tanpa_aturan(0)
-        self.assertDitolak("SDM PERLU KONFIRMASI", "dokter umum 0")
+        self.assertDitolak("SDM PERLU KONFIRMASI", "Jumlah dokter umum perlu dikonfirmasi")
 
     def test_sdm_dokter_umum_6_menolak(self):
         self.sdm_dokter_umum_tanpa_aturan(6)
-        self.assertDitolak("SDM PERLU KONFIRMASI", "dokter umum tepat 6")
+        self.assertDitolak("SDM PERLU KONFIRMASI", "Jumlah dokter umum perlu dikonfirmasi")
 
     def test_sdm_belum_final_menolak(self):
         self.lengkapi()

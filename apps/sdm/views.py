@@ -230,6 +230,7 @@ def render_sdm(request, kredensial, *, form=None, form_kandidat=None, form_tamba
         "LABEL_STATUS": aturan.LABEL_STATUS,
         "STATUS_FINAL": aturan.STATUS_FINAL,
         "STATUS_PERLU_KONFIRMASI": aturan.STATUS_PERLU_KONFIRMASI,
+        "PESAN_UMUM_KONFIRMASI": services.PESAN_JUMLAH_UMUM_KONFIRMASI,
         "form_tambah": form_tambah or KandidatForm(prefix="baru"),
         "form_upload": form_upload or UploadDokumenForm(prefix=PREFIX_UPLOAD),
         "log": list(LogDaftarDokter.objects.filter(kredensial=kredensial).select_related("oleh")[:15]),
@@ -302,6 +303,7 @@ def render_sdm_jumlah(request, kredensial, aspek, *, form=None, form_upload=None
         "LABEL_STATUS": aturan.LABEL_STATUS,
         "STATUS_FINAL": aturan.STATUS_FINAL,
         "STATUS_PERLU_KONFIRMASI": aturan.STATUS_PERLU_KONFIRMASI,
+        "PESAN_UMUM_KONFIRMASI": services.PESAN_JUMLAH_UMUM_KONFIRMASI,
         "ID_FORM_SDM": ID_FORM_SDM,
         "AKSI_DRAFT": AKSI_DRAFT,
         "AKSI_LANJUT": AKSI_LANJUT,
@@ -390,6 +392,7 @@ class ReviewFinalView(View):
             "nilai_umum": {"nilai": nilai, "status": status_nilai, "keterangan": keterangan},
             "LABEL_STATUS": aturan.LABEL_STATUS,
             "STATUS_PERLU_KONFIRMASI": aturan.STATUS_PERLU_KONFIRMASI,
+            "PESAN_UMUM_KONFIRMASI": services.PESAN_JUMLAH_UMUM_KONFIRMASI,
             "bisa_diedit": kredensial.formulir_bisa_diedit,
         }
         return render(request, "sdm/review_final.html", context)
@@ -488,7 +491,7 @@ class BacaTeksRekapSipView(_AksiSDMView):
             messages.error(request, str(exc))
         else:
             if hasil.status == StatusEkstraksi.BERHASIL:
-                messages.info(request, "Teks Rekap SIP Dokter terbaca (informasi pendukung, tidak memengaruhi nilai).")
+                messages.info(request, "Teks Rekap SIP Dokter terbaca (hanya informasi pendukung).")
             else:
                 messages.warning(
                     request,

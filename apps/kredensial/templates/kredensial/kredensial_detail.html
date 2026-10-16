@@ -90,7 +90,7 @@
       {% endif %}
     {% endif %}
     <dt>Nilai Aspek (a)</dt>
-    <dd>{% if nilai_sdm.final %}{{ nilai_sdm.nilai_aspek }}{% elif nilai_sdm.status == "NEEDS_REVIEW" %}<span class="perlu-konfirmasi">PERLU KONFIRMASI</span> <span class="muted">{{ nilai_sdm.pesan|join:"; " }}</span>{% else %}<span class="muted">Belum lengkap</span>{% endif %}</dd>
+    <dd>{% if nilai_sdm.final %}{{ nilai_sdm.nilai_aspek }}{% elif nilai_sdm.status == "NEEDS_REVIEW" %}<span class="perlu-konfirmasi">PERLU KONFIRMASI</span> <span class="muted">{{ PESAN_UMUM_KONFIRMASI }}</span>{% else %}<span class="muted">Belum lengkap</span>{% endif %}</dd>
   </dl>
 </section>
 

@@ -223,7 +223,6 @@ a.step__isi:hover { border-color: var(--primary); }
 /* Aspek Sarana dan Prasarana (Tahap 5) */
 .daftar-kelompok { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: .5rem 0 0; padding-left: 1.25rem; }
 .radio-group--kolom { flex-direction: column; gap: .3rem; }
-.nilai-pilihan { display: inline-block; min-width: 1.6rem; padding: 0 .35rem; border: 1px solid var(--border); border-radius: 999px; font-size: .8rem; text-align: center; color: var(--muted); }
 .riwayat { margin: .5rem 0 0; padding-left: 1.25rem; font-size: .9rem; }
 
 /* Review keseluruhan (Tahap 7) */
@@ -435,7 +434,6 @@ input[type="file"]::file-selector-button {
   .radio:has(input:checked) { border-color: var(--primary); background: #e6f4f2; }
   .radio-group--kolom { width: 100%; }
   .radio-group--kolom .radio { width: 100%; }
-  .radio .nilai-pilihan { margin-left: auto; }
   input[type="checkbox"] { width: 1.4rem; height: 1.4rem; }
   summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
 }

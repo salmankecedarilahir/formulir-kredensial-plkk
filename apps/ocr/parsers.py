@@ -320,8 +320,7 @@ def parse_sip(teks):
 
 
 CATATAN_REKAP_SIP = (
-    "Rekap SIP Dokter hanya dibaca sebagai teks pendukung. Tidak ada data dokter individual yang dibuat dan "
-    "teks ini tidak memengaruhi nilai."
+    "Rekap SIP Dokter hanya dibaca sebagai teks pendukung. Tidak ada data dokter individual yang dibuat dari teks ini."
 )
 
 

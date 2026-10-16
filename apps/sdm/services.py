@@ -58,6 +58,9 @@ REKAP_SIP = JenisDokumen.REKAP_SIP_DOKTER
 # Batas TEKNIS penyimpanan (kolom PositiveBigIntegerField), bukan batas bisnis: jumlah dokter tidak dibatasi
 # selain ini. Nilai di atasnya ditolak dengan pesan jelas agar tidak menjadi galat database.
 JUMLAH_BATAS_TEKNIS = 2**63 - 1
+# Pesan yang TAMPIL ke pengguna untuk dokter umum 0/6. Kondisi backend yang memerlukan konfirmasi (scoring/sdm.py) tidak
+# berubah; hanya redaksinya dinetralkan agar tidak menyebut angka batas maupun alasan penilaian.
+PESAN_JUMLAH_UMUM_KONFIRMASI = "Jumlah dokter umum perlu dikonfirmasi sebelum dapat dilanjutkan."
 PESAN_REKAP_BELUM_ADA = "Rekap SIP Dokter belum diunggah. Unggah satu dokumen rekap berisi nama dokter dan nomor SIP."
 PESAN_JUMLAH_KOSONG = "Isi jumlah (isi 0 bila tidak ada)."
 PESAN_ALUR_JUMLAH_TERPAKAI = (
@@ -755,10 +758,8 @@ def _masalah_input_jumlah(kredensial, aspek, jumlah):
         errors[nama] = [PESAN_JUMLAH_KOSONG]
     isi = aspek.jumlah() if jumlah is None else {**aspek.jumlah(), **jumlah}
     jumlah_umum = isi[katalog.FIELD_JUMLAH_DOKTER_UMUM]
-    if jumlah_umum == 6:
-        umum.append(aturan.PESAN_ATURAN_6_BELUM_DIKONFIRMASI)
-    elif jumlah_umum == 0:
-        umum.append(aturan.PESAN_ATURAN_0_BELUM_DIKONFIRMASI)
+    if jumlah_umum in (6, 0):  # kondisi sama dengan aturan nilai; hanya redaksi pesan yang netral
+        umum.append(PESAN_JUMLAH_UMUM_KONFIRMASI)
     if umum:
         errors["__all__"] = umum
     return errors
@@ -830,10 +831,8 @@ def validasi_jawaban(jawaban, kredensial, *, lengkap, aspek=None, jumlah=None):
         if any(d.kategori == katalog.BELUM_TERKLASIFIKASI for d in dihitung):
             umum.append("Daftar dokter final masih memuat dokter aktif yang Belum terklasifikasi.")
         jumlah_umum = sum(d.kategori == katalog.DOKTER_UMUM for d in dihitung)
-        if jumlah_umum == 6:
-            umum.append(aturan.PESAN_ATURAN_6_BELUM_DIKONFIRMASI)
-        elif jumlah_umum == 0:
-            umum.append(aturan.PESAN_ATURAN_0_BELUM_DIKONFIRMASI)
+        if jumlah_umum in (6, 0):  # kondisi sama dengan aturan nilai; hanya redaksi pesan yang netral
+            umum.append(PESAN_JUMLAH_UMUM_KONFIRMASI)
     if umum:
         errors["__all__"] = umum
     return errors
