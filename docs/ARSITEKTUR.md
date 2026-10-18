@@ -70,7 +70,7 @@ Transisi status dijalankan oleh fungsi service di `apps/kredensial/services.py`
 |---|---|---|
 | `core` | `TimeStampedModel` | utilitas bersama |
 | `accounts` | custom `User`; aktor audit sistem `system-demo` (`aktor.py`); **login Google khusus domain** (`oauth.py`, `views.py`, `middleware.py`; aktif bila `AUTH_WAJIB=True`, default demo tanpa login) | autentikasi/role RS/BPJS bila dibutuhkan |
-| `faskes` | `Wilayah`, `Faskes` (+ klasifikasi cakupan RS), API dropdown, `import_faskes` | wilayah lain di Indonesia (cukup import) |
+| `faskes` | `Wilayah` (Kanwil), `KantorCabang`, `Faskes` (+ klasifikasi cakupan RS; kode PLKK unik nasional), API dropdown berjenjang (`/faskes/api/kantor/`, `/faskes/api/faskes/?wilayah=&kantor=`), `import_faskes` | wilayah lain di Indonesia (cukup import) |
 | `kredensial` | `Kredensial` (snapshot, versi), `IdentitasPLKK`, `IdentitasPemilik`, `AspekLegalitas`, services, aturan legalitas, stepper, dashboard, halaman identitas & legalitas | aspek sarana/lainnya, review, transisi status berikutnya |
 | `documents` | `Dokumen` (jenis Izin Operasional, SIP, Daftar Dokter Aktif), `HasilEkstraksi`, `VerifikasiDokumen`, validasi upload, storage privat, workflow & view dokumen, system check template PDF | export PDF (overlay), PDF bertanda tangan |
 | `ocr` | engine lokal tanpa DB: text layer PDF (pypdf), Tesseract CLI, render PDF scan (pypdfium2), parser field, parser daftar dokter | - |
@@ -835,4 +835,24 @@ transaksi; error apa pun (generasi, storage, database, bentrok versi) → file y
 
 **Catatan.** pypdf mencatat peringatan "Object 2 0 not defined." saat membaca template: berasal dari struktur internal file
 template (dibuat Google Sheets), tidak memengaruhi hasil, dan template sengaja tidak diperbaiki/diubah.
+
+---
+
+## 15. Master faskes 11 Kanwil: Wilayah → Kantor Cabang → Faskes
+
+**Sumber:** `data/raw/PLKK_AKTIF_11_KANWIL.xlsx` (lokal, tidak masuk Git). Audit: 1 sheet, 4.325 baris, 11 Kanwil, 125 kantor
+cabang, 4.325 kode PLKK unik (tidak ada kode dengan lebih dari satu nama/kantor/wilayah), tidak ada nilai kosong pada 4 kolom
+master; 311 sel perlu dirapikan spasinya (224 kantor, 87 nama). Nama faskes tidak unik (61 nama dipakai >1 kode), karena itu
+nama tidak pernah menjadi kunci.
+
+**Skema (migrasi `faskes.0004`, aditif):** model `KantorCabang(wilayah, nama)` (unik per wilayah tanpa beda huruf);
+`Faskes.kantor` (FK nullable, `PROTECT`); constraint `(wilayah, kode_faskes)` diganti `kode_faskes` unik nasional (fakta master;
+aman untuk data lama karena hanya satu wilayah). `kantor` kosong hanya untuk faskes lama yang tidak ada di master terbaru.
+
+**Import:** `import_faskes --master-plkk` memperluas importer existing (bukan mekanisme kedua); rekonsiliasi berdasarkan kode,
+idempoten, tanpa hapus, dengan laporan Created/Updated/Unchanged/Skipped/Conflicts dan Matched/New/Changed/Existing-only.
+
+**UI & validasi:** form Buat Kredensial berjenjang (Wilayah → Kantor Cabang → Faskes → Kode otomatis; `static/js/kredensial_baru.js`).
+Server memvalidasi seluruh rantai (kantor ∈ wilayah, faskes ∈ kantor, kode = kode faskes terpilih); kombinasi palsu lewat POST
+manual ditolak. Faskes tanpa kantor tidak dapat dipilih. Snapshot kredensial (nama/kode/wilayah) tidak berubah oleh perubahan master.
 

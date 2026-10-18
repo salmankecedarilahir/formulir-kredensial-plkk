@@ -1,7 +1,7 @@
 from django.contrib import admin, messages
 from django.db.models import Count
 
-from .models import Faskes, ScopeRumahSakit, Wilayah
+from .models import Faskes, KantorCabang, ScopeRumahSakit, Wilayah
 
 
 @admin.register(Wilayah)
@@ -17,11 +17,26 @@ class WilayahAdmin(admin.ModelAdmin):
         return obj._jumlah_faskes
 
 
+@admin.register(KantorCabang)
+class KantorCabangAdmin(admin.ModelAdmin):
+    list_display = ["nama", "wilayah", "jumlah_faskes", "updated_at"]
+    list_filter = ["wilayah"]
+    list_select_related = ["wilayah"]
+    search_fields = ["nama"]
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(_jumlah_faskes=Count("faskes"))
+
+    @admin.display(description="jumlah faskes", ordering="_jumlah_faskes")
+    def jumlah_faskes(self, obj):
+        return obj._jumlah_faskes
+
+
 @admin.register(Faskes)
 class FaskesAdmin(admin.ModelAdmin):
-    list_display = ["kode_faskes", "nama_faskes", "wilayah", "scope_rumah_sakit", "updated_at"]
+    list_display = ["kode_faskes", "nama_faskes", "wilayah", "kantor", "scope_rumah_sakit", "updated_at"]
     list_filter = ["scope_rumah_sakit", "wilayah"]
-    list_select_related = ["wilayah"]
+    list_select_related = ["wilayah", "kantor"]
     search_fields = ["kode_faskes", "nama_faskes"]
     readonly_fields = ["created_at", "updated_at"]
     actions = ["tandai_rumah_sakit", "tandai_bukan_rumah_sakit", "tandai_belum_diverifikasi"]

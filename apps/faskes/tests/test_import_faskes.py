@@ -73,8 +73,8 @@ class ImportFaskesCommandTests(ImportFaskesTestBase):
         self.assertIn("Sel dengan spasi dirapikan : 2", output)
         self.assertIn("Duplikat identik dibuang   : 2", output)
         self.assertIn("  - beda kapitalisasi saja : 1", output)
-        self.assertIn("Faskes unik (wilayah+kode) : 3", output)
-        self.assertIn("Faskes baru                : 3", output)
+        self.assertIn("Faskes unik (per kode)     : 3", output)
+        self.assertIn("Created                    : 3", output)
         self.assertIn("baris 8: kode kosong", output)
         self.assertIn("tersimpan sebagai angka", output)
 
@@ -84,8 +84,8 @@ class ImportFaskesCommandTests(ImportFaskesTestBase):
 
         self.assertEqual(Faskes.objects.count(), 3)
         self.assertEqual(Wilayah.objects.count(), 1)
-        self.assertIn("Faskes baru                : 0", output)
-        self.assertIn("Faskes sudah ada (tetap)   : 3", output)
+        self.assertIn("Created                    : 0", output)
+        self.assertIn("Unchanged                  : 3", output)
 
     def test_nama_di_database_tidak_ditimpa_tanpa_izin(self):
         self.import_dasar()
@@ -99,13 +99,13 @@ class ImportFaskesCommandTests(ImportFaskesTestBase):
 
         output = self.import_dasar(rows=rows, perbarui_nama=True)
         self.assertEqual(Faskes.objects.get(kode_faskes="K002").nama_faskes, "RS Beta Baru")
-        self.assertIn("Faskes diperbarui namanya  : 1", output)
+        self.assertIn("Updated                    : 1  (nama 1,", output)
         self.assertEqual(Faskes.objects.count(), 3)
 
     def test_dry_run_tidak_menyimpan(self):
         output = self.import_dasar(dry_run=True)
 
-        self.assertIn("Faskes baru                : 3", output)
+        self.assertIn("Created                    : 3", output)
         self.assertIn("DRY RUN", output)
         self.assertEqual(Faskes.objects.count(), 0)
         self.assertEqual(Wilayah.objects.count(), 0)
@@ -117,7 +117,8 @@ class ImportFaskesCommandTests(ImportFaskesTestBase):
         self.assertEqual(Faskes.objects.count(), 0)
         self.assertEqual(Wilayah.objects.count(), 0)
 
-    def test_kode_sama_di_wilayah_berbeda_bukan_konflik(self):
+    def test_kode_sama_di_wilayah_berbeda_adalah_konflik_import_dibatalkan(self):
+        """Kode PLKK adalah identitas utama (unik nasional): satu kode tidak boleh punya dua lokasi."""
         path = self.buat_xlsx(
             {
                 "Data": [
@@ -127,11 +128,9 @@ class ImportFaskesCommandTests(ImportFaskesTestBase):
                 ]
             }
         )
-        self.jalankan(path, kolom_kode="KODE", kolom_nama="NAMA", kolom_wilayah="WILAYAH")
-        self.assertEqual(
-            sorted(Faskes.objects.values_list("wilayah__nama", "kode_faskes", "nama_faskes")),
-            [("DKI JAKARTA", "K001", "RS Alfa"), ("JAWA BARAT", "K001", "RS Lain")],
-        )
+        with self.assertRaisesMessage(CommandError, "K001"):
+            self.jalankan(path, kolom_kode="KODE", kolom_nama="NAMA", kolom_wilayah="WILAYAH")
+        self.assertEqual(Faskes.objects.count(), 0)
 
     def test_satu_nama_beberapa_kode_dilaporkan_dan_tetap_diimport(self):
         rows = [["KODE", "NAMA"], ["3204", "RS Tebet"], ["7113", "RS Tebet"]]

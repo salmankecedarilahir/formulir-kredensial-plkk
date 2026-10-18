@@ -5,7 +5,7 @@ from django.test import Client, SimpleTestCase, TestCase
 from django.urls import NoReverseMatch, reverse
 
 from apps.accounts.aktor import NAMA_AKTOR_SISTEM, USERNAME_AKTOR_SISTEM, get_system_actor, nama_tampil
-from apps.faskes.models import Faskes, Wilayah
+from apps.faskes.models import Faskes, KantorCabang, Wilayah
 from apps.kredensial.models import Kredensial
 
 User = get_user_model()
@@ -75,9 +75,10 @@ class AktorSistemTests(TestCase):
 
     def test_tidak_membuat_user_per_request(self):
         wilayah = Wilayah.objects.create(nama="DKI JAKARTA")
-        faskes = Faskes.objects.create(wilayah=wilayah, kode_faskes="K001", nama_faskes="RS Alfa")
+        kantor = KantorCabang.objects.create(wilayah=wilayah, nama="JAKARTA UJI")
+        faskes = Faskes.objects.create(wilayah=wilayah, kantor=kantor, kode_faskes="K001", nama_faskes="RS Alfa")
         for periode in (2026, 2027, 2028):
-            response = self.client.post(reverse("kredensial:baru"), {"wilayah": wilayah.pk, "faskes": faskes.pk, "periode": periode})
+            response = self.client.post(reverse("kredensial:baru"), {"wilayah": wilayah.pk, "kantor": kantor.pk, "faskes": faskes.pk, "periode": periode})
             self.assertEqual(response.status_code, 302)
         self.assertEqual(Kredensial.objects.count(), 3)
         self.assertEqual(User.objects.count(), 1)

@@ -12,8 +12,16 @@ Contoh (dataset DKI Jakarta; mapping kolom default sudah dikonfirmasi):
   3) Import sungguhan: perintah yang sama tanpa --dry-run. Aman dijalankan
      ulang karena faskes di-upsert berdasarkan wilayah + kode faskes.
 
+Master PLKK aktif 11 Kanwil (Wilayah -> Kantor Cabang -> Faskes; kode PLKK = identitas utama):
+
+       python manage.py import_faskes "data/raw/PLKK_AKTIF_11_KANWIL.xlsx" --master-plkk --dry-run
+       python manage.py import_faskes "data/raw/PLKK_AKTIF_11_KANWIL.xlsx" --master-plkk
+
+   Hanya 4 kolom master yang dibaca (wilayah, kantor, kode, nama); kolom lain tidak dibaca/disimpan. Idempoten.
+   Tidak ada penghapusan: faskes lama yang tidak ada di file dilaporkan (existing-only) untuk keputusan manual.
+
 Untuk file dengan struktur lain, berikan --kolom-kode, --kolom-nama, dan
---kolom-wilayah atau --wilayah. Lihat apps/faskes/importers.py.
+--kolom-wilayah atau --wilayah (opsional --kolom-kantor). Lihat apps/faskes/importers.py.
 """
 
 from django.core.management.base import BaseCommand, CommandError
@@ -57,6 +65,13 @@ class Command(BaseCommand):
             "--kolom-nama", default=importers.DEFAULT_KOLOM_NAMA, help="Nama header kolom nama faskes."
         )
         parser.add_argument("--kolom-wilayah", help="Nama header kolom wilayah (jika wilayah ada di file).")
+        parser.add_argument("--kolom-kantor", help="Nama header kolom Kantor Cabang (opsional).")
+        parser.add_argument(
+            "--master-plkk",
+            action="store_true",
+            help="Preset master PLKK aktif 11 Kanwil: kolom nama_wilayah, nama_kantor, 'KODE PLKK (kode faskes)', "
+            "'NAMA PLKK (faskes)'. Tidak dapat digabung dengan opsi --kolom-*.",
+        )
         parser.add_argument(
             "--wilayah",
             help='Nama wilayah untuk semua baris, mis. "DKI JAKARTA" (jika file tidak punya kolom wilayah).',
@@ -117,6 +132,16 @@ class Command(BaseCommand):
                 + "\n".join(baris)
                 + "\nImport dibatalkan; tidak ada data yang disimpan."
             )
+        if dedup.konflik_lokasi:
+            baris = [
+                f"  {kode}: " + "; ".join(f"{r.wilayah} / {r.kantor or '-'} (baris {r.baris})" for r in varian)
+                for kode, varian in list(dedup.konflik_lokasi.items())[:MAKS_CONTOH]
+            ]
+            raise CommandError(
+                f"{len(dedup.konflik_lokasi)} kode faskes muncul dengan wilayah/kantor cabang berbeda:\n"
+                + "\n".join(baris)
+                + "\nSatu kode hanya boleh memiliki satu lokasi. Import dibatalkan; tidak ada data yang disimpan."
+            )
         if not dedup.unik:
             raise CommandError("Tidak ada data faskes valid untuk diimport.")
 
@@ -125,19 +150,78 @@ class Command(BaseCommand):
             if options["dry_run"]:
                 transaction.set_rollback(True)
 
-        self.stdout.write("")
-        self.stdout.write(f"Wilayah baru               : {hasil.wilayah_baru}")
-        self.stdout.write(f"Faskes baru                : {hasil.faskes_baru}")
-        self.stdout.write(f"Faskes sudah ada (tetap)   : {hasil.faskes_tetap}")
-        self.stdout.write(f"Faskes diperbarui namanya  : {hasil.faskes_diperbarui}")
+        self.laporan_hasil(dedup, ekstraksi, hasil)
         if options["dry_run"]:
             self.stdout.write(self.style.WARNING("DRY RUN: semua perubahan dibatalkan, database tidak berubah."))
         else:
             self.stdout.write(self.style.SUCCESS("Import master faskes selesai."))
 
+    def laporan_hasil(self, dedup, ekstraksi, hasil):
+        out = self.stdout.write
+        kanwil = len({importers._kunci(r.wilayah) for r in dedup.unik})
+        kantor = len({(importers._kunci(r.wilayah), importers._kunci(r.kantor)) for r in dedup.unik if r.kantor})
+        dilewati = ekstraksi.baris_kosong + len(ekstraksi.tidak_valid) + dedup.jumlah_duplikat
+        out("")
+        out(self.style.MIGRATE_HEADING("=== Ringkasan import ==="))
+        out(f"Kanwil                     : {kanwil}")
+        out(f"Kantor Cabang              : {kantor}")
+        out(f"Faskes                     : {len(dedup.unik)}")
+        out(f"Created                    : {hasil.faskes_baru}  (+ wilayah baru {hasil.wilayah_baru}, kantor cabang baru {hasil.kantor_baru})")
+        out(
+            f"Updated                    : {hasil.faskes_diperbarui}  (nama {hasil.nama_berubah}, "
+            f"kantor diisi {hasil.kantor_diisi}, kantor dipindah {hasil.kantor_dipindah})"
+        )
+        out(f"Unchanged                  : {hasil.faskes_tetap}")
+        out(f"Skipped                    : {dilewati}  (baris kosong/tidak valid/duplikat identik)")
+        out(f"Conflicts                  : {len(hasil.konflik_wilayah)}  (kode sama, wilayah berbeda; dilewati, tidak dipindah)")
+
+        out("")
+        out(self.style.MIGRATE_HEADING("=== Rekonsiliasi dengan database ==="))
+        out(f"Matched (kode sudah ada)   : {hasil.cocok}  (tetap {hasil.faskes_tetap}, berubah {hasil.faskes_diperbarui})")
+        out(f"New only (hanya di file)   : {hasil.faskes_baru}")
+        out(f"Changed                    : {hasil.faskes_diperbarui}")
+        out(f"Existing only (hanya di DB): {len(hasil.existing_only)}  (TIDAK dihapus; kantor kosong, tidak muncul di dropdown)")
+        out(f"  - dipakai kredensial     : {len(hasil.existing_only_dipakai)}  <- PERLU KEPUTUSAN")
+        out(f"Conflict                   : {len(hasil.konflik_wilayah)}")
+        if hasil.konflik_wilayah:
+            out(self.style.WARNING("Konflik wilayah (dilewati):"))
+            for r, f in hasil.konflik_wilayah[:MAKS_CONTOH]:
+                out(f"  {r.kode}: file={r.wilayah} vs database={f.wilayah.nama}")
+        if hasil.existing_only_dipakai:
+            out(self.style.WARNING("Existing-only yang dipakai kredensial (dipertahankan, perlu keputusan Anda):"))
+            for f in hasil.existing_only_dipakai:
+                out(f"  {f.wilayah} / {f.kode}: {f.nama}  (kredensial: {f.jumlah_kredensial})")
+        sisa = [f for f in hasil.existing_only if not f.jumlah_kredensial]
+        if sisa:
+            out(f"Existing-only tanpa kredensial ({len(sisa)}), contoh:")
+            for f in sisa[:MAKS_CONTOH]:
+                out(f"  {f.wilayah} / {f.kode}: {f.nama}")
+            if len(sisa) > MAKS_CONTOH:
+                out(f"  ... dan {len(sisa) - MAKS_CONTOH} lainnya")
+        if hasil.nama_sama_kode_beda:
+            out(self.style.WARNING(f"Nama sama tetapi kode berbeda dengan faskes lama ({len(hasil.nama_sama_kode_beda)}); hanya informasi, TIDAK digabung:"))
+            for f, r in hasil.nama_sama_kode_beda[:MAKS_CONTOH]:
+                out(f"  database {f.kode} vs file {r.kode}: {f.nama}")
+
     def mapping_kolom(self, options):
         kolom_kode, kolom_nama = options["kolom_kode"], options["kolom_nama"]
         kolom_wilayah, wilayah = options["kolom_wilayah"], options["wilayah"]
+        kolom_kantor = options["kolom_kantor"]
+
+        if options["master_plkk"]:
+            if (
+                kolom_wilayah
+                or wilayah is not None
+                or kolom_kantor
+                or kolom_kode != importers.DEFAULT_KOLOM_KODE
+                or kolom_nama != importers.DEFAULT_KOLOM_NAMA
+            ):
+                raise CommandError("--master-plkk tidak dapat digabung dengan --kolom-*/--wilayah.")
+            preset = importers.PRESET_MASTER_PLKK
+            mapping = KolomMapping(
+                kode=preset["kolom_kode"], nama=preset["kolom_nama"], wilayah=preset["kolom_wilayah"], kantor=preset["kolom_kantor"]
+            )
+            return mapping, None
 
         if kolom_wilayah and wilayah is not None:
             raise CommandError("Gunakan salah satu: --kolom-wilayah atau --wilayah.")
@@ -150,7 +234,7 @@ class Command(BaseCommand):
                 "Mapping kolom belum lengkap. Jalankan dulu dengan --inspeksi untuk melihat nama kolom, "
                 "lalu berikan --kolom-kode, --kolom-nama, serta --kolom-wilayah atau --wilayah."
             )
-        return KolomMapping(kode=kolom_kode, nama=kolom_nama, wilayah=kolom_wilayah or None), wilayah
+        return KolomMapping(kode=kolom_kode, nama=kolom_nama, wilayah=kolom_wilayah or None, kantor=kolom_kantor or None), wilayah
 
     def laporan_ekstraksi(self, path, mapping, wilayah_tetap, ekstraksi, dedup):
         sumber_wilayah = f"kolom {mapping.wilayah!r}" if mapping.wilayah else f"tetap {wilayah_tetap!r}"
@@ -158,8 +242,9 @@ class Command(BaseCommand):
         self.stdout.write(f"File                       : {path}")
         self.stdout.write(f"Sheet                      : {ekstraksi.sheet}")
         self.stdout.write(f"Baris header               : {ekstraksi.baris_header}")
+        kantor = f", kantor={mapping.kantor!r}" if mapping.kantor else ""
         self.stdout.write(
-            f"Kolom                      : kode={mapping.kode!r}, nama={mapping.nama!r}, wilayah={sumber_wilayah}"
+            f"Kolom                      : kode={mapping.kode!r}, nama={mapping.nama!r}, wilayah={sumber_wilayah}{kantor}"
         )
         self.stdout.write(f"Baris data (setelah header): {ekstraksi.jumlah_baris}")
         self.stdout.write(f"  - kosong (dilewati)      : {ekstraksi.baris_kosong}")
@@ -169,7 +254,7 @@ class Command(BaseCommand):
         self.stdout.write(f"Kode tersimpan sbg angka   : {ekstraksi.kode_numerik}")
         self.stdout.write(f"Duplikat identik dibuang   : {dedup.jumlah_duplikat}")
         self.stdout.write(f"  - beda kapitalisasi saja : {dedup.beda_kapitalisasi}")
-        self.stdout.write(f"Faskes unik (wilayah+kode) : {len(dedup.unik)}")
+        self.stdout.write(f"Faskes unik (per kode)     : {len(dedup.unik)}")
         self.stdout.write(f"Konflik (kode, nama beda)  : {len(dedup.konflik)}")
         self.stdout.write(f"Nama dengan >1 kode (info) : {len(dedup.nama_banyak_kode)}")
 

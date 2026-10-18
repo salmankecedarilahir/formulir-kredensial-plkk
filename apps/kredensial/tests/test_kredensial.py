@@ -180,17 +180,19 @@ class KredensialBaruViewTests(DataUjiMixin, TestCase):
         self.assertEqual(response.status_code, 200)
         # Hanya ada satu wilayah sehingga langsung terpilih dan faskesnya tampil.
         self.assertEqual(response.context["form"]["wilayah"].value(), self.jakarta.pk)
-        self.assertContains(response, 'data-kode="K001"')
+        # Berjenjang: kantor cabang belum dipilih, jadi belum ada faskes yang ditawarkan dan kode masih kosong.
+        self.assertNotContains(response, 'data-kode="K001"')
+        self.assertContains(response, 'name="kantor"')
         self.assertContains(response, 'id="kode-faskes"')
         self.assertContains(response, "readonly")
-        # Kode faskes tidak pernah menjadi input yang dikirim ke server.
-        self.assertNotContains(response, 'name="kode_faskes"')
+        # Kode readonly dikirim hanya untuk diverifikasi server (harus sama dengan kode faskes terpilih).
+        self.assertContains(response, 'name="kode_faskes"')
         self.assertEqual(response.context["form"]["periode"].value(), timezone.localdate().year)
 
     def test_nama_faskes_ganda_dibedakan_dengan_kode(self):
         self.buat_faskes("K002", "RS Alfa")
 
-        response = self.client.get(self.url)
+        response = self.client.post(self.url, {"wilayah": self.jakarta.pk, "kantor": self.kantor.pk, "periode": 1990})  # render ulang
 
         self.assertContains(response, 'data-kode="K001">RS Alfa (K001)</option>', html=False)
         self.assertContains(response, 'data-kode="K002">RS Alfa (K002)</option>', html=False)
@@ -199,7 +201,7 @@ class KredensialBaruViewTests(DataUjiMixin, TestCase):
         # Dua faskes bernama sama dengan kode berbeda tetap dua pilihan terpisah (tanpa merge).
         kembar = self.buat_faskes("K002", "RS Alfa", scope_rumah_sakit=ScopeRumahSakit.NON_RUMAH_SAKIT)
 
-        response = self.client.get(self.url)
+        response = self.client.post(self.url, {"wilayah": self.jakarta.pk, "kantor": self.kantor.pk, "periode": 1990})  # render ulang
 
         self.assertContains(response, 'data-kode="K001">RS Alfa (K001)</option>', html=False)
         self.assertNotContains(response, f'value="{kembar.pk}"')
@@ -211,7 +213,7 @@ class KredensialBaruViewTests(DataUjiMixin, TestCase):
         self.assertNotContains(response, "KLINIK X")
         self.assertContains(response, "ditandai bukan rumah sakit")  # catatan cakupan
 
-        response = self.client.post(self.url, {"wilayah": self.jakarta.pk, "faskes": bukan.pk, "periode": 2026})
+        response = self.client.post(self.url, {"wilayah": self.jakarta.pk, "kantor": self.kantor.pk, "faskes": bukan.pk, "periode": 2026})
         self.assertEqual(response.status_code, 200)
         self.assertIn("faskes", response.context["form"].errors)
         self.assertFalse(Kredensial.objects.exists())
@@ -224,7 +226,7 @@ class KredensialBaruViewTests(DataUjiMixin, TestCase):
     def test_submit_membuat_kredensial_draft(self):
         # Alur Tahap 2: setelah Buat Draft pengguna diarahkan ke halaman Identitas (sebelumnya ke detail).
         response = self.client.post(
-            self.url, {"wilayah": self.jakarta.pk, "faskes": self.faskes.pk, "periode": 2026}
+            self.url, {"wilayah": self.jakarta.pk, "kantor": self.kantor.pk, "faskes": self.faskes.pk, "kode_faskes": "K001", "periode": 2026}
         )
 
         kredensial = Kredensial.objects.get()
@@ -241,7 +243,7 @@ class KredensialBaruViewTests(DataUjiMixin, TestCase):
         faskes_lain = self.buat_faskes("K900", "RS Luar", wilayah=lain)
 
         response = self.client.post(
-            self.url, {"wilayah": self.jakarta.pk, "faskes": faskes_lain.pk, "periode": 2026}
+            self.url, {"wilayah": self.jakarta.pk, "kantor": self.kantor.pk, "faskes": faskes_lain.pk, "periode": 2026}
         )
 
         self.assertEqual(response.status_code, 200)
@@ -249,17 +251,17 @@ class KredensialBaruViewTests(DataUjiMixin, TestCase):
         self.assertFalse(Kredensial.objects.exists())
 
     def test_data_wajib_dan_periode_divalidasi(self):
-        response = self.client.post(self.url, {"wilayah": "", "faskes": "", "periode": 1990})
+        response = self.client.post(self.url, {"wilayah": "", "kantor": "", "faskes": "", "periode": 1990})
 
         errors = response.context["form"].errors
-        self.assertEqual(set(errors), {"wilayah", "faskes", "periode"})
+        self.assertEqual(set(errors), {"wilayah", "kantor", "faskes", "periode"})
         self.assertFalse(Kredensial.objects.exists())
 
     def test_faskes_dan_periode_yang_sudah_ada_ditolak_dengan_tautan_ke_kredensial_lama(self):
         ada = self.buat_kredensial(periode=2026)
 
         response = self.client.post(
-            self.url, {"wilayah": self.jakarta.pk, "faskes": self.faskes.pk, "periode": 2026}
+            self.url, {"wilayah": self.jakarta.pk, "kantor": self.kantor.pk, "faskes": self.faskes.pk, "periode": 2026}
         )
 
         self.assertEqual(response.status_code, 200)
@@ -277,9 +279,12 @@ class KredensialBaruViewTests(DataUjiMixin, TestCase):
         self.assertContains(response, "K001")
         self.assertContains(response, "Draft")
 
-    def test_kode_faskes_kiriman_diabaikan(self):
-        self.client.post(
+    def test_kode_faskes_kiriman_yang_tidak_sesuai_ditolak(self):
+        """Kode readonly diverifikasi server: kode palsu tidak membuat kredensial (dan tidak pernah dipakai sebagai kode)."""
+        response = self.client.post(
             self.url,
-            {"wilayah": self.jakarta.pk, "faskes": self.faskes.pk, "periode": 2026, "kode_faskes": "PALSU-1"},
+            {"wilayah": self.jakarta.pk, "kantor": self.kantor.pk, "faskes": self.faskes.pk, "periode": 2026, "kode_faskes": "PALSU-1"},
         )
-        self.assertEqual(Kredensial.objects.get().kode_faskes_snapshot, "K001")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("kode_faskes", response.context["form"].errors)
+        self.assertFalse(Kredensial.objects.exists())

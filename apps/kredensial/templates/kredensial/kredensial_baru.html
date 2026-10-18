@@ -7,7 +7,7 @@
 <div class="page-head">
   <div>
     <h1>Buat Kredensial Baru</h1>
-    <p class="muted">Pilih wilayah dan faskes. Kode faskes terisi otomatis dari master faskes.</p>
+    <p class="muted">Pilih wilayah, kantor cabang, lalu faskes. Kode faskes terisi otomatis dari master faskes.</p>
   </div>
 </div>
 
@@ -25,7 +25,7 @@
 {% endif %}
 
 <section class="card form-card">
-  <form method="post" id="form-kredensial-baru" data-faskes-url="{% url 'faskes:api_faskes' %}" novalidate>
+  <form method="post" id="form-kredensial-baru" data-kantor-url="{% url 'faskes:api_kantor' %}" data-faskes-url="{% url 'faskes:api_faskes' %}" novalidate>
     {% csrf_token %}
 
     {% if form.non_field_errors %}
@@ -44,7 +44,14 @@
     </div>
 
     <div class="field">
-      <label for="{{ form.faskes.id_for_label }}">2. {{ form.faskes.label }}</label>
+      <label for="{{ form.kantor.id_for_label }}">2. {{ form.kantor.label }}</label>
+      {{ form.kantor }}
+      <p class="field__help" id="info-kantor" aria-live="polite"></p>
+      {% for error in form.kantor.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+    </div>
+
+    <div class="field">
+      <label for="{{ form.faskes.id_for_label }}">3. {{ form.faskes.label }}</label>
       <input type="search" id="cari-faskes" class="field__search" placeholder="Cari nama atau kode faskes..."
              autocomplete="off" aria-label="Cari faskes" aria-controls="{{ form.faskes.id_for_label }}">
       {{ form.faskes }}
@@ -53,14 +60,15 @@
     </div>
 
     <div class="field">
-      <label for="kode-faskes">3. Kode Faskes</label>
-      {# Sengaja tanpa atribut name: tidak pernah dikirim ke server. Kode diambil dari master faskes. #}
-      <input type="text" id="kode-faskes" class="field__readonly" readonly placeholder="Otomatis">
+      <label for="kode-faskes">4. Kode Faskes</label>
+      {# Readonly: nilai diisi otomatis dari faskes terpilih. Dikirim hanya untuk diverifikasi server (harus sama dengan kode faskes terpilih); server tidak pernah memakainya sebagai sumber kode. #}
+      <input type="text" id="kode-faskes" name="kode_faskes" class="field__readonly" readonly placeholder="Otomatis" autocomplete="off">
       <p class="field__help">Terisi otomatis berdasarkan faskes yang dipilih dan tidak dapat diedit.</p>
+      {% for error in form.kode_faskes.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
     </div>
 
     <div class="field field--narrow">
-      <label for="{{ form.periode.id_for_label }}">4. {{ form.periode.label }}</label>
+      <label for="{{ form.periode.id_for_label }}">5. {{ form.periode.label }}</label>
       {{ form.periode }}
       {% for error in form.periode.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
     </div>

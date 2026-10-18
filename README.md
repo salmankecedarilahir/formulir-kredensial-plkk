@@ -387,6 +387,30 @@ untuk mode ketat (hanya "Rumah sakit"). Tidak ada faskes yang dihapus.
 ---
 ## 4. Import master faskes
 
+### 4a. Master PLKK aktif 11 Kanwil (sumber utama saat ini)
+
+File lokal `data/raw/PLKK_AKTIF_11_KANWIL.xlsx` (tidak masuk Git: `data/raw/` di-ignore; jangan di-commit, jangan diunggah
+ke GitHub/Vercel/Blob/cloud). Hirarki master: **Wilayah/Kanwil → Kantor Cabang → Faskes → Kode PLKK**. Hanya 4 kolom yang
+dibaca dan disimpan (`nama_wilayah`, `nama_kantor`, `KODE PLKK (kode faskes)`, `NAMA PLKK (faskes)`); kolom lain (NO,
+STATUS PKS) tidak dibaca. Path file tidak disimpan di database.
+
+```powershell
+# a) Simulasi + laporan rekonsiliasi (database tidak berubah)
+.\.venv\Scripts\python.exe manage.py import_faskes "data/raw/PLKK_AKTIF_11_KANWIL.xlsx" --master-plkk --dry-run
+
+# b) Import sungguhan (idempoten: aman dijalankan ulang)
+.\.venv\Scripts\python.exe manage.py import_faskes "data/raw/PLKK_AKTIF_11_KANWIL.xlsx" --master-plkk
+```
+
+Aturan rekonsiliasi: **kode PLKK adalah identitas utama** (unik nasional; nama faskes tidak pernah dipakai sebagai kunci).
+Faskes yang sudah ada dicocokkan lewat kode dengan primary key tetap; kantor cabang diisi/diperbarui; nama berbeda tidak ditimpa
+tanpa `--perbarui-nama`; kode yang sama dengan wilayah berbeda dilaporkan sebagai konflik dan dilewati. **Tidak ada
+penghapusan**: faskes lama yang tidak ada di file dilaporkan sebagai *existing-only* (tanpa kantor cabang, sehingga tidak muncul
+di dropdown, tetapi record dan kredensialnya utuh); yang dipakai kredensial ditandai **PERLU KEPUTUSAN**. Satu kode dengan dua
+lokasi di dalam file membatalkan import (tidak ada data tersimpan).
+
+### 4b. Dataset klaim DKI Jakarta (cara lama, tetap didukung)
+
 Mapping kolom untuk dataset DKI Jakarta sudah dikonfirmasi dari isi file dan menjadi default
 (`nama_wilayah` → wilayah, `kode_faskes_detil` → kode, `nama_faskes_detil` → nama).
 Membaca file 71,9 MB ini butuh ±2,5 menit (progres ditampilkan).
