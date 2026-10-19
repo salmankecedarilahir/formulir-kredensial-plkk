@@ -18,6 +18,7 @@ from django.urls import reverse
 from django.views import View
 
 from apps.accounts.aktor import aktor_untuk
+from apps.documents.views import respons_storage_gagal
 from apps.kredensial.views import _ambil_kredensial
 
 from . import services
@@ -42,6 +43,8 @@ def _sajikan(berkas_field, nama_file):
         berkas = berkas_field.open("rb")
     except (FileNotFoundError, ValueError) as exc:
         raise Http404("File tidak ditemukan di storage.") from exc
+    except OSError as exc:  # storage/SDK gagal (bukan "tidak ada"): jangan jadi HTTP 500 mentah
+        return respons_storage_gagal(exc)
     response = FileResponse(berkas, content_type="application/pdf", as_attachment=False, filename=nama_file)
     response["Cache-Control"] = "no-store, private"
     response["X-Content-Type-Options"] = "nosniff"

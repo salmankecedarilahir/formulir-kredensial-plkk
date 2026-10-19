@@ -245,5 +245,20 @@ class BerkasKonfigurasiTests(SimpleTestCase):
         self.assertIn("psycopg[binary]", isi)
         self.assertIn("vercel", isi)
 
+    def test_requirements_semua_dipin_persis(self):
+        """Build harus dapat diulang: tidak ada rentang (>=, <, ~=, *) maupun paket tanpa versi (AUDIT-004)."""
+        baris = [
+            b.split("#", 1)[0].strip()
+            for b in (BASE / "requirements.txt").read_text(encoding="utf-8").splitlines()
+            if b.split("#", 1)[0].strip()
+        ]
+        self.assertGreater(len(baris), 10)
+        for b in baris:
+            with self.subTest(requirement=b):
+                self.assertRegex(b, r"^[A-Za-z0-9_.\-]+(\[[A-Za-z0-9_,\-]+\])?==[0-9][A-Za-z0-9_.+!\-]*$")
+        nama = {b.split("==")[0].split("[")[0].lower().replace("_", "-") for b in baris}
+        for wajib in ("django", "pypdf", "psycopg", "vercel", "pillow", "reportlab", "pypdfium2"):
+            self.assertIn(wajib, nama)
+
     def test_versi_python_ditetapkan(self):
         self.assertEqual((BASE / ".python-version").read_text(encoding="utf-8").strip(), "3.12")

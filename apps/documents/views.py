@@ -12,9 +12,11 @@ dokumen kredensial lain menghasilkan 404. Nilai `kredensial`/`dokumen` di body P
 tidak pernah dibaca. Tanpa autentikasi pengguna (aplikasi demo).
 """
 
+import logging
+
 from django.contrib import messages
 from django.core.exceptions import ValidationError
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.views import View
@@ -27,8 +29,21 @@ from .forms import KonfirmasiDokumenForm, UploadDokumenForm
 from .masa_berlaku import StatusBerlaku
 from .models import JENIS_LEGALITAS, Dokumen, JenisDokumen, StatusEkstraksi
 
+logger = logging.getLogger(__name__)
+
+PESAN_STORAGE_GAGAL = "File tidak dapat dibaca dari penyimpanan saat ini. Silakan coba lagi beberapa saat lagi."
+
 JENIS_DARI_SLUG = {"izin-operasional": JenisDokumen.IZIN_OPERASIONAL, "sip": JenisDokumen.SIP}
 PREFIX_UPLOAD = {JenisDokumen.IZIN_OPERASIONAL: "izin", JenisDokumen.SIP: "sip"}
+
+
+def respons_storage_gagal(exc):
+    """503 yang jelas bila storage gagal dibaca (bukan "tidak ada": itu 404). Hanya nama kelas galat yang dicatat."""
+    logger.error("Unduhan gagal: storage tidak dapat dibaca (%s).", type(exc).__name__)
+    respons = HttpResponse(PESAN_STORAGE_GAGAL, status=503, content_type="text/plain; charset=utf-8")
+    respons["Retry-After"] = "30"
+    respons["Cache-Control"] = "no-store, private"
+    return respons
 
 
 def _ambil_dokumen(kredensial, dok, *, jenis=JENIS_LEGALITAS):
@@ -157,6 +172,8 @@ class UnduhDokumenView(View):
             berkas = dokumen.file.open("rb")
         except (FileNotFoundError, ValueError) as exc:
             raise Http404("File dokumen tidak ditemukan di storage.") from exc
+        except OSError as exc:  # storage/SDK gagal (bukan "tidak ada"): jangan jadi HTTP 500 mentah
+            return respons_storage_gagal(exc)
         response = FileResponse(
             berkas, content_type=dokumen.content_type, as_attachment=False, filename=dokumen.nama_file_asli
         )

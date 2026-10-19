@@ -26,7 +26,7 @@ from django.utils.module_loading import import_string
 from apps.kredensial import services as kredensial_services
 from apps.ocr import parsers
 from apps.ocr.engines import EkstraksiGagal, EngineTidakTersedia
-from apps.ocr.pipeline import teks_usable
+from apps.ocr.pipeline import bersihkan_nul, teks_usable
 
 from .models import (
     EKSTENSI_TIPE_FILE,
@@ -191,30 +191,34 @@ def proses_ekstraksi(dokumen, ekstraktor=None, *, paksa_ocr=False):
         ekstraktor = ekstraktor or buat_ekstraktor(dokumen.jenis)
         with berkas_lokal(dokumen.file) as path:
             mentah = ekstraktor.ekstrak(path, dokumen.tipe_file, paksa_ocr=paksa_ocr)
+        # PostgreSQL menolak NUL (0x00) pada teks/JSON: buang HANYA NUL sebelum teks diparse dan disimpan.
+        teks = bersihkan_nul(mentah.teks)
+        if teks != (mentah.teks or ""):
+            logger.info("Ekstraksi dokumen %s: %d karakter NUL dibuang.", dokumen.pk, len(mentah.teks) - len(teks))
         if mentah.metode not in (MetodeEkstraksi.TEXT_LAYER_PDF, MetodeEkstraksi.OCR_LOKAL):
             raise EkstraksiGagal(f"Adapter ekstraksi mengembalikan metode tidak dikenal: {mentah.metode!r}.")
         engine = (mentah.engine or "")[:100]
-        if not teks_usable(mentah.teks, 1):
+        if not teks_usable(teks, 1):
             hasil = _simpan_hasil(
                 dokumen,
                 mulai,
                 status=StatusEkstraksi.GAGAL,
                 metode=mentah.metode,
                 engine=engine,
-                teks_mentah=mentah.teks,
+                teks_mentah=teks,
                 confidence=mentah.confidence,
                 jumlah_halaman=mentah.jumlah_halaman,
                 pesan="Tidak ada teks yang terbaca dari dokumen.",
             )
         else:
-            nama_parser, field = parsers.parse(dokumen.jenis, mentah.teks)
+            nama_parser, field = parsers.parse(dokumen.jenis, teks)
             hasil = _simpan_hasil(
                 dokumen,
                 mulai,
                 status=StatusEkstraksi.BERHASIL,
                 metode=mentah.metode,
                 engine=engine,
-                teks_mentah=mentah.teks,
+                teks_mentah=teks,
                 confidence=mentah.confidence,
                 jumlah_halaman=mentah.jumlah_halaman,
                 parser=nama_parser,
