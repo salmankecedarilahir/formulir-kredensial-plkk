@@ -51,6 +51,11 @@ logger = logging.getLogger(__name__)
 PESAN_OCR_GAGAL = "OCR gagal. Silakan isi data dokumen secara manual."
 
 
+PESAN_STORAGE_UPLOAD_GAGAL = (
+    "File belum diupload karena penyimpanan dokumen sedang tidak dapat diakses. Silakan coba lagi beberapa saat lagi."
+)
+
+
 class DokumenError(Exception):
     """Aksi dokumen ditolak oleh aturan workflow (pesan untuk ditampilkan ke admin)."""
 
@@ -92,9 +97,13 @@ def upload_dokumen(*, kredensial, jenis, berkas, oleh, menggantikan=None):
     info = periksa_file_upload(berkas)  # ValidationError diteruskan ke pemanggil; belum ada yang ditulis
     penyimpanan = penyimpanan_dokumen()
     berkas.seek(0)
-    nama_tersimpan = penyimpanan.save(
-        nama_file_internal(SUBFOLDER_JENIS[jenis], EKSTENSI_TIPE_FILE[info.tipe_file]), berkas
-    )
+    try:
+        nama_tersimpan = penyimpanan.save(
+            nama_file_internal(SUBFOLDER_JENIS[jenis], EKSTENSI_TIPE_FILE[info.tipe_file]), berkas
+        )
+    except OSError as exc:  # storage/SDK gagal menulis (Blob/disk): belum ada file maupun baris; jangan jadi HTTP 500 mentah
+        logger.error("Upload dokumen gagal: storage tidak dapat menulis (%s).", type(exc).__name__)
+        raise DokumenError(PESAN_STORAGE_UPLOAD_GAGAL) from None
     try:
         with transaction.atomic():
             if jenis in JENIS_SATU_CURRENT:
@@ -123,13 +132,21 @@ def upload_dokumen(*, kredensial, jenis, berkas, oleh, menggantikan=None):
             if jenis in JENIS_LEGALITAS or jenis == JenisDokumen.REKAP_SIP_DOKTER:
                 kredensial_services.tandai_data_berubah(kredensial)
     except IntegrityError as exc:
-        penyimpanan.delete(nama_tersimpan)
+        _hapus_file_yatim(penyimpanan, nama_tersimpan)
         raise DokumenError("Dokumen sedang diubah bersamaan oleh admin lain. Silakan muat ulang halaman.") from exc
     except BaseException:
-        penyimpanan.delete(nama_tersimpan)  # tidak ada file yatim tanpa baris database
+        _hapus_file_yatim(penyimpanan, nama_tersimpan)  # tidak ada file yatim tanpa baris database
         raise
     logger.info("Dokumen %s (%s) diupload untuk kredensial %s.", dokumen.pk, jenis, kredensial.pk)
     return dokumen
+
+
+def _hapus_file_yatim(penyimpanan, nama):
+    """Hapus file yang baru ditulis bila baris database gagal dibuat. Gagal menghapus TIDAK boleh menutupi galat asli."""
+    try:
+        penyimpanan.delete(nama)
+    except OSError as exc:
+        logger.error("File dokumen yatim tidak dapat dihapus dari storage (%s): %s", type(exc).__name__, nama)
 
 
 @contextmanager
