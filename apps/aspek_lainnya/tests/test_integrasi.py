@@ -137,10 +137,10 @@ class RegresiSDMTests(SDMTestMixin, TestCase):
         )
         self.assertEqual(hasil.nilai_aspek, 33)
 
-    def test_dokter_umum_0_dan_6_tetap_perlu_konfirmasi(self):
-        for jumlah in (0, 6):
-            nilai, status, _ = aturan_sdm.nilai_jumlah_dokter_umum(jumlah)
-            self.assertEqual((nilai, status), (None, aturan_sdm.STATUS_PERLU_KONFIRMASI))
+    def test_dokter_umum_0_perlu_konfirmasi_dan_6_atau_lebih_bernilai_2(self):
+        nilai, status, _ = aturan_sdm.nilai_jumlah_dokter_umum(0)
+        self.assertEqual((nilai, status), (None, aturan_sdm.STATUS_PERLU_KONFIRMASI))
+        self.assertEqual(aturan_sdm.nilai_jumlah_dokter_umum(6)[:2], (2, aturan_sdm.STATUS_FINAL))  # keputusan pemilik produk: >= 6
         self.assertEqual(aturan_sdm.nilai_jumlah_dokter_umum(5)[:2], (1, aturan_sdm.STATUS_FINAL))
         self.assertEqual(aturan_sdm.nilai_jumlah_dokter_umum(7)[:2], (2, aturan_sdm.STATUS_FINAL))
 

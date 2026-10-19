@@ -34,7 +34,7 @@
 </section>
 
 <section class="card">
-  <h2>Kredensial terbaru</h2>
+  <h2>Daftar kredensial <span class="muted">(terbaru di atas)</span></h2>
   {% if kredensial_terbaru %}
     <div class="table-wrap">
       <table class="table table--stack">
@@ -55,6 +55,13 @@
         </tbody>
       </table>
     </div>
+    {% if kredensial_terbaru.paginator.num_pages > 1 %}
+      <nav class="form-actions form-actions--kiri" aria-label="Halaman daftar kredensial">
+        {% if kredensial_terbaru.has_previous %}<a class="btn btn--ghost btn--sm" href="?page={{ kredensial_terbaru.previous_page_number }}">&laquo; Sebelumnya</a>{% endif %}
+        <span class="muted">Halaman {{ kredensial_terbaru.number }} dari {{ kredensial_terbaru.paginator.num_pages }} ({{ kredensial_terbaru.paginator.count }} kredensial)</span>
+        {% if kredensial_terbaru.has_next %}<a class="btn btn--ghost btn--sm" href="?page={{ kredensial_terbaru.next_page_number }}">Berikutnya &raquo;</a>{% endif %}
+      </nav>
+    {% endif %}
   {% else %}
     <p class="muted">Belum ada kredensial.</p>
   {% endif %}

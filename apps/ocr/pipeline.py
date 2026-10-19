@@ -32,6 +32,15 @@ class HasilMentah:
     jumlah_halaman: int | None = None
 
 
+def bersihkan_nul(teks):
+    """Buang HANYA karakter NUL (U+0000) dari teks hasil ekstraksi; karakter lain tidak disentuh.
+
+    PostgreSQL menolak NUL pada kolom teks/JSON (DataError), sedangkan SQLite menerimanya. Text layer PDF dan keluaran
+    OCR dapat memuat NUL, sehingga teks wajib dibersihkan SEBELUM diparse dan disimpan sebagai HasilEkstraksi.
+    """
+    return (teks or "").replace("\x00", "")
+
+
 def teks_usable(teks, minimal_karakter):
     """Text layer dianggap usable bila memuat cukup huruf/angka (PDF scan biasanya kosong)."""
     return sum(ch.isalnum() for ch in teks or "") >= minimal_karakter

@@ -6,8 +6,7 @@ nilai akhir, persentase (/319), dan kategori kredensial BUKAN bagian modul ini.
 Aturan jumlah dokter umum (formulir resmi):
 
     1-5          -> nilai 1
-    lebih dari 6 -> nilai 2
-    tepat 6      -> BELUM ADA ATURAN: status PERLU KONFIRMASI, tanpa nilai
+    6 atau lebih -> nilai 2 (keputusan pemilik produk: >= 6; tepat 6 bernilai sama dengan di atas 6)
     0            -> BELUM ADA ATURAN (docs/ARSITEKTUR.md bagian 9): PERLU KONFIRMASI, tanpa nilai
 
 Nilai "a" hanya FINAL bila setiap butir FINAL. Satu butir PERLU KONFIRMASI atau
@@ -27,10 +26,8 @@ LABEL_STATUS = {
     STATUS_BELUM_LENGKAP: "Belum lengkap",
 }
 
-PESAN_DOKTER_UMUM_6 = "Perlu konfirmasi aturan jumlah dokter umum tepat 6"
 PESAN_DOKTER_UMUM_0 = "Perlu konfirmasi aturan jumlah dokter umum 0 (belum ada aturan penilaian)"
 PESAN_JUMLAH_BELUM_ADA = "Jumlah dokter belum tersedia."
-PESAN_ATURAN_6_BELUM_DIKONFIRMASI = "Aturan penilaian untuk jumlah dokter umum tepat 6 belum dikonfirmasi."
 PESAN_ATURAN_0_BELUM_DIKONFIRMASI = "Aturan penilaian untuk jumlah dokter umum 0 belum dikonfirmasi."
 
 JAWABAN_YA = "YA"
@@ -67,20 +64,18 @@ def nilai_jumlah_dokter_umum(jumlah):
     """Nilai butir "Jumlah dokter umum". Kembalikan (nilai, status, keterangan).
 
     `jumlah` None = jumlah dokter belum tersedia (belum diisi / daftar belum final): belum lengkap.
-    Tidak ada batas atas jumlah: angka berapa pun di atas 6 bernilai 2. Tepat 6 dan 0 tidak
+    Tidak ada batas atas jumlah: angka 6 atau lebih bernilai 2. Jumlah 0 tidak
     pernah diberi nilai sampai aturannya dikonfirmasi.
     """
     if jumlah is None:
         return None, STATUS_BELUM_LENGKAP, PESAN_JUMLAH_BELUM_ADA
     if jumlah < 0:
         raise ValueError("Jumlah dokter umum tidak boleh negatif.")
-    if jumlah == 6:
-        return None, STATUS_PERLU_KONFIRMASI, PESAN_DOKTER_UMUM_6
     if jumlah == 0:
         return None, STATUS_PERLU_KONFIRMASI, PESAN_DOKTER_UMUM_0
     if 1 <= jumlah <= 5:
         return 1, STATUS_FINAL, "1-5 dokter umum"
-    return 2, STATUS_FINAL, "lebih dari 6 dokter umum"  # jumlah > 6
+    return 2, STATUS_FINAL, "6 dokter umum atau lebih"  # jumlah >= 6
 
 
 def nilai_ada(jumlah):

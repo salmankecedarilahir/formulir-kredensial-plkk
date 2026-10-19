@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Sesi formulir kedaluwarsa{% endblock %}
+{% block content %}
+<section class="card" style="max-width: 34rem; margin: 2rem auto;">
+  <h1>Sesi formulir kedaluwarsa</h1>
+  <p class="muted">Formulir tidak dapat dikirim karena verifikasi keamanan gagal (halaman terlalu lama terbuka atau cookie diblokir).
+    Muat ulang halaman sebelumnya, lalu kirim ulang formulir.</p>
+  <p><a class="btn btn--primary" href="{% url 'kredensial:dashboard' %}">Kembali ke Dashboard</a></p>
+</section>
+{% endblock %}

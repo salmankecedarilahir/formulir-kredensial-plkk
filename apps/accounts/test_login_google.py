@@ -147,7 +147,13 @@ class ModeDemoTidakBerubahTests(TestCase):
                 self.assertEqual(self.client.get(url).status_code, 200)
         self.assertNotContains(self.client.get("/"), "Keluar")
 
-    @override_settings(GOOGLE_OAUTH_CLIENT_ID="", GOOGLE_OAUTH_CLIENT_SECRET="")
+    def test_mode_demo_rute_login_404_bukan_halaman_belum_dikonfigurasi(self):
+        """Mode demo (tanpa login): tidak ada halaman login yang dapat diakses sama sekali."""
+        for nama in ("accounts:masuk", "accounts:google_mulai", "accounts:google_callback"):
+            with self.subTest(nama):
+                self.assertEqual(self.client.get(reverse(nama)).status_code, 404)
+
+    @override_settings(AUTH_WAJIB=True, GOOGLE_OAUTH_CLIENT_ID="", GOOGLE_OAUTH_CLIENT_SECRET="")
     def test_halaman_masuk_tanpa_konfigurasi_503_tanpa_tombol(self):
         response = self.client.get(reverse("accounts:masuk"))
         self.assertEqual(response.status_code, 503)

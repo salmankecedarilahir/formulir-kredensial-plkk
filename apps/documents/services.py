@@ -26,7 +26,7 @@ from django.utils.module_loading import import_string
 from apps.kredensial import services as kredensial_services
 from apps.ocr import parsers
 from apps.ocr.engines import EkstraksiGagal, EngineTidakTersedia
-from apps.ocr.pipeline import teks_usable
+from apps.ocr.pipeline import bersihkan_nul, teks_usable
 
 from .models import (
     EKSTENSI_TIPE_FILE,
@@ -49,6 +49,11 @@ from .validators import periksa_file_upload
 logger = logging.getLogger(__name__)
 
 PESAN_OCR_GAGAL = "OCR gagal. Silakan isi data dokumen secara manual."
+
+
+PESAN_STORAGE_UPLOAD_GAGAL = (
+    "File belum diupload karena penyimpanan dokumen sedang tidak dapat diakses. Silakan coba lagi beberapa saat lagi."
+)
 
 
 class DokumenError(Exception):
@@ -92,9 +97,13 @@ def upload_dokumen(*, kredensial, jenis, berkas, oleh, menggantikan=None):
     info = periksa_file_upload(berkas)  # ValidationError diteruskan ke pemanggil; belum ada yang ditulis
     penyimpanan = penyimpanan_dokumen()
     berkas.seek(0)
-    nama_tersimpan = penyimpanan.save(
-        nama_file_internal(SUBFOLDER_JENIS[jenis], EKSTENSI_TIPE_FILE[info.tipe_file]), berkas
-    )
+    try:
+        nama_tersimpan = penyimpanan.save(
+            nama_file_internal(SUBFOLDER_JENIS[jenis], EKSTENSI_TIPE_FILE[info.tipe_file]), berkas
+        )
+    except OSError as exc:  # storage/SDK gagal menulis (Blob/disk): belum ada file maupun baris; jangan jadi HTTP 500 mentah
+        logger.error("Upload dokumen gagal: storage tidak dapat menulis (%s).", type(exc).__name__)
+        raise DokumenError(PESAN_STORAGE_UPLOAD_GAGAL) from None
     try:
         with transaction.atomic():
             if jenis in JENIS_SATU_CURRENT:
@@ -123,13 +132,21 @@ def upload_dokumen(*, kredensial, jenis, berkas, oleh, menggantikan=None):
             if jenis in JENIS_LEGALITAS or jenis == JenisDokumen.REKAP_SIP_DOKTER:
                 kredensial_services.tandai_data_berubah(kredensial)
     except IntegrityError as exc:
-        penyimpanan.delete(nama_tersimpan)
+        _hapus_file_yatim(penyimpanan, nama_tersimpan)
         raise DokumenError("Dokumen sedang diubah bersamaan oleh admin lain. Silakan muat ulang halaman.") from exc
     except BaseException:
-        penyimpanan.delete(nama_tersimpan)  # tidak ada file yatim tanpa baris database
+        _hapus_file_yatim(penyimpanan, nama_tersimpan)  # tidak ada file yatim tanpa baris database
         raise
     logger.info("Dokumen %s (%s) diupload untuk kredensial %s.", dokumen.pk, jenis, kredensial.pk)
     return dokumen
+
+
+def _hapus_file_yatim(penyimpanan, nama):
+    """Hapus file yang baru ditulis bila baris database gagal dibuat. Gagal menghapus TIDAK boleh menutupi galat asli."""
+    try:
+        penyimpanan.delete(nama)
+    except OSError as exc:
+        logger.error("File dokumen yatim tidak dapat dihapus dari storage (%s): %s", type(exc).__name__, nama)
 
 
 @contextmanager
@@ -191,30 +208,34 @@ def proses_ekstraksi(dokumen, ekstraktor=None, *, paksa_ocr=False):
         ekstraktor = ekstraktor or buat_ekstraktor(dokumen.jenis)
         with berkas_lokal(dokumen.file) as path:
             mentah = ekstraktor.ekstrak(path, dokumen.tipe_file, paksa_ocr=paksa_ocr)
+        # PostgreSQL menolak NUL (0x00) pada teks/JSON: buang HANYA NUL sebelum teks diparse dan disimpan.
+        teks = bersihkan_nul(mentah.teks)
+        if teks != (mentah.teks or ""):
+            logger.info("Ekstraksi dokumen %s: %d karakter NUL dibuang.", dokumen.pk, len(mentah.teks) - len(teks))
         if mentah.metode not in (MetodeEkstraksi.TEXT_LAYER_PDF, MetodeEkstraksi.OCR_LOKAL):
             raise EkstraksiGagal(f"Adapter ekstraksi mengembalikan metode tidak dikenal: {mentah.metode!r}.")
         engine = (mentah.engine or "")[:100]
-        if not teks_usable(mentah.teks, 1):
+        if not teks_usable(teks, 1):
             hasil = _simpan_hasil(
                 dokumen,
                 mulai,
                 status=StatusEkstraksi.GAGAL,
                 metode=mentah.metode,
                 engine=engine,
-                teks_mentah=mentah.teks,
+                teks_mentah=teks,
                 confidence=mentah.confidence,
                 jumlah_halaman=mentah.jumlah_halaman,
                 pesan="Tidak ada teks yang terbaca dari dokumen.",
             )
         else:
-            nama_parser, field = parsers.parse(dokumen.jenis, mentah.teks)
+            nama_parser, field = parsers.parse(dokumen.jenis, teks)
             hasil = _simpan_hasil(
                 dokumen,
                 mulai,
                 status=StatusEkstraksi.BERHASIL,
                 metode=mentah.metode,
                 engine=engine,
-                teks_mentah=mentah.teks,
+                teks_mentah=teks,
                 confidence=mentah.confidence,
                 jumlah_halaman=mentah.jumlah_halaman,
                 parser=nama_parser,

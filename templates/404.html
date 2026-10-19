@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Halaman tidak ditemukan{% endblock %}
+{% block content %}
+<section class="card" style="max-width: 34rem; margin: 2rem auto;">
+  <h1>Halaman tidak ditemukan</h1>
+  <p class="muted">Alamat yang Anda buka tidak ada, atau data yang dimaksud sudah tidak tersedia.</p>
+  <p><a class="btn btn--primary" href="{% url 'kredensial:dashboard' %}">Kembali ke Dashboard</a></p>
+</section>
+{% endblock %}

@@ -35,11 +35,11 @@ class NilaiDokterUmumTests(SimpleTestCase):
             with self.subTest(jumlah=jumlah):
                 self.assertEqual(aturan.nilai_jumlah_dokter_umum(jumlah)[:2], (2, aturan.STATUS_FINAL))
 
-    def test_tepat_6_perlu_konfirmasi_tanpa_nilai(self):
-        nilai, status, keterangan = aturan.nilai_jumlah_dokter_umum(6)
+    def test_0_perlu_konfirmasi_tanpa_nilai(self):
+        nilai, status, keterangan = aturan.nilai_jumlah_dokter_umum(0)
         self.assertIsNone(nilai)  # bukan 1 dan bukan 2
         self.assertEqual(status, aturan.STATUS_PERLU_KONFIRMASI)
-        self.assertEqual(keterangan, "Perlu konfirmasi aturan jumlah dokter umum tepat 6")
+        self.assertEqual(keterangan, "Perlu konfirmasi aturan jumlah dokter umum 0 (belum ada aturan penilaian)")
 
     def test_0_belum_ada_aturan_dan_none_belum_lengkap(self):
         self.assertEqual(aturan.nilai_jumlah_dokter_umum(0)[:2], (None, aturan.STATUS_PERLU_KONFIRMASI))
@@ -68,12 +68,16 @@ class NilaiAspekSDMTests(SimpleTestCase):
         self.assertEqual(hasil.nilai_aspek, 1)
         self.assertEqual(len([b for b in hasil.butir if b.kode.startswith("spesialis_")]), 17)
 
-    def test_dokter_umum_6_membuat_a_tidak_final(self):
-        hasil = hitung(6)
+    def test_dokter_umum_6_atau_lebih_bernilai_2_dan_final(self):
+        for jumlah in (6, 7, 100):
+            self.assertEqual(aturan.nilai_jumlah_dokter_umum(jumlah)[:2], (2, aturan.STATUS_FINAL))
+
+    def test_dokter_umum_0_membuat_a_tidak_final(self):
+        hasil = hitung(0)
         self.assertFalse(hasil.final)
         self.assertEqual(hasil.status, aturan.STATUS_PERLU_KONFIRMASI)
         self.assertIsNone(hasil.nilai_aspek)
-        self.assertIn("Perlu konfirmasi aturan jumlah dokter umum tepat 6", hasil.pesan)
+        self.assertIn("Perlu konfirmasi aturan jumlah dokter umum 0 (belum ada aturan penilaian)", hasil.pesan)
 
     def test_belum_lengkap_tanpa_daftar_final_atau_jawaban(self):
         hasil = aturan.hitung_nilai_aspek_sdm(

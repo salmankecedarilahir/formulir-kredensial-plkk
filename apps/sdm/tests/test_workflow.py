@@ -509,14 +509,14 @@ class PerhitunganTests(SDMTestCase):
         hasil = services.evaluasi_sdm(self.kredensial)
         self.assertEqual((hasil.butir[0].nilai, hasil.butir[0].status), (2, aturan.STATUS_FINAL))
 
-    def test_dokter_umum_tepat_6_needs_review_dan_tidak_final(self):
-        self.finalkan(daftar_dokter_umum(6))
+    def test_dokter_umum_0_needs_review_dan_tidak_final(self):
+        self.finalkan(daftar_dokter_umum(0))
         hasil = services.evaluasi_sdm(self.kredensial, jawaban=jawaban_manual())
-        self.assertEqual(services.ringkasan_final(self.aspek())["dokter_umum"], 6)
+        self.assertEqual(services.ringkasan_final(self.aspek())["dokter_umum"], 0)
         self.assertEqual((hasil.butir[0].nilai, hasil.butir[0].status), (None, aturan.STATUS_PERLU_KONFIRMASI))
         self.assertFalse(hasil.final)
         self.assertIsNone(hasil.nilai_aspek)
-        self.assertIn("Perlu konfirmasi aturan jumlah dokter umum tepat 6", hasil.pesan)
+        self.assertIn("Perlu konfirmasi aturan jumlah dokter umum 0 (belum ada aturan penilaian)", hasil.pesan)
 
 
 class SimpanAspekSDMTests(SDMTestCase):
@@ -567,16 +567,12 @@ class SimpanAspekSDMTests(SDMTestCase):
         self.assertEqual(ctx.exception.errors["perawat"], ["Pilih Ada atau Tidak."])
         self.assertEqual(ctx.exception.errors["sertifikasi_btls"], ["Pilih Ya atau Tidak."])
 
-    def test_lanjut_ditolak_bila_dokter_umum_tepat_6(self):
+    def test_lanjut_diterima_bila_dokter_umum_tepat_6(self):
+        """Keputusan pemilik produk: 6 atau lebih bernilai 2; tidak lagi PERLU KONFIRMASI."""
         self.finalkan(daftar_dokter_umum(6))
-        with self.assertRaises(services.SDMTidakValid) as ctx:
-            services.simpan_aspek_sdm(self.kredensial, jawaban_manual(), oleh=self.admin, lengkap=True)
-        self.assertEqual(ctx.exception.errors["__all__"], ["Jumlah dokter umum perlu dikonfirmasi sebelum dapat dilanjutkan."])
-        self.assertIsNone(self.aspek().nilai_aspek_a)
-        self.assertFalse(services.sdm_lengkap(self.kredensial))
-        # Draft tetap boleh.
-        services.simpan_aspek_sdm(self.kredensial, jawaban_manual(), oleh=self.admin, lengkap=False)
-        self.assertEqual(self.aspek().apoteker, JawabanSDM.YA)
+        services.simpan_aspek_sdm(self.kredensial, jawaban_manual(), oleh=self.admin, lengkap=True)
+        self.assertIsNotNone(self.aspek().nilai_aspek_a)
+        self.assertTrue(services.sdm_lengkap(self.kredensial))
 
     def test_lanjut_ditolak_bila_dokter_umum_0(self):
         self.finalkan(teks_daftar("dr. Spesialis Fiktif, Sp.PD"))

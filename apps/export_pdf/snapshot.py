@@ -26,7 +26,7 @@ from apps.sdm import katalog as katalog_sdm
 VERSI_SNAPSHOT = 1
 
 # Pilihan "Jumlah dokter umum" pada formulir menurut nilai butir hasil aturan Tahap 4
-# (1-5 -> nilai 1, > 6 -> nilai 2; 0 dan 6 tidak pernah final sehingga tidak pernah sampai ke sini).
+# (1-5 -> nilai 1, 6 atau lebih -> nilai 2 (kotak ">6" pada formulir); 0 tidak pernah final sehingga tidak pernah sampai ke sini).
 PILIHAN_DOKTER_UMUM = {1: "1_5", 2: "LEBIH_6"}
 PILIHAN_SPESIALIS = {0: "TIDAK", 1: "ADA"}
 

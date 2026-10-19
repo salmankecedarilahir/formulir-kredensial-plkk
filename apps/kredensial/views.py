@@ -2,6 +2,7 @@ from datetime import date
 
 from django.contrib import messages
 from django.db import transaction
+from django.core.paginator import Paginator
 from django.db.models import Count
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -28,6 +29,8 @@ from .forms import ID_FORM_LEGALITAS, AspekLegalitasForm, IdentitasPemilikForm, 
 from .models import AspekLegalitas, IdentitasPemilik, IdentitasPLKK, JawabanLegalitas, Kredensial, StatusKredensial
 from .steps import susun_langkah
 
+JUMLAH_PER_HALAMAN_DASHBOARD = 25  # seluruh kredensial dapat dijangkau lewat halaman berikutnya (bukan hanya 10 terbaru)
+
 AKSI_DRAFT = "simpan_draft"
 AKSI_LANJUT = "simpan_lanjut"
 
@@ -48,7 +51,7 @@ class DashboardView(TemplateView):
                 (label, jumlah_per_status.get(value, 0)) for value, label in StatusKredensial.choices
             ],
             # Nama/kode yang ditampilkan berasal dari snapshot saat kredensial dibuat.
-            kredensial_terbaru=Kredensial.objects.all()[:10],
+            kredensial_terbaru=Paginator(Kredensial.objects.all(), JUMLAH_PER_HALAMAN_DASHBOARD).get_page(self.request.GET.get("page")),
         )
         return context
 

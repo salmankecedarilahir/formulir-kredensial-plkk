@@ -173,7 +173,7 @@ Atas masukan mentor, credential **baru** tidak lagi mengisi dokter satu per satu
 **C. Tenaga Kesehatan Lain**, **D. Tenaga Lainnya**, **E. Sertifikasi** (Ada/Ya - Tidak), dan **F. Ringkasan Nilai**.
 Tidak ada kandidat dokter, Verifikasi Tahap 1/2, atau Review Final daftar dokter.
 
-- **Aturan nilai tidak berubah**: dokter umum 1-5 = 1, lebih dari 6 = 2, tepat 6 dan 0 = PERLU KONFIRMASI (belum dapat
+- **Aturan nilai tidak berubah**: dokter umum 1-5 = 1, 6 atau lebih = 2, 0 = PERLU KONFIRMASI (belum dapat
   Simpan & Lanjutkan); spesialis > 0 = Ada, 0 = Tidak. SDM maks 33 (bobot 4), Sarpras 57 (3), Aspek Lainnya 8 (2), total 319.
 - **SDM lengkap** bila: Rekap SIP Dokter sudah diunggah, 18 jumlah terisi (0 = tidak ada), 14 pilihan Ya/Tidak terjawab, nilai dapat dihitung.
 - **OCR** hanya informasi pendukung dan opsional (tombol "Baca teks otomatis"): tidak membuat dokter, tidak menilai, raw text tetap
@@ -213,13 +213,13 @@ Upload daftar dokter (PDF multi-page / JPG / JPEG / PNG; boleh beberapa file)
   tersimpan). Daftar final juga dapat dibuka kembali; selama belum difinalkan ulang, SDM tidak lengkap.
 - Upload/OCR terbatas `OCR_MAKS_HALAMAN_DAFTAR_DOKTER` halaman (default 30); bila PDF lebih panjang,
   halaman SDM menampilkan peringatan agar dokter di halaman sisanya ditambahkan manual.
-- **Nilai jumlah dokter umum**: 1–5 = 1; lebih dari 6 = 2; **tepat 6 = PERLU KONFIRMASI** (aturan belum
+- **Nilai jumlah dokter umum**: 1–5 = 1; **6 atau lebih = 2** (keputusan pemilik produk: >= 6); **0 = PERLU KONFIRMASI** (aturan belum
   ada, tidak diberi nilai); 0 juga belum ada aturan (PERLU KONFIRMASI).
 - **Dokter spesialis** per 17 kategori: jumlah > 0 → Ada (1), 0 → Tidak (0); jumlah sebenarnya ditampilkan.
 - Butir 3–8 tenaga kesehatan (Ada/Tidak), tenaga lainnya (Ya/Tidak), dan sertifikasi (Ya/Tidak) dipilih
   manual. "Dokter di Ruang gawat darurat" tidak disimpulkan dari daftar dokter.
 - **Simpan Draft**: boleh belum upload, OCR belum selesai, tahap 1/2 belum selesai, pilihan belum lengkap.
-- **Simpan & Lanjutkan**: semua pilihan manual dijawab, daftar dokter FINAL, jumlah dokter umum bukan 6
+- **Simpan & Lanjutkan**: semua pilihan manual dijawab, daftar dokter FINAL, jumlah dokter umum bukan 0
   (atau 0). Bila lolos, Nilai Aspek (a) dihitung dan dicatat, status kredensial tidak berubah, lalu
   lanjut ke halaman Sarana dan Prasarana: "Data SDM berhasil disimpan. Lanjutkan pengisian Aspek Sarana dan Prasarana."
 - Hanya subtotal **Nilai Aspek (a)** yang dihitung. a × 4, total nilai akhir, /319, dan kategori
@@ -302,7 +302,7 @@ Review FINAL → [Generate PDF Resmi] → PDF baru = template resmi + lapisan is
   export ditolak), dan hasilnya selalu **file baru** di `storage/generated_pdf/<uuid>.pdf`. Isi template tidak
   dirasterisasi/digambar ulang: isian ditempel sebagai lapisan transparan di atasnya (4 halaman A4 tetap 4 halaman A4).
 - **Hanya bila Review FINAL.** Tombol tampil aktif hanya bila Review "Siap dinilai"; server menghitung ulang Review saat
-  tombol ditekan dan menolak dengan alasan yang sama seperti halaman Review (mis. Legalitas tidak valid, dokter umum 0/6,
+  tombol ditekan dan menolak dengan alasan yang sama seperti halaman Review (mis. Legalitas tidak valid, dokter umum 0,
   nilai belum dicatat). Nilai/total/persentase/kategori **tidak pernah** diterima dari browser.
 - **Isi PDF** (koordinat terpusat di `apps/export_pdf/mapping.py`): Identitas PLKK & Pemilik (dari snapshot kredensial;
   e-mail kosong ditulis "-"), tanda ✓ pada Jenis/Status Kepemilikan, 8 butir Legalitas (Ya/Tidak), SDM (pilihan

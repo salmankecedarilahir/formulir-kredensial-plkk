@@ -43,6 +43,12 @@ yang berganti, lewat satu pintu `apps.documents.storage.penyimpanan_dokumen()`.
 - SDK Python `vercel` hanya mendukung **token statis** `BLOB_READ_WRITE_TOKEN` (tidak ada OIDC seperti SDK JavaScript).
   Token itu rahasia: simpan hanya sebagai environment variable Vercel (ditandai sensitive), jangan di-commit, jangan di log.
 - `get` membaca seluruh isi file ke memori. Dengan batas upload 4 MB dan PDF hasil export berukuran kecil, ini aman.
+- **Versi dependensi di-PIN persis** di `requirements.txt` (termasuk dependensi transitif). SDK `vercel` TIDAK boleh naik ke
+  0.12.x tanpa migrasi adapter: 0.12.0 (2026-10-15) menghapus `BlobClient` dan membuat semua unduhan/penyimpanan file gagal
+  (AUDIT-001). Test kontrak `KontrakSdkVercelTests` akan GAGAL (bukan skip) bila SDK/API tidak cocok. Memperbarui versi:
+  ubah pin, jalankan seluruh test, lalu deploy ke Preview dan uji unduh/generate/upload sebelum Production.
+- Bila storage/SDK gagal saat unduh, aplikasi menjawab HTTP 503 (teks jelas, tanpa detail internal), bukan 500; file yang
+  memang tidak ada tetap 404.
 - Galat Blob dipetakan ke `OSError`/`FileNotFoundError` dengan pesan yang hanya memuat nama kelas galat (tidak ada token,
   URL berotorisasi, atau isi file). Tes memakai klien Blob palsu; **perilaku nyata baru terverifikasi setelah provisioning**
   (lihat checklist akseptansi).

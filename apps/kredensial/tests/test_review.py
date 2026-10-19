@@ -336,12 +336,12 @@ class ReviewBelumLengkapTests(ReviewTestBase):
         self.assertHalamanBelumSiap(response)
         self.assertContains(response, "PERLU KONFIRMASI")
 
-    def test_dokter_umum_6_perlu_konfirmasi_menahan_hasil_akhir(self):
-        hasil = self._sdm_dokter_umum(6)
-        self.assertEqual(hasil.per_kode["sdm"].status, review.STATUS_PERLU_KONFIRMASI)
-        self.assertBelumFinal(hasil.hasil, "SDM PERLU KONFIRMASI", "Jumlah dokter umum perlu dikonfirmasi")
-        self.assertIsNone(hasil.hasil.a)
-        self.assertHalamanBelumSiap(self.buka())
+    def test_dokter_umum_6_tidak_lagi_menahan_hasil_akhir(self):
+        """Keputusan pemilik produk: 6 dokter umum atau lebih bernilai 2 (tepat 6 tidak lagi PERLU KONFIRMASI)."""
+        self.lengkapi(teks_sdm=daftar_dokter_umum(6))
+        hasil = self.review()
+        self.assertEqual(hasil.per_kode["sdm"].status, review.STATUS_SIAP)
+        self.assertTrue(hasil.hasil.is_final)
 
     def test_dokter_umum_5_dan_7_tetap_final(self):
         for jumlah, nilai_umum in ((5, 1), (7, 2)):
@@ -613,7 +613,7 @@ class RegresiTahap1Sampai6Tests(ReviewTestBase):
         self.assertEqual(katalog_lainnya.NILAI_MAKS, 8)
         for b in katalog_lainnya.SEMUA_BUTIR:
             self.assertEqual([(p.label, p.nilai) for p in b.pilihan], [("Tidak", 0), ("Ya", 2)])
-        for jumlah, harapan in ((0, None), (1, 1), (5, 1), (6, None), (7, 2)):
+        for jumlah, harapan in ((0, None), (1, 1), (5, 1), (6, 2), (7, 2)):
             self.assertEqual(aturan_sdm.nilai_jumlah_dokter_umum(jumlah)[0], harapan)
 
     def test_drg_bukan_dokter_umum_dan_sp_bm_bedah_mulut_di_review(self):

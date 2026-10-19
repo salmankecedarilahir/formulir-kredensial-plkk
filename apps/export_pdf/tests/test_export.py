@@ -25,6 +25,8 @@ from apps.kredensial.models import AspekLegalitas, JawabanLegalitas, StatusKrede
 from apps.sarpras.tests.base import jawaban_min as sarpras_min
 from apps.scoring import kredensial as aturan
 
+from apps.sdm.tests.base import daftar_dokter_umum
+
 from .base import (
     PERSENTASE_STANDAR,
     SHA256_TEMPLATE_RESMI,
@@ -131,12 +133,14 @@ class KesiapanExportTests(ExportBase):
         AspekLegalitas.objects.filter(kredensial=self.kredensial).update(izin_operasional=JawabanLegalitas.YA)
         self.assertDitolak("Legalitas butir 1 (Surat Izin Operasional)")
 
+    def test_sdm_dokter_umum_6_diterima_dan_bernilai_2(self):
+        """Keputusan pemilik produk: 6 dokter umum atau lebih bernilai 2 (kotak ">6" pada formulir)."""
+        self.lengkapi(teks_sdm=daftar_dokter_umum(6))
+        export = self.export()
+        self.assertEqual(export.snapshot["sdm"]["dokter_umum"], {"jumlah": 6, "nilai": 2, "pilihan": "LEBIH_6"})
+
     def test_sdm_dokter_umum_0_menolak(self):
         self.sdm_dokter_umum_tanpa_aturan(0)
-        self.assertDitolak("SDM PERLU KONFIRMASI", "Jumlah dokter umum perlu dikonfirmasi")
-
-    def test_sdm_dokter_umum_6_menolak(self):
-        self.sdm_dokter_umum_tanpa_aturan(6)
         self.assertDitolak("SDM PERLU KONFIRMASI", "Jumlah dokter umum perlu dikonfirmasi")
 
     def test_sdm_belum_final_menolak(self):

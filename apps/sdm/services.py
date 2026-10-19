@@ -758,7 +758,7 @@ def _masalah_input_jumlah(kredensial, aspek, jumlah):
         errors[nama] = [PESAN_JUMLAH_KOSONG]
     isi = aspek.jumlah() if jumlah is None else {**aspek.jumlah(), **jumlah}
     jumlah_umum = isi[katalog.FIELD_JUMLAH_DOKTER_UMUM]
-    if jumlah_umum in (6, 0):  # kondisi sama dengan aturan nilai; hanya redaksi pesan yang netral
+    if jumlah_umum == 0:  # kondisi sama dengan aturan nilai; hanya redaksi pesan yang netral
         umum.append(PESAN_JUMLAH_UMUM_KONFIRMASI)
     if umum:
         errors["__all__"] = umum
@@ -831,7 +831,7 @@ def validasi_jawaban(jawaban, kredensial, *, lengkap, aspek=None, jumlah=None):
         if any(d.kategori == katalog.BELUM_TERKLASIFIKASI for d in dihitung):
             umum.append("Daftar dokter final masih memuat dokter aktif yang Belum terklasifikasi.")
         jumlah_umum = sum(d.kategori == katalog.DOKTER_UMUM for d in dihitung)
-        if jumlah_umum in (6, 0):  # kondisi sama dengan aturan nilai; hanya redaksi pesan yang netral
+        if jumlah_umum == 0:  # kondisi sama dengan aturan nilai; hanya redaksi pesan yang netral
             umum.append(PESAN_JUMLAH_UMUM_KONFIRMASI)
     if umum:
         errors["__all__"] = umum

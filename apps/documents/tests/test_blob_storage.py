@@ -2,9 +2,14 @@
 maupun jaringan nyata. Mencakup operasi dasar, jalur galat, alur export PDF + PDF bertanda tangan, dan pemilihan backend.
 """
 
+import importlib.metadata
+import inspect
 import io
+import re
 import subprocess
 import sys
+import types
+from pathlib import Path
 from unittest import mock
 
 from django.core.files.base import ContentFile
@@ -21,6 +26,7 @@ from apps.export_pdf.tests.test_export import ExportBase
 from .blob_palsu import BlobError, PenyimpananPalsu, pasang_blob_palsu
 
 UUID_PDF = r"^generated_pdf/[0-9a-f]{32}\.pdf$"
+BASE_DIR = Path(__file__).resolve().parents[3]
 
 
 class AdapterDasarTests(SimpleTestCase):
@@ -132,19 +138,76 @@ class PemilihanBackendTests(SimpleTestCase):
         fake.assert_called_once_with()
 
 
-class CadanganKontrakSdkTests(SimpleTestCase):
-    """Bila SDK `vercel` terpasang, pastikan permukaan yang dipakai adapter benar-benar ada (kontrak, tanpa jaringan)."""
+class KontrakSdkVercelTests(SimpleTestCase):
+    """KONTRAK dengan SDK `vercel` NYATA (tanpa jaringan): permukaan yang dipakai adapter harus ada.
 
-    def test_permukaan_sdk(self):
+    Test ini TIDAK PERNAH skip. SDK tidak terpasang atau API-nya berubah (mis. `BlobClient` dihapus pada vercel 0.12.0,
+    penyebab AUDIT-001) harus membuat test GAGAL, bukan lolos diam-diam.
+    """
+
+    def sdk(self):
         try:
             from vercel.blob import BlobClient
             from vercel.blob.errors import BlobNotFoundError
-        except ImportError:
-            self.skipTest("SDK vercel belum terpasang di lingkungan ini")
+        except ImportError as exc:
+            self.fail(f"SDK vercel tidak kompatibel dengan adapter (vercel.blob.BlobClient tidak dapat diimpor): {exc}")
+        return BlobClient, BlobNotFoundError
+
+    def test_blobclient_dan_operasi_yang_dipakai_adapter_ada(self):
+        BlobClient, _ = self.sdk()
         for nama in ("put", "get", "head", "delete"):
-            self.assertTrue(callable(getattr(BlobClient, nama)), nama)
+            self.assertTrue(callable(getattr(BlobClient, nama, None)), f"BlobClient.{nama} tidak ada")
         self.assertTrue(hasattr(BlobClient, "__enter__") and hasattr(BlobClient, "__exit__"))
-        self.assertTrue(storage._galat_tidak_ditemukan(BlobNotFoundError("x")))
+
+    def test_parameter_yang_dipakai_adapter_diterima_sdk(self):
+        BlobClient, _ = self.sdk()
+        butuh = {
+            "put": {"access", "content_type", "add_random_suffix", "overwrite"},  # lihat PenyimpananBlobPrivat._save
+            "get": {"access", "use_cache"},  # lihat PenyimpananBlobPrivat._open
+        }
+        for nama, parameter in butuh.items():
+            ada = set(inspect.signature(getattr(BlobClient, nama)).parameters)
+            self.assertFalse(parameter - ada, f"BlobClient.{nama} tidak lagi menerima: {sorted(parameter - ada)}")
+
+    def test_galat_tidak_ditemukan_sdk_dikenali_adapter(self):
+        _, BlobNotFoundError = self.sdk()
+        self.assertTrue(storage._galat_tidak_ditemukan(BlobNotFoundError()))
+        self.assertFalse(storage._galat_tidak_ditemukan(RuntimeError("x")))
+
+    def test_klien_sdk_nyata_dibuat_adapter_dan_galat_sdk_dipetakan(self):
+        """Adapter + kelas SDK nyata: BlobNotFoundError -> FileNotFoundError; galat lain -> OSError (tanpa jaringan)."""
+        BlobClient, BlobNotFoundError = self.sdk()
+        adapter = storage.PenyimpananBlobPrivat()
+        self.assertIsInstance(adapter._klien(), BlobClient)
+        with mock.patch.object(BlobClient, "get", side_effect=BlobNotFoundError()):
+            with self.assertRaises(FileNotFoundError):
+                adapter.open("generated_pdf/tidak-ada.pdf")
+        with mock.patch.object(BlobClient, "get", side_effect=RuntimeError("rahasia https://x?sig=abc")):
+            with self.assertRaises(OSError) as ctx:
+                adapter.open("generated_pdf/a.pdf")
+        self.assertNotIsInstance(ctx.exception, FileNotFoundError)
+        self.assertNotIn("sig=abc", str(ctx.exception))
+
+    def test_versi_sdk_terpasang_sama_dengan_pin_requirements(self):
+        """requirements.txt mem-PIN persis; lingkungan yang menyimpang (mis. 0.12.x) tidak boleh lolos diam-diam."""
+        pin = re.search(r"^vercel==(\S+)", (BASE_DIR / "requirements.txt").read_text(encoding="utf-8"), re.M)
+        self.assertIsNotNone(pin, "vercel harus di-pin persis (==) di requirements.txt")
+        self.assertEqual(importlib.metadata.version("vercel"), pin.group(1))
+
+
+class SdkTidakKompatibelTests(SimpleTestCase):
+    """SDK yang API-nya berubah (BlobClient hilang) harus berakhir sebagai OSError terkendali, bukan exception mentah."""
+
+    def test_blobclient_hilang_menjadi_OSError(self):
+        modul = types.ModuleType("vercel.blob")  # tanpa BlobClient, seperti vercel 0.12.x
+        with mock.patch.dict(sys.modules, {"vercel": types.ModuleType("vercel"), "vercel.blob": modul}):
+            adapter = storage.PenyimpananBlobPrivat()
+            with self.assertRaises(OSError) as ctx:
+                adapter.open("generated_pdf/a.pdf")
+            self.assertNotIsInstance(ctx.exception, FileNotFoundError)
+            self.assertIn("ImportError", str(ctx.exception))
+            with self.assertRaises(OSError):
+                adapter.save("generated_pdf/a.pdf", ContentFile(b"x"))
 
 
 class AlurExportBlobTests(ExportBase):

@@ -428,14 +428,26 @@ class ReviewFinalView(View):
         return _kembali(kredensial, "tenaga-kesehatan")
 
 
+PESAN_BUKAN_ALUR_LAMA = (
+    "Aksi daftar dokter hanya untuk kredensial lama yang sudah memakai daftar dokter. "
+    "Kredensial ini memakai Rekap SIP Dokter dan input jumlah dokter."
+)
+
+
 class _AksiSDMView(View):
     http_method_names = ["post"]
+    # Aksi daftar dokter/kandidat/verifikasi adalah alur LAMA: tidak boleh dipakai pada kredensial yang memakai alur
+    # baru (Rekap SIP + jumlah), karena mode ditentukan dari data dan satu aksi saja akan memindahkan kredensial ke alur lama.
+    hanya_alur_lama = True
 
     def dispatch(self, request, pk, **kwargs):
         self.kredensial = _ambil_kredensial(pk)
         terkunci = tolak_bila_formulir_terkunci(request, self.kredensial)
         if terkunci and request.method == "POST":
             return terkunci
+        if request.method == "POST" and self.hanya_alur_lama and not services.aspek_sdm(self.kredensial).memakai_daftar_dokter:
+            messages.error(request, PESAN_BUKAN_ALUR_LAMA)
+            return redirect("sdm:sdm", pk=self.kredensial.pk)
         return super().dispatch(request, pk, **kwargs)
 
 
@@ -457,6 +469,8 @@ def _kembali_rekap(kredensial):
 
 
 class UploadRekapSipView(_AksiSDMView):
+    hanya_alur_lama = False
+
     """Upload SATU dokumen Rekap SIP Dokter. Tidak ada ekstraksi otomatis; tidak membuat dokter; tidak menilai."""
 
     def post(self, request, pk):
@@ -479,6 +493,8 @@ class UploadRekapSipView(_AksiSDMView):
 
 
 class BacaTeksRekapSipView(_AksiSDMView):
+    hanya_alur_lama = False
+
     """Ekstraksi teks opsional (informasi pendukung). Gagal/OCR nonaktif bukan masalah: rekap tetap sah."""
 
     def post(self, request, pk, dok):

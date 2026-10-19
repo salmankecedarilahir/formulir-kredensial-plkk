@@ -329,8 +329,7 @@ Nilai dokter umum (jumlah dihitung dari daftar dokter final, bukan input manual)
 | Jumlah dokter umum | Nilai |
 |---|---|
 | 1–5 | 1 |
-| lebih dari 6 | 2 |
-| tepat 6 | **BELUM DIKONFIRMASI** — tidak boleh di-hardcode; implementasi harus menolak secara eksplisit |
+| 6 atau lebih | **nilai 2** (keputusan pemilik produk 2026-10-19: >= 6; tepat 6 sama dengan di atas 6) |
 | 0 | belum ada aturan — juga harus ditolak eksplisit sampai dikonfirmasi |
 
 Sejak Tahap 4 diterapkan di `apps/scoring/sdm.py: nilai_jumlah_dokter_umum`: 6 dan 0 berstatus
@@ -546,8 +545,8 @@ Aturan legalitas Tahap 3 tidak berubah.
 
 ## 14. Keputusan yang perlu dikonfirmasi
 
-1. **Aturan tepat 6 dokter umum** (dan 0 dokter umum) — belum ada business rule. Sejak Tahap 4 keduanya
-   berstatus PERLU KONFIRMASI dan memblokir finalisasi Aspek SDM.
+1. **Aturan 0 dokter umum** — belum ada business rule; berstatus PERLU KONFIRMASI dan memblokir finalisasi Aspek SDM.
+   (Tepat 6 sudah diputuskan: >= 6 bernilai 2.)
 2. **Verifikasi cakupan rumah sakit:** kapan seluruh 189 faskes selesai diverifikasi, dan apakah
    setelah itu mode ketat (`KREDENSIAL_IZINKAN_BELUM_DIVERIFIKASI=False`) diaktifkan?
 3. **Isian wajib identitas:** apakah e-mail memang opsional dan isian lain memang wajib (bagian 12)?

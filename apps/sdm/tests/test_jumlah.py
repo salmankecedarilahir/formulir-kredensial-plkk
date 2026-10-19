@@ -282,18 +282,18 @@ class FormulirHttpTests(JumlahTestBase):
         self.assertContains(response, "Rekap SIP Dokter belum diunggah")
         self.assertIsNone(self.aspek().nilai_aspek_a)
 
-    def test_lanjut_dokter_umum_6_dan_0_tetap_perlu_konfirmasi(self):
+    def test_lanjut_dokter_umum_0_dan_0_tetap_perlu_konfirmasi(self):
         self.upload_rekap()
-        for umum in (6, 0):
+        for umum in (0,):
             with self.subTest(umum=umum):
                 response = self.post_sdm("simpan_lanjut", jumlah={**JUMLAH_STANDAR, "jumlah_dokter_umum": umum})
                 self.assertEqual(response.status_code, 200)
                 self.assertContains(response, "perlu dikonfirmasi sebelum dapat dilanjutkan")
                 self.assertIsNone(self.aspek().nilai_aspek_a)
 
-    def test_draft_dokter_umum_6_boleh_tersimpan_tetapi_ditandai_perlu_konfirmasi(self):
-        response = self.post_sdm("simpan_draft", jumlah={**JUMLAH_STANDAR, "jumlah_dokter_umum": 6}, follow=True)
-        self.assertEqual(self.aspek().jumlah_dokter_umum, 6)
+    def test_draft_dokter_umum_0_boleh_tersimpan_tetapi_ditandai_perlu_konfirmasi(self):
+        response = self.post_sdm("simpan_draft", jumlah={**JUMLAH_STANDAR, "jumlah_dokter_umum": 0}, follow=True)
+        self.assertEqual(self.aspek().jumlah_dokter_umum, 0)
         self.assertContains(response, "PERLU KONFIRMASI")
 
 
@@ -310,7 +310,7 @@ class AturanDokterUmumTests(JumlahTestBase):
             0: (None, aturan.STATUS_PERLU_KONFIRMASI),
             1: (1, aturan.STATUS_FINAL),
             5: (1, aturan.STATUS_FINAL),
-            6: (None, aturan.STATUS_PERLU_KONFIRMASI),
+            6: (2, aturan.STATUS_FINAL),  # keputusan pemilik produk: >= 6 bernilai 2
             7: (2, aturan.STATUS_FINAL),
             100: (2, aturan.STATUS_FINAL),
             10**9: (2, aturan.STATUS_FINAL),
@@ -320,8 +320,8 @@ class AturanDokterUmumTests(JumlahTestBase):
                 butir = self.evaluasi(umum)
                 self.assertEqual((butir.nilai, butir.status), (nilai, status))
 
-    def test_dokter_umum_6_membuat_nilai_a_tidak_final(self):
-        self.evaluasi(6)
+    def test_dokter_umum_0_membuat_nilai_a_tidak_final(self):
+        self.evaluasi(0)
         hasil = services.evaluasi_sdm(self.segar())
         self.assertEqual(hasil.status, aturan.STATUS_PERLU_KONFIRMASI)
         self.assertIsNone(hasil.nilai_aspek)
@@ -527,9 +527,9 @@ class ReviewBaruTests(JumlahTestBase):
         self.assertNotIn("Verifikasi", teks)
         self.assertNotIn("daftar dokter", teks.lower())
 
-    def test_review_dokter_umum_6_perlu_konfirmasi_tetap(self):
+    def test_review_dokter_umum_0_perlu_konfirmasi_tetap(self):
         self.lengkapi_baru()
-        services.simpan_aspek_sdm(self.segar(), jawaban_manual(), oleh=self.admin, lengkap=False, jumlah={"jumlah_dokter_umum": 6})
+        services.simpan_aspek_sdm(self.segar(), jawaban_manual(), oleh=self.admin, lengkap=False, jumlah={"jumlah_dokter_umum": 0})
         bagian = review.susun_review(self.segar()).per_kode["sdm"]
         self.assertEqual(bagian.status, review.STATUS_PERLU_KONFIRMASI)
         self.assertIsNone(bagian.nilai)
