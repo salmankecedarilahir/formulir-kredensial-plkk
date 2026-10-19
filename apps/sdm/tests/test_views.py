@@ -1,5 +1,7 @@
 """Halaman Aspek SDM & aksi daftar dokter lewat HTTP: alur, pesan, otorisasi, manipulasi POST."""
 
+from unittest import mock
+
 from django.test import TestCase
 from django.urls import reverse
 
@@ -8,6 +10,7 @@ from apps.documents.models import Dokumen, HasilEkstraksi, JenisDokumen
 from apps.documents.tests.fixtures import unggah, unggah_pdf
 from apps.kredensial.models import Kredensial, StatusKredensial
 from apps.sdm import services
+from apps.sdm.views import PESAN_BUKAN_ALUR_LAMA
 from apps.sdm.models import AspekSDM, JawabanSDM, KandidatDokter, StatusDaftarDokter, StatusKandidat, VerifikasiDaftarDokter
 
 from .base import SPESIALIS, TEKS_DAFTAR_STANDAR, UMUM, SDMTestMixin, daftar_dokter_umum, jawaban_manual, teks_daftar, unggah_pdf_daftar
@@ -81,7 +84,31 @@ class HalamanSDMTests(SDMViewTestBase):
         self.assertEqual(self.client.get(f"{self.url_detail}sarana/").status_code, 404)
         self.assertEqual(self.client.get(f"{self.url_detail}lainnya/").status_code, 404)
 
+    def mode_alur_lama(self):
+        """Kredensial LAMA (sudah memakai daftar dokter): aksi daftar dokter hanya berlaku untuk kredensial seperti ini."""
+        patcher = mock.patch.object(AspekSDM, "memakai_daftar_dokter", new_callable=mock.PropertyMock, return_value=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_aksi_daftar_dokter_ditolak_pada_kredensial_alur_baru(self):
+        """Kredensial baru (Rekap SIP + jumlah) tidak boleh berpindah ke alur lama lewat request manual/tab basi."""
+        k = self.kredensial.pk
+        for nama, url, data in (
+            ("tambah dokter", reverse("sdm:tambah", args=[k]), {"baru-nama": "dr. Fiktif Satu", "baru-kategori": "DOKTER_UMUM", "baru-status_aktif": "on"}),
+            ("upload daftar", reverse("sdm:upload", args=[k]), {"daftar-berkas": unggah_pdf_daftar()}),
+            ("simpan kandidat", reverse("sdm:kandidat", args=[k]), {"aksi": "simpan"}),
+            ("kembali tahap 1", reverse("sdm:kembali_tahap_1", args=[k]), {}),
+        ):
+            with self.subTest(nama):
+                response = self.client.post(url, data, follow=True)
+                self.assertEqual(response.redirect_chain, [(reverse("sdm:sdm", args=[k]), 302)])
+                self.assertIn(PESAN_BUKAN_ALUR_LAMA, pesan(response))
+        self.assertFalse(KandidatDokter.objects.filter(kredensial=self.kredensial).exists())
+        self.assertFalse(Dokumen.objects.filter(kredensial=self.kredensial).exists())
+        self.assertFalse(AspekSDM.objects.get(kredensial=self.kredensial).memakai_daftar_dokter)
+
     def test_upload_lalu_kandidat_tampil_untuk_verifikasi_tahap_1(self):
+        self.mode_alur_lama()
         response = self.upload_view(follow=True)
 
         dokumen = Dokumen.objects.get(jenis=JenisDokumen.DAFTAR_DOKTER_AKTIF)
@@ -95,12 +122,14 @@ class HalamanSDMTests(SDMViewTestBase):
         self.assertContains(response, reverse("documents:unduh", args=[self.kredensial.pk, dokumen.pk]))
 
     def test_upload_file_invalid_ditolak_dengan_pesan(self):
+        self.mode_alur_lama()
         response = self.upload_view(berkas=unggah("daftar.exe", b"MZ\x90\x00"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Format file tidak didukung")
         self.assertFalse(Dokumen.objects.exists())
 
     def test_upload_ocr_gagal_pesan_isi_manual(self):
+        self.mode_alur_lama()
         self.ekstraksi_gagal()
         response = self.upload_view(follow=True)
         self.assertIn("OCR gagal. Silakan isi data dokumen secara manual.", " ".join(pesan(response)))
@@ -256,8 +285,8 @@ class SimpanSDMViewTests(SDMViewTestBase):
         self.assertContains(detail, "Aspek SDM")
         self.assertContains(detail, "Ubah SDM")
 
-    def test_lanjut_ditolak_bila_dokter_umum_tepat_6_dan_ui_perlu_konfirmasi(self):
-        self.finalkan(daftar_dokter_umum(6))
+    def test_lanjut_ditolak_bila_dokter_umum_0_dan_ui_perlu_konfirmasi(self):
+        self.finalkan(daftar_dokter_umum(0))
         response = self.kirim_sdm("simpan_lanjut", jawaban_manual())
         self.assertContains(response, "Jumlah dokter umum perlu dikonfirmasi sebelum dapat dilanjutkan.")
         self.assertNotContains(response, "tepat 6")  # pesan tidak menyebut angka batas

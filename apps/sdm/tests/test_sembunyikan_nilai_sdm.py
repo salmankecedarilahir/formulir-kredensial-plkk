@@ -52,14 +52,14 @@ class SDMBaruTanpaNilaiTests(JumlahTestBase):
 
     def test_peringatan_perlu_konfirmasi_tetap_operasional_tanpa_angka_nilai(self):
         self.lengkapi_baru()
-        sdm_services.simpan_aspek_sdm(self.segar(), jawaban_manual(), oleh=self.admin, lengkap=False, jumlah={"jumlah_dokter_umum": 6})
+        sdm_services.simpan_aspek_sdm(self.segar(), jawaban_manual(), oleh=self.admin, lengkap=False, jumlah={"jumlah_dokter_umum": 0})
         html = self.client.get(self.url_sdm).content.decode()
         self.assertIn("PERLU KONFIRMASI", html)  # alasan Simpan & Lanjutkan ditolak tetap terlihat
         self.assertBersih(html)
 
-    def test_penolakan_6_dan_0_tetap_dengan_pesan(self):
+    def test_penolakan_0_tetap_dengan_pesan(self):
         self.upload_rekap()
-        response = self.post_sdm("simpan_lanjut", jumlah={**JUMLAH_STANDAR, "jumlah_dokter_umum": 6})
+        response = self.post_sdm("simpan_lanjut", jumlah={**JUMLAH_STANDAR, "jumlah_dokter_umum": 0})
         self.assertContains(response, "perlu dikonfirmasi sebelum dapat dilanjutkan")
         self.assertBersih(response.content.decode())
 

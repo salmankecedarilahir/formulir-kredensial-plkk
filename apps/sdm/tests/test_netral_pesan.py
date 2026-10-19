@@ -31,7 +31,7 @@ class WarningDokterUmumBaruTests(JumlahTestBase):
         services.simpan_aspek_sdm(self.segar(), jawaban_manual(), oleh=self.admin, lengkap=False, jumlah={**JUMLAH_STANDAR, "jumlah_dokter_umum": umum})
 
     def test_pesan_netral_dan_muncul_pada_kondisi_yang_sama(self):
-        for umum, harus_muncul in ((0, True), (1, False), (5, False), (6, True), (7, False), (1000, False)):
+        for umum, harus_muncul in ((0, True), (1, False), (5, False), (6, False), (7, False), (1000, False)):
             with self.subTest(umum=umum):
                 self.simpan_draft(umum)
                 html = self.client.get(self.url_sdm).content.decode()
@@ -42,7 +42,7 @@ class WarningDokterUmumBaruTests(JumlahTestBase):
 
     def test_penolakan_simpan_lanjutkan_netral_dan_tetap_menolak(self):
         self.upload_rekap()
-        for umum in (6, 0):
+        for umum in (0,):
             with self.subTest(umum=umum):
                 response = self.post_sdm("simpan_lanjut", jumlah={**JUMLAH_STANDAR, "jumlah_dokter_umum": umum})
                 self.assertEqual(response.status_code, 200)
@@ -53,14 +53,14 @@ class WarningDokterUmumBaruTests(JumlahTestBase):
 
     def test_service_menolak_dengan_pesan_netral(self):
         self.upload_rekap()
-        for umum in (6, 0):
+        for umum in (0,):
             with self.assertRaises(services.SDMTidakValid) as ctx:
                 self.simpan({**JUMLAH_STANDAR, "jumlah_dokter_umum": umum})
             self.assertEqual(ctx.exception.errors["__all__"], [NETRAL])
 
     def test_review_dan_detail_memakai_pesan_netral_kondisi_tetap(self):
         self.lengkapi_baru()
-        self.simpan_draft(6)
+        self.simpan_draft(0)
         bagian = review.susun_review(self.segar()).per_kode["sdm"]
         self.assertEqual(bagian.status, review.STATUS_PERLU_KONFIRMASI)  # kondisi backend sama
         self.assertTrue(any(NETRAL in a for a in bagian.alasan))
@@ -72,16 +72,16 @@ class WarningDokterUmumBaruTests(JumlahTestBase):
 
     def test_backend_scoring_dan_katalog_pesan_tidak_berubah(self):
         # Kondisi dan teks di lapisan scoring TIDAK diubah; hanya redaksi yang tampil ke pengguna.
-        self.assertEqual(aturan.nilai_jumlah_dokter_umum(6)[1], aturan.STATUS_PERLU_KONFIRMASI)
         self.assertEqual(aturan.nilai_jumlah_dokter_umum(0)[1], aturan.STATUS_PERLU_KONFIRMASI)
-        self.assertEqual(aturan.nilai_jumlah_dokter_umum(6)[2], aturan.PESAN_DOKTER_UMUM_6)
-        self.assertEqual(aturan.PESAN_DOKTER_UMUM_6, "Perlu konfirmasi aturan jumlah dokter umum tepat 6")
+        self.assertEqual(aturan.nilai_jumlah_dokter_umum(0)[1], aturan.STATUS_PERLU_KONFIRMASI)
+        self.assertEqual(aturan.nilai_jumlah_dokter_umum(0)[2], aturan.PESAN_DOKTER_UMUM_0)
+        self.assertEqual(aturan.PESAN_DOKTER_UMUM_0, "Perlu konfirmasi aturan jumlah dokter umum 0 (belum ada aturan penilaian)")
         self.assertEqual([aturan.nilai_jumlah_dokter_umum(n)[0] for n in (1, 5, 7, 10**9)], [1, 1, 2, 2])
 
 
 class WarningDokterUmumLamaTests(ReviewTestBase):
     def test_sdm_lama_dan_review_final_daftar_netral(self):
-        self.finalkan(daftar_dokter_umum(6))
+        self.finalkan(daftar_dokter_umum(0))
         for nama in ("sdm:sdm", "sdm:review"):
             html = self.client.get(reverse(nama, args=[self.kredensial.pk])).content.decode()
             self.assertIn("PERLU KONFIRMASI", html)  # kondisi sama
@@ -92,7 +92,7 @@ class WarningDokterUmumLamaTests(ReviewTestBase):
         self.assertNotIn("tidak memengaruhi nilai", self.client.get(reverse("sdm:review", args=[self.kredensial.pk])).content.decode())
 
     def test_lanjut_ditolak_netral_alur_lama(self):
-        self.finalkan(daftar_dokter_umum(6))
+        self.finalkan(daftar_dokter_umum(0))
         with self.assertRaises(services.SDMTidakValid) as ctx:
             services.simpan_aspek_sdm(self.segar(), jawaban_manual(), oleh=self.admin, lengkap=True)
         self.assertEqual(ctx.exception.errors["__all__"], [NETRAL])

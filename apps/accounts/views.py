@@ -6,6 +6,7 @@ import requests
 from authlib.integrations.base_client.errors import OAuthError
 from django.conf import settings
 from django.contrib.auth import login, logout
+from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -41,8 +42,15 @@ def _google_siap():
     return bool(settings.GOOGLE_OAUTH_CLIENT_ID and settings.GOOGLE_OAUTH_CLIENT_SECRET)
 
 
+def _hanya_bila_login_aktif():
+    """Mode demo (AUTH_WAJIB mati) tidak punya halaman login: rutenya 404 agar tidak tampil halaman 'belum dikonfigurasi'."""
+    if not settings.AUTH_WAJIB:
+        raise Http404("Login tidak aktif.")
+
+
 @require_GET
 def masuk(request):
+    _hanya_bila_login_aktif()
     tujuan = _next_aman(request, request.GET.get("next", ""))
     if request.user.is_authenticated:
         return redirect(tujuan)
@@ -53,6 +61,7 @@ def masuk(request):
 
 @require_GET
 def google_mulai(request):
+    _hanya_bila_login_aktif()
     if not _google_siap():
         return _halaman_masuk(request, status=503, pesan=PESAN_BELUM_DIKONFIGURASI)
     request.session[KUNCI_SESI_NEXT] = _next_aman(request, request.GET.get("next", ""))
@@ -67,6 +76,7 @@ def google_mulai(request):
 
 @require_GET
 def google_callback(request):
+    _hanya_bila_login_aktif()
     if not _google_siap():
         return _halaman_masuk(request, status=503, pesan=PESAN_BELUM_DIKONFIGURASI)
     try:

@@ -7,7 +7,7 @@
 
   {% if arsip.dari_review %}
     {% if arsip.bisa_generate %}
-      <form method="post" action="{% url 'export_pdf:generate' kredensial.pk %}" class="form-actions form-actions--kiri" data-generate>
+      <form method="post" action="{% url 'export_pdf:generate' kredensial.pk %}" class="form-actions form-actions--kiri" data-generate data-sekali>
         {% csrf_token %}
         <input type="hidden" name="kembali" value="{{ arsip.kembali }}">
         <button class="btn btn--primary" type="submit">Generate PDF Resmi</button>
@@ -58,7 +58,7 @@
                   <span class="muted">Belum ada</span>
                 {% endif %}
                 <form method="post" enctype="multipart/form-data" action="{% url 'export_pdf:upload_ttd' kredensial.pk e.versi %}"
-                      class="upload upload--inline">
+                      class="upload upload--inline" data-sekali>
                   {% csrf_token %}
                   <input type="hidden" name="kembali" value="{{ arsip.kembali }}">
                   <input type="file" name="berkas" accept=".pdf,application/pdf" required

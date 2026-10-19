@@ -25,7 +25,7 @@
 {% endif %}
 
 <section class="card form-card">
-  <form method="post" id="form-kredensial-baru" data-kantor-url="{% url 'faskes:api_kantor' %}" data-faskes-url="{% url 'faskes:api_faskes' %}" novalidate>
+  <form method="post" id="form-kredensial-baru" data-sekali data-kantor-url="{% url 'faskes:api_kantor' %}" data-faskes-url="{% url 'faskes:api_faskes' %}" novalidate>
     {% csrf_token %}
 
     {% if form.non_field_errors %}
