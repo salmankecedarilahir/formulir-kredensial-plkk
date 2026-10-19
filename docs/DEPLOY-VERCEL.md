@@ -217,9 +217,40 @@ baru di Google Cloud (Credentials → Client → Reset secret) dan perbarui `.en
 
 ---
 
-## 10. Master faskes 11 Kanwil di Production (BELUM dijalankan)
+## 10. Master faskes 11 Kanwil di Production (SUDAH dijalankan, 2026-10-18)
 
-> ## ⚠️ URUTAN INI WAJIB: MIGRASI DULU, BARU MERGE
+> **Status: SELESAI.** `faskes.0004` diterapkan pada 2026-10-16; PR #18 di-merge ke `main` pada 2026-10-18 (merge commit `66fa28e`,
+> deploy Production Vercel *success*); import master sungguhan dijalankan setelah deploy. Bagian di bawah dipertahankan sebagai
+> runbook/riwayat urutan yang dipakai; **jangan mengulang `import_faskes --master-plkk` tanpa kebutuhan** (idempoten, tetapi tetap menulis ke Production).
+>
+> **Hasil audit pasca-import (hanya-baca):**
+>
+> | Item | Hasil |
+> |---|---|
+> | Kanwil (wilayah punya kantor) / Kantor Cabang | 11 / 125 |
+> | Faskes ber-kantor (master aktif) / kode unik | 4.325 / 4.325 |
+> | Total faskes / total wilayah | 4.401 / 12 (11 Kanwil + wilayah DEMO) |
+> | Faskes tanpa kantor | 76 = 71 existing-only DKI JAKARTA + 5 faskes DEMO (dipertahankan, tidak tampil di dropdown) |
+> | Kredensial / faskes dipakai / yatim | 8 / 7 / 0 |
+> | Duplikat kode (exact dan normalized), konflik, kantor beda wilayah, kantor kembar | 0 |
+>
+> **Existing-only yang dipakai kredensial (keputusan: dipertahankan apa adanya; tidak dipindah, tidak digabung berdasarkan nama, tidak dihapus):**
+> `PPK-492088` KLINIK MEDIKA (kredensial #13), `PPK-342023` KLINIK MILLENNIUM SEHAT (#14), `PPK-481889` KLINIK MITRA (#16).
+>
+> **Catatan pelaksanaan:**
+> - Dry-run dan import dijalankan lewat URL **unpooled**; pemeriksaan baca-saja (`SELECT`) memakai host pooler.
+> - Titik pemulihan Neon dibuat sebelum import: branch `pra-master-plkk-2026-10-18`. **Jangan dihapus** sebelum Anda memutuskan
+>   audit sudah cukup; hapus sesuai kebijakan setelahnya.
+> - Setelah deploy: `/`, `/kredensial/baru/`, halaman kredensial lama, dan `/faskes/api/*` menjawab 200; API menampilkan 17 kantor DKI JAKARTA
+>   dan 270 faskes DKI, tanpa faskes legacy.
+> - Belum diuji di Production (butuh menulis data): pembuatan kredensial baru lewat form, dan POST manual dengan kombinasi palsu.
+>   Pengujian itu sebelumnya dilakukan di lingkungan lokal/UAT.
+> - Perintah migrasi yang sebenarnya cukup: `manage.py migrate faskes 0004_kantor_cabang_kode_unik_nasional` (langkah 3 di bawah
+>   menulis `migrate` tanpa argumen, yang menerapkan semua migrasi pending dari app mana pun).
+> - Di PowerShell 5.1, sisipan `\"` pada `manage.py shell -c "..."` rusak; tulis skrip kecil lalu `exec(open('file.py').read())`,
+>   dan hapus skripnya sesudahnya.
+
+> ## ⚠️ URUTAN INI WAJIB (untuk perubahan skema serupa): MIGRASI DULU, BARU MERGE
 >
 > Merge PR ke `main` langsung men-deploy kode baru ke Production, sedangkan `migrate` tidak ikut berjalan saat deploy.
 > Kode baru memakai kolom `faskes_faskes.kantor_id`; bila di-deploy pada skema lama, **halaman Buat Kredensial, semua halaman
