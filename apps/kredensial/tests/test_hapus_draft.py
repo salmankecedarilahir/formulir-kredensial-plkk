@@ -5,14 +5,17 @@ storage, dan jejak simpan draft (yang append-only) dalam satu transaksi; kredens
 Semua data fiktif.
 """
 
+import os
 from datetime import date
 from pathlib import Path
 from unittest import mock, skipUnless
 
+from django.conf import settings
 from django.db.models import ProtectedError
-from django.test import TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
+from config.settings import env_bool
 from apps.aspek_lainnya import services as aspek_lainnya_services
 from apps.aspek_lainnya.models import AspekLainnya, LogAspekLainnya
 from apps.aspek_lainnya.tests.base import jawaban_min as lainnya_min
@@ -22,6 +25,7 @@ from apps.documents.tests.fixtures import unggah_pdf
 from apps.export_pdf.models import ExportPDF, PDFBertandaTangan
 from apps.export_pdf.tests.base import TEMPLATE_ADA, ExportTestBase
 from apps.kredensial import services
+from apps.kredensial.views import HapusKredensialView
 from apps.kredensial.models import (
     AspekLegalitas,
     IdentitasPemilik,
@@ -206,6 +210,7 @@ class SyaratHapusTests(SDMTestMixin, TestCase):
 
 
 @skipUnless(TEMPLATE_ADA, "template PDF resmi belum tersedia")
+@override_settings(HAPUS_KREDENSIAL_AKTIF=True)
 class SudahAdaPdfTests(ExportTestBase):
     def test_sudah_ada_pdf_ditolak_walau_kembali_ke_sedang_diisi(self):
         self.lengkapi()
@@ -225,6 +230,7 @@ class SudahAdaPdfTests(ExportTestBase):
         self.assertNotContains(self.client.get("/"), reverse("kredensial:hapus", args=[self.kredensial.pk]))
 
 
+@override_settings(HAPUS_KREDENSIAL_AKTIF=True)
 class HapusViewTests(SDMTestMixin, TestCase):
     def setUp(self):
         super().setUp()
@@ -270,8 +276,104 @@ class HapusViewTests(SDMTestMixin, TestCase):
         self.assertEqual(self.client.post(self.url).status_code, 404)
 
     def test_post_wajib_csrf(self):
-        from django.test import Client
-
         klien = Client(enforce_csrf_checks=True)
         self.assertEqual(klien.post(self.url).status_code, 403)
         self.assertTrue(Kredensial.objects.filter(pk=self.kredensial.pk).exists())
+
+
+class SaklarHapusTests(SDMTestMixin, TestCase):
+    """HAPUS_KREDENSIAL_AKTIF: default MATI, diperiksa di server (GET dan POST), bukan hanya menyembunyikan tombol."""
+
+    def setUp(self):
+        super().setUp()
+        self.url = reverse("kredensial:hapus", args=[self.kredensial.pk])
+
+    def assert_tidak_terhapus(self):
+        self.assertTrue(Kredensial.objects.filter(pk=self.kredensial.pk).exists())
+        self.assertTrue(AspekSDM.objects.filter(kredensial=self.kredensial).exists())
+
+    def test_nilai_environment_hanya_aktif_bila_eksplisit(self):
+        def aktif(**env):
+            with mock.patch.dict(os.environ, env):
+                if not env:
+                    os.environ.pop("HAPUS_KREDENSIAL_AKTIF", None)
+                return env_bool("HAPUS_KREDENSIAL_AKTIF", default=False)
+
+        self.assertFalse(aktif())  # tidak diset
+        for nilai in ("", "0", "false", "False", "no", "off", "  ", "aktif", "2"):
+            with self.subTest(nilai=nilai):
+                self.assertFalse(aktif(HAPUS_KREDENSIAL_AKTIF=nilai))
+        for nilai in ("1", "true", "True", "yes", "on", " TRUE "):
+            with self.subTest(nilai=nilai):
+                self.assertTrue(aktif(HAPUS_KREDENSIAL_AKTIF=nilai))
+
+    def test_default_pengaturan_mati(self):
+        """Tanpa override, saklar False selama environment test tidak mengaktifkannya (default kode = False)."""
+        if os.environ.get("HAPUS_KREDENSIAL_AKTIF"):
+            self.skipTest("environment test sengaja mengisi saklar")
+        self.assertIs(settings.HAPUS_KREDENSIAL_AKTIF, False)
+        self.assertEqual(self.client.get(self.url).status_code, 404)  # tanpa override_settings sama sekali
+        self.assertEqual(self.client.post(self.url).status_code, 404)
+        self.assert_tidak_terhapus()
+
+    @override_settings(HAPUS_KREDENSIAL_AKTIF=False)
+    def test_saklar_mati_get_dan_post_404(self):
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+        self.assertEqual(self.client.post(self.url).status_code, 404)
+        self.assertEqual(self.client.post(self.url, follow=True).status_code, 404)
+        self.assert_tidak_terhapus()
+
+    @override_settings(HAPUS_KREDENSIAL_AKTIF=False)
+    def test_post_dengan_csrf_valid_tetap_404_saat_mati(self):
+        klien = Client(enforce_csrf_checks=True)
+        klien.cookies["csrftoken"] = "a" * 32
+        response = klien.post(self.url, {"csrfmiddlewaretoken": "a" * 32}, HTTP_X_CSRFTOKEN="a" * 32)
+        self.assertIn(response.status_code, (403, 404))  # CSRF palsu ditolak; yang pasti tidak terhapus
+        self.assert_tidak_terhapus()
+
+    @override_settings(HAPUS_KREDENSIAL_AKTIF=False)
+    def test_tombol_tidak_tampil_saat_mati(self):
+        isi = self.client.get("/").content.decode()
+        self.assertNotIn(self.url, isi)
+        self.assertNotIn("/hapus/", isi)
+
+    @override_settings(HAPUS_KREDENSIAL_AKTIF=False)
+    def test_service_tidak_dipanggil_saat_mati(self):
+        with mock.patch.object(services, "hapus_kredensial") as hapus:
+            self.client.post(self.url)
+        hapus.assert_not_called()
+
+    @override_settings(HAPUS_KREDENSIAL_AKTIF=True)
+    def test_saklar_hidup_alur_normal_berjalan(self):
+        self.assertContains(self.client.get("/"), f'href="{self.url}"')
+        self.assertContains(self.client.get(self.url), "Ya, hapus permanen")
+        self.client.post(self.url)
+        self.assertFalse(Kredensial.objects.filter(pk=self.kredensial.pk).exists())
+
+    @override_settings(HAPUS_KREDENSIAL_AKTIF=True)
+    def test_saklar_hidup_tetap_menolak_final(self):
+        Kredensial.objects.filter(pk=self.kredensial.pk).update(status=StatusKredensial.COMPLETED)
+        self.client.post(self.url)
+        self.assert_tidak_terhapus()
+
+    def test_tidak_ada_rute_hapus_lain(self):
+        """Satu-satunya rute bernama/berpola hapus untuk kredensial adalah `kredensial:hapus` (view-nya memeriksa saklar)."""
+        from django.urls import URLPattern, URLResolver, get_resolver
+
+        def telusuri(pola, awalan=""):
+            for p in pola:
+                if isinstance(p, URLResolver):
+                    yield from telusuri(p.url_patterns, awalan + str(p.pattern))
+                elif isinstance(p, URLPattern):
+                    yield awalan + str(p.pattern), getattr(p.callback, "view_class", None), p.name
+
+        kena = [
+            (rute, kelas, nama)
+            for rute, kelas, nama in telusuri(get_resolver().url_patterns)
+            if any(k in f"{rute} {nama}".lower() for k in ("hapus", "delete", "destroy", "remove"))
+        ]
+        self.assertEqual([(r, n) for r, _, n in kena if "kredensial" in r and "kandidat" not in r], [("kredensial/<int:pk>/hapus/", "hapus")], kena)
+        # Pengecualian: `sdm/kandidat/<id>/hapus/` hanya menandai kandidat dokter "bukan dokter" (baris tetap ada, dapat dipulihkan).
+        for rute, kelas, nama in kena:
+            if nama == "hapus" and "kredensial/<int:pk>/hapus/" == rute:
+                self.assertTrue(issubclass(kelas, HapusKredensialView))

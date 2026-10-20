@@ -1,9 +1,11 @@
 from datetime import date
 
+from django.conf import settings
 from django.contrib import messages
 from django.db import transaction
 from django.core.paginator import Paginator
 from django.db.models import Count, Exists, OuterRef
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views import View
@@ -46,7 +48,7 @@ class DashboardView(TemplateView):
             self.request.GET.get("page")
         )
         for k in halaman:
-            k.bisa_dihapus = k.status in services.STATUS_BISA_DIHAPUS and not k.pernah_export
+            k.bisa_dihapus = settings.HAPUS_KREDENSIAL_AKTIF and k.status in services.STATUS_BISA_DIHAPUS and not k.pernah_export
         jumlah_per_status = dict(
             Kredensial.objects.values_list("status").annotate(jumlah=Count("pk")).order_by()
         )
@@ -67,6 +69,12 @@ class HapusKredensialView(View):
     """Hapus permanen kredensial yang belum final: GET = halaman konfirmasi, POST = hapus lalu kembali ke dashboard."""
 
     template_name = "kredensial/hapus_konfirmasi.html"
+
+    def dispatch(self, request, *args, **kwargs):
+        # Saklar server-side (GET dan POST): bukan sekadar menyembunyikan tombol. Default mati.
+        if not settings.HAPUS_KREDENSIAL_AKTIF:
+            raise Http404("Fitur hapus kredensial tidak aktif.")
+        return super().dispatch(request, *args, **kwargs)
 
     def get(self, request, pk):
         kredensial = _ambil_kredensial(pk)
