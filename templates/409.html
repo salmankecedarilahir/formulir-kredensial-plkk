@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Data sedang diproses{% endblock %}
+{% block content %}
+<section class="card" style="max-width: 34rem; margin: 2rem auto;">
+  <h1>Data sedang diproses</h1>
+  <p class="muted">{{ pesan }}</p>
+  <p>Periksa kembali data Anda, lalu ulangi bila perlu.</p>
+  <p><a class="btn btn--primary" href="{% url 'kredensial:dashboard' %}">Kembali ke Dashboard</a></p>
+</section>
+{% endblock %}

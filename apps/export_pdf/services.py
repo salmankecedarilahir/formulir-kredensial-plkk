@@ -56,6 +56,10 @@ class TemplateTidakValid(ExportError):
     pass
 
 
+class KredensialSudahDihapus(ExportError):
+    """Kredensial terhapus (mis. dihapus bersamaan) sebelum export memperoleh kuncinya: tidak ada PDF yang dibuat."""
+
+
 def _nama_user(user):
     return nama_tampil(user)
 
@@ -102,8 +106,13 @@ def buat_export(kredensial, *, oleh):
     nama_tersimpan = None
     try:
         with transaction.atomic():
-            # Kunci baris kredensial: export bersamaan untuk kredensial yang sama diserialkan (nomor versi).
-            kredensial = Kredensial.objects.select_for_update().get(pk=kredensial.pk)
+            # Kunci baris kredensial: export bersamaan untuk kredensial yang sama diserialkan (nomor versi), dan export
+            # vs hapus kredensial juga diserialkan. Bila hapus menang, baris sudah tidak ada: belum ada file maupun baris
+            # yang ditulis (storage baru disentuh setelah kunci diperoleh).
+            try:
+                kredensial = Kredensial.objects.select_for_update().get(pk=kredensial.pk)
+            except Kredensial.DoesNotExist:
+                raise KredensialSudahDihapus("Kredensial sudah dihapus sehingga PDF resmi tidak dibuat.") from None
             tanggal_acuan = masa_berlaku.hari_ini()
             hasil_review = review.susun_review(kredensial, tanggal_acuan=tanggal_acuan)
             if not hasil_review.hasil.is_final:

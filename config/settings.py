@@ -102,6 +102,7 @@ MIDDLEWARE = [
     "apps.accounts.middleware.LoginDiperlukanMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "apps.core.konkurensi.KonflikKonkurensiMiddleware",  # deadlock/serialization failure -> 409, bukan 500
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -201,8 +202,10 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 KREDENSIAL_IZINKAN_BELUM_DIVERIFIKASI = env_bool("KREDENSIAL_IZINKAN_BELUM_DIVERIFIKASI", default=True)
 
 # Hapus permanen kredensial (Draft / Sedang diisi tanpa PDF resmi). Tidak dapat dibatalkan dan ikut menghapus file di storage,
-# jadi DEFAULT MATI: hanya aktif bila HAPUS_KREDENSIAL_AKTIF diisi 1/true/yes/on secara eksplisit. Saat mati, halaman
-# konfirmasi dan POST hapus menjawab 404 (diperiksa di server) dan tombol di dashboard tidak tampil.
+# jadi DEFAULT MATI: hanya aktif bila HAPUS_KREDENSIAL_AKTIF diisi 1/true/yes/on secara eksplisit DAN AUTH_WAJIB=True
+# (tanpa login, saklar ini diabaikan). Saat aktif pun hanya pengguna login dengan izin `kredensial.delete_kredensial`
+# yang boleh menghapus (default: tidak ada). Saat mati, halaman konfirmasi dan POST hapus menjawab 404 (diperiksa di
+# server) dan tombol di dashboard tidak tampil. Lihat apps.kredensial.services.hapus_aktif / boleh_menghapus.
 HAPUS_KREDENSIAL_AKTIF = env_bool("HAPUS_KREDENSIAL_AKTIF", default=False)
 
 
