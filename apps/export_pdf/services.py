@@ -2,8 +2,11 @@
 
     buat_export(kredensial, oleh)
         kunci baris Kredensial -> hitung ulang Review (Tahap 7) -> tolak bila belum FINAL (alasan = alasan
-        Review) -> snapshot -> baca template (cek SHA-256) -> overlay -> PDF baru di storage privat ->
-        baris ExportPDF versi berikutnya. Gagal di langkah mana pun: tidak ada baris dan tidak ada file.
+        Review) -> snapshot -> baca template (cek SHA-256) -> overlay -> gabung Daftar Lampiran + seluruh dokumen
+        asli current (lampiran.py) -> SATU PDF baru di storage privat -> baris ExportPDF versi berikutnya.
+        Gagal di langkah mana pun (termasuk satu lampiran yang tidak dapat dibaca): tidak ada baris dan tidak ada file.
+        `jumlah_halaman` = halaman formulir resmi (pembanding scan bertanda tangan); total halaman file dan rincian
+        lampiran ada di snapshot["lampiran"].
     upload_pdf_bertanda_tangan(export, berkas, oleh)
         validasi PDF -> file baru di storage privat -> PDFBertandaTangan revisi berikutnya untuk VERSI
         export itu (revisi lama tetap). Jumlah halaman berbeda / file identik dengan PDF export = peringatan.
@@ -34,7 +37,7 @@ from apps.kredensial import review
 from apps.kredensial import services as kredensial_services
 from apps.kredensial.models import Kredensial
 
-from . import mapping, overlay, snapshot, validators
+from . import lampiran, mapping, overlay, snapshot, validators
 from .models import SUBFOLDER_GENERATED, SUBFOLDER_SIGNED, ExportPDF, PDFBertandaTangan
 
 logger = logging.getLogger(__name__)
@@ -54,6 +57,10 @@ class ExportDitolak(ExportError):
 
 class TemplateTidakValid(ExportError):
     pass
+
+
+class LampiranTidakDapatDiproses(ExportError):
+    """Satu atau lebih dokumen asli tidak dapat digabung (rusak, hilang, terlalu besar, ...): export dibatalkan."""
 
 
 class KredensialSudahDihapus(ExportError):
@@ -138,11 +145,18 @@ def buat_export(kredensial, *, oleh):
                 )
             except overlay.GenerasiPDFGagal as exc:
                 raise ExportError(f"PDF resmi gagal dibuat: {exc}") from exc
+            # Dokumen dibaca DI DALAM kunci baris kredensial: upload/hapus bersamaan menunggu export selesai, jadi
+            # lampiran = dokumen current yang sudah commit saat export ini memperoleh kunci (snapshot konsisten).
+            try:
+                gabungan = lampiran.gabungkan(kredensial, hasil, versi=versi)
+            except lampiran.LampiranGagal as exc:
+                raise LampiranTidakDapatDiproses(f"PDF export tidak dibuat: {exc}") from exc
+            data_snapshot["lampiran"] = gabungan.snapshot()
 
             try:
                 # Catat tujuan sebelum save: disk penuh dapat menyisakan file parsial.
                 nama_tersimpan = penyimpanan.get_available_name(nama_file_internal(SUBFOLDER_GENERATED, "pdf"))
-                nama_tersimpan = penyimpanan.save(nama_tersimpan, ContentFile(hasil.data))
+                nama_tersimpan = penyimpanan.save(nama_tersimpan, ContentFile(gabungan.data))
             except OSError as exc:
                 raise ExportError("PDF resmi gagal disimpan ke storage; tidak ada versi yang dibuat.") from exc
 
@@ -167,9 +181,9 @@ def buat_export(kredensial, *, oleh):
                 snapshot=data_snapshot,
                 file=nama_tersimpan,
                 nama_file=nama_file,
-                ukuran_byte=len(hasil.data),
-                sha256=hashlib.sha256(hasil.data).hexdigest(),
-                jumlah_halaman=hasil.jumlah_halaman,
+                ukuran_byte=len(gabungan.data),
+                sha256=hashlib.sha256(gabungan.data).hexdigest(),
+                jumlah_halaman=hasil.jumlah_halaman,  # halaman formulir resmi; total file di snapshot["lampiran"]
                 template_sha256=template_sha,
                 versi_mapping=mapping.VERSI_MAPPING,
                 peringatan=hasil.peringatan,

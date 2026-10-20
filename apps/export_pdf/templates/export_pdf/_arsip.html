@@ -48,6 +48,7 @@
               <td data-label="Kategori"><strong>{{ e.kategori }}</strong></td>
               <td data-label="PDF resmi">
                 <a class="tautan-unduh" href="{% url 'export_pdf:unduh' kredensial.pk e.versi %}">Unduh PDF v{{ e.versi }}</a>
+                {% with lp=e.info_lampiran %}<div class="muted kecil" data-lampiran>{% if lp %}formulir + {{ lp.dokumen|length }} lampiran &middot; {{ lp.jumlah_halaman_total }} hlm.{% else %}formulir saja{% endif %}</div>{% endwith %}
                 <div class="mono kecil muted" title="SHA-256 PDF hasil export: {{ e.sha256 }}">{{ e.sha256|slice:":12" }}&hellip;</div>
               </td>
               <td data-label="PDF bertanda tangan" class="stack-penuh">

@@ -1,5 +1,7 @@
+import logging
 from datetime import date
 
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
@@ -27,12 +29,14 @@ from apps.export_pdf.models import ExportPDF
 
 from apps.scoring import kredensial as aturan_kredensial
 
-from . import legalitas, review, services
+from . import legalitas, pin, review, services
 from .forms import ID_FORM_LEGALITAS, AspekLegalitasForm, IdentitasPemilikForm, IdentitasPLKKForm, KredensialBaruForm
 from .models import AspekLegalitas, IdentitasPemilik, IdentitasPLKK, JawabanLegalitas, Kredensial, StatusKredensial
 from .steps import susun_langkah
 
 JUMLAH_PER_HALAMAN_DASHBOARD = 25  # seluruh kredensial dapat dijangkau lewat halaman berikutnya (bukan hanya 10 terbaru)
+
+logger = logging.getLogger(__name__)
 
 AKSI_DRAFT = "simpan_draft"
 AKSI_LANJUT = "simpan_lanjut"
@@ -67,7 +71,11 @@ class DashboardView(TemplateView):
 
 
 class HapusKredensialView(View):
-    """Hapus permanen kredensial yang belum final: GET = halaman konfirmasi, POST = hapus lalu kembali ke dashboard."""
+    """Hapus permanen kredensial yang belum final: GET = halaman konfirmasi, POST = hapus lalu kembali ke dashboard.
+
+    Mode tanpa login (AUTH_WAJIB=False): POST wajib membawa PIN 10 digit yang benar (apps.kredensial.pin, dengan
+    rate limit); PIN salah / format salah / batas tercapai -> halaman konfirmasi lagi dengan pesan, data tidak berubah.
+    """
 
     template_name = "kredensial/hapus_konfirmasi.html"
 
@@ -75,13 +83,14 @@ class HapusKredensialView(View):
         # Diperiksa di server untuk GET dan POST (bukan sekadar menyembunyikan tombol). Saklar efektif mati (default,
         # atau tanpa login) -> 404; login tetapi tanpa izin hapus -> 403.
         if not services.hapus_aktif():
+            if settings.HAPUS_KREDENSIAL_AKTIF and services.mode_pin():  # nilai secret TIDAK pernah dicatat
+                logger.error("HAPUS_KREDENSIAL_AKTIF menyala tetapi HAPUS_DRAFT_SECRET kosong/tidak valid (harus 10 digit); hapus ditolak.")
             raise Http404("Fitur hapus kredensial tidak aktif.")
         if not services.boleh_menghapus(request.user):
             raise PermissionDenied("Tidak memiliki izin menghapus kredensial.")
         return super().dispatch(request, *args, **kwargs)
 
-    def get(self, request, pk):
-        kredensial = _ambil_kredensial(pk)
+    def _konfirmasi(self, request, kredensial, *, galat_pin="", status=200):
         return render(
             request,
             self.template_name,
@@ -89,13 +98,25 @@ class HapusKredensialView(View):
                 "kredensial": kredensial,
                 "alasan_tolak": services.alasan_tidak_bisa_dihapus(kredensial),
                 "jumlah_dokumen": Dokumen.objects.filter(kredensial=kredensial).count(),
+                "mode_pin": services.mode_pin(),
+                "galat_pin": galat_pin,
             },
+            status=status,
         )
 
+    def get(self, request, pk):
+        return self._konfirmasi(request, _ambil_kredensial(pk))
+
     def post(self, request, pk):
-        _ambil_kredensial(pk)  # 404 bila tidak ada
+        kredensial = _ambil_kredensial(pk)  # 404 bila tidak ada
+        klien = None
+        if services.mode_pin():
+            hasil = pin.verifikasi(request, request.POST.get("pin", ""), kredensial_id=pk)
+            if not hasil.ok:
+                return self._konfirmasi(request, kredensial, galat_pin=hasil.pesan, status=hasil.status)
+            klien = hasil.kunci
         try:
-            ringkasan = services.hapus_kredensial(pk, oleh=request.user)
+            ringkasan = services.hapus_kredensial(pk, oleh=request.user, klien=klien)
         except services.KredensialTidakBisaDihapus as exc:
             messages.error(request, str(exc))
             return redirect("kredensial:detail", pk=pk)

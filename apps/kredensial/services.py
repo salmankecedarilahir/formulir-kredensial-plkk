@@ -14,6 +14,7 @@ from apps.export_pdf.models import ExportPDF
 from apps.sarpras.models import AspekSarpras, LogSarpras
 from apps.sdm.models import AspekSDM, DokterTerverifikasi, KandidatDokter, LogDaftarDokter, VerifikasiDaftarDokter
 
+from . import pin
 from .models import AspekLegalitas, IdentitasPemilik, IdentitasPLKK, Kredensial, StatusKredensial
 
 logger = logging.getLogger(__name__)
@@ -129,10 +130,16 @@ def tandai_data_berubah(kredensial):
     (DRAFT, IN_PROGRESS, READY_FOR_EXPORT tidak disentuh). Riwayat export/PDF bertanda tangan tidak disentuh:
     hanya `Kredensial.status` saat ini yang berubah. UPDATE bersyarat, aman terhadap objek `kredensial` yang basi.
     Mengembalikan True bila status berubah.
+
+    Baris kredensial dikunci DULU: export yang sedang berjalan (memegang kunci yang sama) ditunggu sampai commit, lalu
+    status dokumen akhir yang baru dibuatnya ikut terbaca. Tanpa kunci ini, perubahan data yang bersamaan dengan export
+    tidak mengembalikan status ke IN_PROGRESS (UPDATE bersyarat menilai status lama yang belum di-commit export).
     """
-    diubah = Kredensial.objects.filter(pk=kredensial.pk, status__in=STATUS_DOKUMEN_AKHIR).update(
-        status=StatusKredensial.IN_PROGRESS, updated_at=timezone.now()
-    )
+    with transaction.atomic():
+        list(Kredensial.objects.select_for_update().filter(pk=kredensial.pk).values_list("pk", flat=True))
+        diubah = Kredensial.objects.filter(pk=kredensial.pk, status__in=STATUS_DOKUMEN_AKHIR).update(
+            status=StatusKredensial.IN_PROGRESS, updated_at=timezone.now()
+        )
     if diubah:
         kredensial.status = StatusKredensial.IN_PROGRESS
     return bool(diubah)
@@ -155,19 +162,35 @@ class KredensialTidakBisaDihapus(KredensialError):
 IZIN_HAPUS_KREDENSIAL = "kredensial.delete_kredensial"
 
 
-def hapus_aktif():
-    """Saklar EFEKTIF fitur hapus: HAPUS_KREDENSIAL_AKTIF hanya berlaku bila login wajib (AUTH_WAJIB).
+def mode_pin():
+    """Tanpa login wajib, otorisasi hapus memakai PIN 10 digit (apps.kredensial.pin), bukan izin pengguna."""
+    return not settings.AUTH_WAJIB
 
-    Tanpa login (mode demo) siapa pun dapat membuka aplikasi, jadi hapus permanen selalu mati walau saklarnya diisi.
+
+def hapus_aktif():
+    """Saklar EFEKTIF fitur hapus.
+
+    - HAPUS_KREDENSIAL_AKTIF mati -> mati (saklar darurat untuk kedua mode).
+    - Login wajib (AUTH_WAJIB) -> aktif; tiap pengguna tetap butuh izin eksplisit (`boleh_menghapus`).
+    - Tanpa login -> aktif HANYA bila PIN hapus (HAPUS_DRAFT_SECRET) terkonfigurasi valid; tiap POST wajib PIN.
     """
-    return bool(settings.HAPUS_KREDENSIAL_AKTIF and settings.AUTH_WAJIB)
+    if not settings.HAPUS_KREDENSIAL_AKTIF:
+        return False
+    return True if settings.AUTH_WAJIB else pin.pin_terkonfigurasi()
 
 
 def boleh_menghapus(user):
-    """Pengguna ini boleh menghapus kredensial (saklar efektif aktif + login aktif + izin eksplisit). Default: tidak."""
+    """Boleh membuka/memakai fitur hapus (tombol, halaman konfirmasi, POST).
+
+    Mode login: saklar efektif aktif + login aktif + izin eksplisit (default: tidak). Mode PIN: saklar efektif aktif;
+    siapa pun boleh membuka halaman konfirmasi, tetapi penghapusan tetap ditolak tanpa PIN yang benar (view POST).
+    """
+    if not hapus_aktif():
+        return False
+    if mode_pin():
+        return True
     return bool(
-        hapus_aktif()
-        and user is not None
+        user is not None
         and user.is_authenticated
         and user.is_active
         and user.has_perm(IZIN_HAPUS_KREDENSIAL)
@@ -235,13 +258,14 @@ def _hapus_file_setelah_commit(nama_berkas):
             logger.error("File dokumen kredensial yang dihapus tidak dapat dihapus dari storage (%s): %s", type(exc).__name__, nama)
 
 
-def hapus_kredensial(kredensial_id, *, oleh=None):
+def hapus_kredensial(kredensial_id, *, oleh=None, klien=None):
     """Hapus PERMANEN satu kredensial yang belum final beserta seluruh isian, dokumen, dan file-nya.
 
     Syarat (diperiksa ulang di dalam transaksi): status Draft / Sedang diisi dan belum pernah dibuat PDF resmi.
     Semua baris dihapus dalam satu transaksi (gagal -> tidak ada yang terhapus). File di storage baru dihapus
     SETELAH commit, sehingga baris database tidak pernah menunjuk file yang sudah hilang. Mengembalikan ringkasan
-    untuk pesan ke admin: {"nama", "periode", "jumlah_dokumen"}. Hak akses diperiksa pemanggil (`boleh_menghapus`).
+    untuk pesan ke admin: {"nama", "periode", "jumlah_dokumen"}. Hak akses (izin pengguna / PIN) diperiksa pemanggil;
+    `oleh` (pengguna login) / `klien` (jejak HMAC klien mode PIN) hanya untuk log audit.
 
     Konflik konkurensi PostgreSQL (deadlock / serialization failure, mis. bersamaan dengan edit Sarpras atau upload
     dokumen pengganti yang mengunci baris anak) -> transaksi rollback penuh (tidak ada baris maupun file yang terhapus)
@@ -259,8 +283,9 @@ def hapus_kredensial(kredensial_id, *, oleh=None):
         )
         raise KredensialTidakBisaDihapus(PESAN_KONFLIK) from exc
     logger.info(
-        "Kredensial %s (%s, status %s) dihapus permanen beserta %d dokumen oleh user id %s.",
-        kredensial_id, kode, status_awal, ringkasan["jumlah_dokumen"], getattr(oleh, "pk", None),
+        "Kredensial %s (%s, status %s) dihapus permanen beserta %d dokumen oleh %s.",
+        kredensial_id, kode, status_awal, ringkasan["jumlah_dokumen"],
+        f"user id {oleh.pk}" if getattr(oleh, "pk", None) else f"PIN (klien {(klien or '-')[:12]})",
     )
     return ringkasan
 

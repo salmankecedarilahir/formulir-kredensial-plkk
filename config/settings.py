@@ -202,11 +202,16 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 KREDENSIAL_IZINKAN_BELUM_DIVERIFIKASI = env_bool("KREDENSIAL_IZINKAN_BELUM_DIVERIFIKASI", default=True)
 
 # Hapus permanen kredensial (Draft / Sedang diisi tanpa PDF resmi). Tidak dapat dibatalkan dan ikut menghapus file di storage,
-# jadi DEFAULT MATI: hanya aktif bila HAPUS_KREDENSIAL_AKTIF diisi 1/true/yes/on secara eksplisit DAN AUTH_WAJIB=True
-# (tanpa login, saklar ini diabaikan). Saat aktif pun hanya pengguna login dengan izin `kredensial.delete_kredensial`
-# yang boleh menghapus (default: tidak ada). Saat mati, halaman konfirmasi dan POST hapus menjawab 404 (diperiksa di
-# server) dan tombol di dashboard tidak tampil. Lihat apps.kredensial.services.hapus_aktif / boleh_menghapus.
+# jadi DEFAULT MATI: hanya aktif bila HAPUS_KREDENSIAL_AKTIF diisi 1/true/yes/on secara eksplisit, DAN:
+#   - AUTH_WAJIB=True  -> hanya pengguna login dengan izin `kredensial.delete_kredensial` (default: tidak ada);
+#   - AUTH_WAJIB=False -> setiap penghapusan wajib PIN 10 digit = HAPUS_DRAFT_SECRET (+ rate limit di database).
+#     Tanpa HAPUS_DRAFT_SECRET yang valid, fitur tetap mati.
+# Saat mati, halaman konfirmasi dan POST hapus menjawab 404 (diperiksa di server) dan tombol di dashboard tidak tampil.
+# Lihat apps.kredensial.services.hapus_aktif / boleh_menghapus dan apps.kredensial.pin.
 HAPUS_KREDENSIAL_AKTIF = env_bool("HAPUS_KREDENSIAL_AKTIF", default=False)
+# PIN hapus draft (tepat 10 digit angka) milik pemilik aplikasi. RAHASIA: hanya dari environment (Vercel: Sensitive),
+# tanpa nilai default; jangan pernah ditulis ke kode, template, log, atau file yang di-commit.
+HAPUS_DRAFT_SECRET = os.environ.get("HAPUS_DRAFT_SECRET", "").strip()
 
 
 # ---------------------------------------------------------------------------
@@ -237,6 +242,11 @@ DOKUMEN_UKURAN_MAKS_BYTE = int(os.environ.get("DOKUMEN_UKURAN_MAKS_MB", "10")) *
 PDF_BERTANDA_TANGAN_UKURAN_MAKS_BYTE = int(os.environ.get("PDF_BERTANDA_TANGAN_UKURAN_MAKS_MB", "20")) * 1024 * 1024
 # Jumlah halaman yang masih wajar untuk formulir 4 halaman; lebih dari ini ditolak (salah pilih file).
 PDF_BERTANDA_TANGAN_MAKS_HALAMAN = int(os.environ.get("PDF_BERTANDA_TANGAN_MAKS_HALAMAN", "20"))
+
+# Batas ukuran SATU file PDF export gabungan (formulir + daftar lampiran + seluruh dokumen asli). Di Vercel, unduhan
+# melewati Function yang responsnya dibatasi 4,5 MB, jadi default 4 MB; lokal lebih longgar. Melebihi batas -> export
+# ditolak dengan pesan jelas (tidak ada lampiran yang dilewati diam-diam). Lihat apps/export_pdf/lampiran.py.
+EXPORT_PDF_UKURAN_MAKS_MB = float(os.environ.get("EXPORT_PDF_UKURAN_MAKS_MB", "4" if EM_VERCEL else "25"))
 
 
 # ---------------------------------------------------------------------------

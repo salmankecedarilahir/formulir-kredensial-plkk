@@ -368,3 +368,22 @@ class AspekLegalitas(TimeStampedModel):
 
     def belum_dijawab(self):
         return [nama for nama, nilai in self.jawaban().items() if nilai == JawabanLegalitas.BELUM_DIJAWAB]
+
+
+class PercobaanPinHapus(models.Model):
+    """Satu percobaan PIN hapus draft (mode tanpa login), untuk rate limiting LINTAS instance serverless.
+
+    Disimpan di database (penyimpanan bersama), bukan di memori proses. Tidak ada PIN, IP mentah, maupun data
+    kredensial yang disimpan: `kunci` = HMAC-SHA256 alamat klien dengan SECRET_KEY. Baris lama dibersihkan otomatis
+    (apps.kredensial.pin). Sengaja tanpa relasi ke Kredensial agar tidak memengaruhi penghapusan.
+    """
+
+    waktu = models.DateTimeField("waktu percobaan", db_index=True)
+    kunci = models.CharField("kunci klien (HMAC)", max_length=64, db_index=True)
+
+    class Meta:
+        verbose_name = "percobaan PIN hapus"
+        verbose_name_plural = "percobaan PIN hapus"
+
+    def __str__(self):
+        return f"Percobaan PIN {self.waktu:%Y-%m-%d %H:%M:%S}"
