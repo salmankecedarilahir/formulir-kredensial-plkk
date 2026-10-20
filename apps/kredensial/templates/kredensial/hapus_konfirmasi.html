@@ -29,10 +29,20 @@
       <li>Riwayat simpan draft kredensial ini.</li>
     </ul>
     <p class="muted">Setelah dihapus, faskes dan periode yang sama dapat dibuat kembali sebagai kredensial baru.</p>
+    {% if galat_pin %}<div class="alert alert--error" role="alert" id="galat-pin">{{ galat_pin }}</div>{% endif %}
     <form method="post" data-sekali>
       {% csrf_token %}
+      {% if mode_pin %}
+        {# PIN tidak pernah diisi ulang oleh server; dikirim hanya lewat POST ini (HTTPS) dan tidak disimpan. #}
+        <div class="field{% if galat_pin %} field--error{% endif %}">
+          <label for="pin-hapus">PIN hapus draft (10 digit angka) <span class="wajib">*</span></label>
+          <input id="pin-hapus" name="pin" type="password" inputmode="numeric" pattern="[0-9]{10}" minlength="10" maxlength="10"
+                 autocomplete="off" required aria-describedby="bantuan-pin{% if galat_pin %} galat-pin{% endif %}">
+          <p class="muted kecil" id="bantuan-pin">Setiap penghapusan wajib memakai PIN dari pemilik aplikasi.</p>
+        </div>
+      {% endif %}
       <div class="form-actions form-actions--kiri">
-        <button type="submit" class="btn btn--danger-solid">Ya, hapus permanen</button>
+        <button type="submit" class="btn btn--danger-solid">Hapus Draft</button>
         <a class="btn btn--ghost" href="{% url 'kredensial:dashboard' %}">Batal</a>
       </div>
     </form>

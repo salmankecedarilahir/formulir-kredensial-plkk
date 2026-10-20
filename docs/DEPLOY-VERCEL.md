@@ -428,3 +428,31 @@ Verifikasi di aplikasi (Production):
 | Galat setelah merge (langkah 8) | Vercel **Instant Rollback** ke deployment sebelumnya: kode lama kompatibel dengan skema baru. |
 | Import sungguhan terhenti (langkah 9) | Satu transaksi: tidak ada data setengah jadi. Perbaiki penyebab lalu ulangi (idempoten). |
 | Perlu membatalkan hasil import | Import tidak punya perintah balik. Pulihkan dari titik pemulihan Neon yang dibuat sebelum langkah 9. |
+
+## 11. Export PDF berlampiran & Hapus Draft dengan PIN (PR #23)
+
+**Export PDF berlampiran (aktif otomatis setelah deploy).** Satu file = formulir resmi (tidak berubah) + halaman
+Daftar Lampiran + seluruh dokumen asli current kredensial itu (PDF digabung, JPG/PNG dijadikan halaman PDF), urut:
+Izin Operasional, Daftar Dokter/Rekap SIP, SIP, lainnya. Dokumen versi lama (sudah diganti) tidak dilampirkan, tetapi
+jumlahnya disebut. Satu lampiran gagal dibaca/rusak/berubah atau total melebihi `EXPORT_PDF_UKURAN_MAKS_MB`
+(default 4 MB di Vercel: respons unduhan Function maks 4,5 MB) -> export DITOLAK dengan pesan jelas, tidak ada versi
+baru. Export versi lama tidak berubah. `ExportPDF.jumlah_halaman` tetap = halaman formulir (pembanding scan bertanda
+tangan); total halaman file & rincian lampiran ada di `snapshot["lampiran"]`. Tanpa migration.
+
+**Hapus Draft dengan PIN (TIDAK aktif sampai langkah di bawah dijalankan pemilik aplikasi).** Pada mode tanpa login
+(`AUTH_WAJIB=False`), setiap penghapusan wajib PIN 10 digit; rate limit 5 percobaan/klien dan 20 percobaan/semua klien
+per 15 menit, disimpan di tabel `kredensial_percobaanpinhapus` (migration `kredensial.0004`). Tanpa tabel itu,
+penghapusan ditolak (gagal tertutup, HTTP 503).
+
+1. **Migrasi Production** (aditif: hanya membuat satu tabel baru) dari mesin lokal ke URL Neon *unpooled*, seperti
+   bagian 10 langkah 3: `python manage.py migrate kredensial 0004`. Verifikasi: `python manage.py showmigrations kredensial`.
+2. **Vercel -> Settings -> Environment Variables (Production)**, tandai **Sensitive**:
+   - `HAPUS_DRAFT_SECRET` = PIN 10 digit pilihan pemilik aplikasi (ketik langsung di dashboard; jangan lewat chat,
+     shell, atau file yang di-commit);
+   - `HAPUS_KREDENSIAL_AKTIF` = `True`.
+3. **Redeploy** Production (environment variable baru hanya terbaca oleh deployment baru).
+4. Verifikasi tanpa menghapus data nyata: dashboard menampilkan tombol "Hapus Draft" pada draft yang memenuhi syarat;
+   halaman konfirmasi menampilkan kolom PIN. Uji PIN hanya pada draft DEMO/fiktif yang memang boleh dihapus.
+
+Mematikan kembali: hapus/ubah `HAPUS_KREDENSIAL_AKTIF` menjadi `False` lalu redeploy (saklar darurat). PIN yang tidak
+tepat 10 digit atau kosong = fitur mati dan tercatat sebagai ERROR konfigurasi di log (nilainya tidak pernah dicatat).

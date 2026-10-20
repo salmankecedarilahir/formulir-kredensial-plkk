@@ -14,15 +14,16 @@ from pathlib import Path
 from unittest import mock, skipUnless
 
 from django.db import connection, connections
-from django.test import Client, TransactionTestCase
+from django.test import Client, TransactionTestCase, override_settings
 from django.urls import reverse
 
+from apps.documents import services as dokumen_services
 from apps.documents.models import Dokumen, JenisDokumen
 from apps.documents.tests.fixtures import unggah_pdf
 from apps.export_pdf import services as export_services
 from apps.export_pdf.models import ExportPDF, PDFBertandaTangan
 from apps.export_pdf.tests.base import TEMPLATE_ADA
-from apps.kredensial import services
+from apps.kredensial import pin, services
 from apps.kredensial.models import Kredensial, StatusKredensial
 from apps.kredensial.tests import test_hapus_draft, test_review
 from apps.sarpras.models import AspekSarpras, LogSarpras
@@ -30,6 +31,7 @@ from apps.sarpras.tests.base import jawaban_maks as sarpras_maks
 from apps.sdm.tests.base import SDMTestMixin
 
 from .test_hapus_draft import HAPUS_AKTIF, penghapus
+from .test_hapus_pin import PIN_UJI
 
 POSTGRESQL = connection.vendor == "postgresql"
 STATUS_TERKENDALI = {200, 302, 404, 409}
@@ -53,9 +55,9 @@ class Jeda:
         return f
 
 
-@skipUnless(POSTGRESQL, "race condition hanya bermakna pada PostgreSQL (penguncian baris & deteksi deadlock)")
-@HAPUS_AKTIF
-class HapusBersamaanPostgresTests(SDMTestMixin, TransactionTestCase):
+class _RaceBase(SDMTestMixin, TransactionTestCase):
+    """Alat bersama skenario race (tanpa test sendiri)."""
+
     def setUp(self):
         type(self).setUpTestData()  # TransactionTestCase tidak memanggilnya
         super().setUp()
@@ -174,6 +176,10 @@ class HapusBersamaanPostgresTests(SDMTestMixin, TransactionTestCase):
     def url_upload(self):
         return reverse("documents:upload", args=[self.kredensial.pk, "izin-operasional"])
 
+
+@skipUnless(POSTGRESQL, "race condition hanya bermakna pada PostgreSQL (penguncian baris & deteksi deadlock)")
+@HAPUS_AKTIF
+class HapusBersamaanPostgresTests(_RaceBase):
     # --- A: dua hapus bersamaan -----------------------------------------------------------------------
     def test_a_dua_hapus_bersamaan(self):
         self.siapkan_penuh()
@@ -300,3 +306,110 @@ class HapusBersamaanPostgresTests(SDMTestMixin, TransactionTestCase):
     def test_f2_hapus_duluan_vs_upload_pengganti(self):
         ada = self._upload("hapus", pengganti=True)
         print(f"\n[F2] hapus duluan vs upload pengganti: status={self.status()} kredensial_masih_ada={ada}")
+
+
+@skipUnless(POSTGRESQL, "race condition hanya bermakna pada PostgreSQL (penguncian baris & deteksi deadlock)")
+@override_settings(HAPUS_KREDENSIAL_AKTIF=True, AUTH_WAJIB=False, HAPUS_DRAFT_SECRET=PIN_UJI)
+class PinDanExportBersamaanPostgresTests(_RaceBase):
+    """Mode PIN (tanpa login) dan export PDF berlampiran di bawah request bersamaan."""
+
+    def post_pin(self, nama, nilai, ip="198.51.100.7"):
+        klien = Client(raise_request_exception=False)
+        return self.jalankan(nama, lambda: klien.post(self.url_hapus, {"pin": nilai}, HTTP_X_REAL_IP=ip))
+
+    def serentak(self, jumlah, buat):
+        """Jalankan `jumlah` request sekaligus (dilepas bersamaan oleh Barrier)."""
+        mulai = threading.Barrier(jumlah)
+
+        def bungkus(i):
+            mulai.wait(10)
+            return buat(i)
+
+        threads = [self.jalankan(f"r{i}", lambda i=i: bungkus(i)) for i in range(jumlah)]
+        self.tunggu(*threads)
+        return [self.hasil[f"r{i}"] for i in range(jumlah)]
+
+    def test_pin_dua_hapus_bersamaan(self):
+        self.siapkan_penuh()
+        jeda = Jeda("hapus_1")
+        with mock.patch.object(services, "_hapus_isian_dan_jejak", jeda.fungsi(services._hapus_isian_dan_jejak)):
+            t1 = self.post_pin("hapus_1", PIN_UJI)
+            self.assertTrue(jeda.masuk.wait(15))
+            t2 = self.post_pin("hapus_2", PIN_UJI, ip="198.51.100.8")
+            self.assertTrue(self.menunggu_lock(), "hapus kedua harus menunggu kunci baris")
+            jeda.lanjut.set()
+            self.tunggu(t1, t2)
+        self.assert_tanpa_500()
+        self.assertEqual(self.hasil["hapus_1"]["Location"], reverse("kredensial:dashboard"))
+        self.assertIn(self.hasil["hapus_2"].status_code, (302, 404))
+        self.assertFalse(self.assert_konsisten())
+
+    def test_pin_salah_paralel_tidak_melewati_batas_klien(self):
+        """Banjir request bersamaan dari satu klien: yang benar-benar diperiksa PIN-nya <= batas per klien."""
+        hasil = self.serentak(12, lambda i: Client(raise_request_exception=False).post(
+            self.url_hapus, {"pin": "9999999999"}, HTTP_X_REAL_IP="198.51.100.50"))
+        kode = sorted(r.status_code for r in hasil)
+        self.assertLessEqual(kode.count(403), pin.MAKS_PERCOBAAN_KLIEN, kode)
+        self.assertEqual(kode.count(403) + kode.count(429), 12, kode)
+        self.assertTrue(self.assert_konsisten())
+        print(f"\n[PIN] 12 paralel satu klien: {kode.count(403)} diperiksa (403), {kode.count(429)} ditolak batas (429)")
+
+    def test_pin_salah_paralel_banyak_ip_tidak_melewati_batas_global(self):
+        hasil = self.serentak(30, lambda i: Client(raise_request_exception=False).post(
+            self.url_hapus, {"pin": "9999999999"}, HTTP_X_REAL_IP=f"192.0.2.{i}"))
+        kode = sorted(r.status_code for r in hasil)
+        self.assertLessEqual(kode.count(403), pin.MAKS_PERCOBAAN_GLOBAL, kode)
+        self.assertEqual(kode.count(403) + kode.count(429), 30, kode)
+        self.assertTrue(self.assert_konsisten())
+        print(f"\n[PIN] 30 paralel 30 IP: {kode.count(403)} diperiksa (403), {kode.count(429)} ditolak batas (429)")
+
+    # --- upload dokumen pengganti vs export PDF berlampiran -----------------------------------------------
+    def _upload_vs_export(self, duluan):
+        self.lengkapi()
+        dokumen_services.upload_dokumen(  # Izin Operasional current yang akan diganti oleh request upload
+            kredensial=self.segar(), jenis=JenisDokumen.IZIN_OPERASIONAL, berkas=unggah_pdf("izin-lama.pdf", "IZIN LAMA"), oleh=self.admin
+        )
+        izin_lama = Dokumen.objects.get(kredensial_id=self.kredensial.pk, jenis=JenisDokumen.IZIN_OPERASIONAL, is_current=True)
+        url_generate = reverse("export_pdf:generate", args=[self.kredensial.pk])
+        data = {"izin-berkas": unggah_pdf("izin-pengganti.pdf", "IZIN PENGGANTI")}
+        if duluan == "upload":  # upload sudah INSERT dokumen baru & mengunci baris lama, belum commit
+            jeda = Jeda("upload")
+            target = mock.patch("apps.kredensial.services.tandai_data_berubah", jeda.fungsi(services.tandai_data_berubah))
+        else:  # export sudah memegang kunci baris kredensial
+            jeda = Jeda("export")
+            target = mock.patch.object(export_services, "baca_template", jeda.fungsi(export_services.baca_template))
+        with target:
+            pertama = self.post("upload", self.url_upload(), data) if duluan == "upload" else self.post("export", url_generate)
+            self.assertTrue(jeda.masuk.wait(15))
+            kedua = self.post("export", url_generate) if duluan == "upload" else self.post("upload", self.url_upload(), data)
+            time.sleep(1.5)
+            jeda.lanjut.set()
+            self.tunggu(pertama, kedua)
+        self.assert_tanpa_500()
+        self.assertTrue(self.assert_konsisten())
+        export = ExportPDF.objects.get(kredensial_id=self.kredensial.pk)
+        izin_di_export = [d for d in export.info_lampiran["dokumen"] if d["jenis"] == JenisDokumen.IZIN_OPERASIONAL]
+        izin_current = Dokumen.objects.get(kredensial_id=self.kredensial.pk, jenis=JenisDokumen.IZIN_OPERASIONAL, is_current=True)
+        # Export = snapshot dokumen yang sudah commit saat kuncinya diperoleh: tepat SATU izin, tidak tercampur.
+        self.assertEqual(len(izin_di_export), 1)
+        self.assertIn(izin_di_export[0]["dokumen_id"], (izin_lama.pk, izin_current.pk))
+        self.assertEqual(izin_current.nama_file_asli, "izin-pengganti.pdf")
+        root = Path(self.media_root)
+        from pypdf import PdfReader
+
+        self.assertEqual(len(PdfReader(str(root / export.file.name)).pages), export.info_lampiran["jumlah_halaman_total"])
+        return izin_di_export[0]["dokumen_id"] == izin_lama.pk, self.segar().status
+
+    @skipUnless(TEMPLATE_ADA, "template PDF resmi belum tersedia")
+    def test_upload_pengganti_duluan_vs_export(self):
+        izin_lama_di_export, status = self._upload_vs_export("upload")
+        print(f"\n[EXPORT] upload duluan: status={self.status()} export_berisi_izin_lama={izin_lama_di_export} status_akhir={status}")
+        self.assertTrue(izin_lama_di_export)  # upload belum commit saat export membaca
+        self.assertEqual(status, StatusKredensial.IN_PROGRESS)  # dokumen berubah setelah export -> kembali Sedang diisi
+
+    @skipUnless(TEMPLATE_ADA, "template PDF resmi belum tersedia")
+    def test_export_duluan_vs_upload_pengganti(self):
+        izin_lama_di_export, status = self._upload_vs_export("export")
+        print(f"\n[EXPORT] export duluan: status={self.status()} export_berisi_izin_lama={izin_lama_di_export} status_akhir={status}")
+        self.assertTrue(izin_lama_di_export)
+        self.assertEqual(status, StatusKredensial.IN_PROGRESS)

@@ -110,6 +110,11 @@ class ExportPDF(_AppendOnlyModel):
     def perlu_review(self):
         return bool(self.peringatan)
 
+    @property
+    def info_lampiran(self):
+        """Ringkasan lampiran dokumen asli di file ini (snapshot["lampiran"]); None untuk export sebelum fitur lampiran."""
+        return (self.snapshot or {}).get("lampiran")
+
     def pdf_bertanda_tangan_terakhir(self):
         """Revisi PDF bertanda tangan yang berlaku (terakhir), atau None. Memakai cache prefetch bila ada."""
         semua = list(self.pdf_bertanda_tangan.all())

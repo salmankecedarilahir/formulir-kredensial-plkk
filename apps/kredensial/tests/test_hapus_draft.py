@@ -256,7 +256,7 @@ class SudahAdaPdfTests(ExportTestBase):
         self.assertEqual(ExportPDF.objects.count(), 1)
         response = self.client.get(reverse("kredensial:hapus", args=[self.kredensial.pk]))
         self.assertContains(response, "PDF resminya")
-        self.assertNotContains(response, "Ya, hapus permanen")
+        self.assertNotContains(response, "Hapus Draft</button>")
         self.assertNotContains(self.client.get("/"), reverse("kredensial:hapus", args=[self.kredensial.pk]))
 
 
@@ -280,7 +280,7 @@ class HapusViewTests(SDMTestMixin, TestCase):
     def test_get_menampilkan_konfirmasi_tanpa_menghapus(self):
         response = self.client.get(self.url)
         self.assertContains(response, "permanen")
-        self.assertContains(response, "Ya, hapus permanen")
+        self.assertContains(response, "Hapus Draft</button>")
         self.assertContains(response, "RS Alfa")
         self.assertTrue(Kredensial.objects.filter(pk=self.kredensial.pk).exists())
 
@@ -380,7 +380,7 @@ class SaklarHapusTests(SDMTestMixin, TestCase):
     def test_saklar_hidup_alur_normal_berjalan(self):
         self.client.force_login(penghapus())
         self.assertContains(self.client.get("/"), f'href="{self.url}"')
-        self.assertContains(self.client.get(self.url), "Ya, hapus permanen")
+        self.assertContains(self.client.get(self.url), "Hapus Draft</button>")
         self.client.post(self.url)
         self.assertFalse(Kredensial.objects.filter(pk=self.kredensial.pk).exists())
 
@@ -493,7 +493,7 @@ class SaklarEfektifDanAksesTests(SDMTestMixin, TestCase):
         user = get_user_model().objects.create_user("anggota", password="x")
         user.groups.add(grup)
         self.client.force_login(user)
-        self.assertContains(self.client.get(self.url), "Ya, hapus permanen")
+        self.assertContains(self.client.get(self.url), "Hapus Draft</button>")
 
     @HAPUS_AKTIF
     def test_pengguna_nonaktif_atau_anonim_tidak_boleh(self):

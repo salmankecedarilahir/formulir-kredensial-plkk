@@ -375,8 +375,10 @@ class FileExportTests(ExportBase):
 
         hasil = PdfReader(io.BytesIO(self.data), strict=False)
         template = PdfReader(str(TEMPLATE), strict=False)
-        self.assertEqual(len(hasil.pages), len(template.pages))
-        self.assertEqual(self.export_.jumlah_halaman, len(template.pages))
+        # File = formulir resmi (halaman pertama, sama dengan template) + Daftar Lampiran + dokumen asli (lihat test_lampiran).
+        self.assertEqual(self.export_.jumlah_halaman, len(template.pages))  # jumlah_halaman = halaman formulir resmi
+        self.assertEqual(len(hasil.pages), self.export_.info_lampiran["jumlah_halaman_total"])
+        self.assertGreater(len(hasil.pages), len(template.pages))
         for a, b in zip(hasil.pages, template.pages):
             self.assertEqual(a.mediabox, b.mediabox)
 
