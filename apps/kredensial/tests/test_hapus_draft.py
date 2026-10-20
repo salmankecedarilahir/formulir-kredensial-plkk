@@ -2,7 +2,8 @@
 
 Syarat: status Draft / Sedang diisi DAN belum pernah dibuat PDF resmi. Penghapusan membersihkan isian, dokumen, file di
 storage, dan jejak simpan draft (yang append-only) dalam satu transaksi; kredensial lain tidak tersentuh.
-Semua data fiktif.
+Fitur hanya efektif bila HAPUS_KREDENSIAL_AKTIF DAN AUTH_WAJIB aktif, dan hanya untuk pengguna login yang diberi izin
+`kredensial.delete_kredensial`. Semua data fiktif.
 """
 
 import os
@@ -11,8 +12,12 @@ from pathlib import Path
 from unittest import mock, skipUnless
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import AnonymousUser, Group, Permission
+from django.core.exceptions import PermissionDenied
+from django.db import DatabaseError, OperationalError
 from django.db.models import ProtectedError
-from django.test import Client, TestCase, override_settings
+from django.test import Client, RequestFactory, TestCase, override_settings
 from django.urls import reverse
 
 from config.settings import env_bool
@@ -60,6 +65,30 @@ MODEL_PENDUKUNG = (
 
 def pesan(response):
     return [str(m) for m in response.context["messages"]]
+
+
+# Kondisi fitur hapus AKTIF: saklar + login wajib. Pengguna tetap butuh izin eksplisit (lihat `penghapus`).
+HAPUS_AKTIF = override_settings(HAPUS_KREDENSIAL_AKTIF=True, AUTH_WAJIB=True)
+
+
+def izin_hapus():
+    return Permission.objects.get(content_type__app_label="kredensial", codename="delete_kredensial")
+
+
+def penghapus(username="penghapus", **kwargs):
+    """Pengguna login (bukan staff/superuser) yang diberi izin hapus kredensial secara eksplisit."""
+    user = get_user_model().objects.create_user(username, password="x", **kwargs)
+    user.user_permissions.add(izin_hapus())
+    return user
+
+
+def galat_db(kode):
+    """DatabaseError Django seperti hasil membungkus galat psycopg (SQLSTATE ada di `__cause__`)."""
+    asal = Exception("galat driver uji")
+    asal.sqlstate = kode
+    galat = OperationalError("galat database uji")
+    galat.__cause__ = asal
+    return galat
 
 
 class RelasiTerdaftarTests(TestCase):
@@ -210,9 +239,10 @@ class SyaratHapusTests(SDMTestMixin, TestCase):
 
 
 @skipUnless(TEMPLATE_ADA, "template PDF resmi belum tersedia")
-@override_settings(HAPUS_KREDENSIAL_AKTIF=True)
+@HAPUS_AKTIF
 class SudahAdaPdfTests(ExportTestBase):
     def test_sudah_ada_pdf_ditolak_walau_kembali_ke_sedang_diisi(self):
+        self.admin.user_permissions.add(izin_hapus())  # admin uji sudah login (ExportTestBase)
         self.lengkapi()
         self.generate()
         self.assertEqual(ExportPDF.objects.count(), 1)
@@ -230,11 +260,13 @@ class SudahAdaPdfTests(ExportTestBase):
         self.assertNotContains(self.client.get("/"), reverse("kredensial:hapus", args=[self.kredensial.pk]))
 
 
-@override_settings(HAPUS_KREDENSIAL_AKTIF=True)
+@HAPUS_AKTIF
 class HapusViewTests(SDMTestMixin, TestCase):
     def setUp(self):
         super().setUp()
         self.url = reverse("kredensial:hapus", args=[self.kredensial.pk])
+        self.penghapus = penghapus()
+        self.client.force_login(self.penghapus)
 
     def test_dashboard_menampilkan_tombol_hapus_hanya_untuk_yang_boleh(self):
         final = self.buat_kredensial(faskes=self.buat_faskes("K888", "RS Gamma"))
@@ -277,6 +309,7 @@ class HapusViewTests(SDMTestMixin, TestCase):
 
     def test_post_wajib_csrf(self):
         klien = Client(enforce_csrf_checks=True)
+        klien.force_login(self.penghapus)
         self.assertEqual(klien.post(self.url).status_code, 403)
         self.assertTrue(Kredensial.objects.filter(pk=self.kredensial.pk).exists())
 
@@ -343,15 +376,17 @@ class SaklarHapusTests(SDMTestMixin, TestCase):
             self.client.post(self.url)
         hapus.assert_not_called()
 
-    @override_settings(HAPUS_KREDENSIAL_AKTIF=True)
+    @HAPUS_AKTIF
     def test_saklar_hidup_alur_normal_berjalan(self):
+        self.client.force_login(penghapus())
         self.assertContains(self.client.get("/"), f'href="{self.url}"')
         self.assertContains(self.client.get(self.url), "Ya, hapus permanen")
         self.client.post(self.url)
         self.assertFalse(Kredensial.objects.filter(pk=self.kredensial.pk).exists())
 
-    @override_settings(HAPUS_KREDENSIAL_AKTIF=True)
+    @HAPUS_AKTIF
     def test_saklar_hidup_tetap_menolak_final(self):
+        self.client.force_login(penghapus())
         Kredensial.objects.filter(pk=self.kredensial.pk).update(status=StatusKredensial.COMPLETED)
         self.client.post(self.url)
         self.assert_tidak_terhapus()
@@ -377,3 +412,140 @@ class SaklarHapusTests(SDMTestMixin, TestCase):
         for rute, kelas, nama in kena:
             if nama == "hapus" and "kredensial/<int:pk>/hapus/" == rute:
                 self.assertTrue(issubclass(kelas, HapusKredensialView))
+
+
+class SaklarEfektifDanAksesTests(SDMTestMixin, TestCase):
+    """Hapus efektif = HAPUS_KREDENSIAL_AKTIF AND AUTH_WAJIB; saat efektif aktif pun hanya pengguna berizin."""
+
+    def setUp(self):
+        super().setUp()
+        self.url = reverse("kredensial:hapus", args=[self.kredensial.pk])
+
+    def assert_tidak_terhapus(self):
+        self.assertTrue(Kredensial.objects.filter(pk=self.kredensial.pk).exists())
+        self.assertTrue(AspekSDM.objects.filter(kredensial=self.kredensial).exists())
+
+    def assert_ditolak(self, kode, client=None):
+        client = client or self.client
+        with mock.patch.object(services, "hapus_kredensial") as hapus:
+            self.assertEqual(client.get(self.url).status_code, kode)
+            self.assertEqual(client.post(self.url).status_code, kode)
+        hapus.assert_not_called()
+        self.assertNotIn("/hapus/", client.get("/").content.decode())
+        self.assert_tidak_terhapus()
+
+    def test_matriks_saklar_dan_auth_wajib(self):
+        """Pengguna BERIZIN sekalipun: selain kombinasi True/True fitur mati (404, tanpa tombol)."""
+        user = penghapus()
+        for auth_wajib in (False, True):
+            for saklar in (False, True):
+                with self.subTest(auth_wajib=auth_wajib, saklar=saklar):
+                    with override_settings(AUTH_WAJIB=auth_wajib, HAPUS_KREDENSIAL_AKTIF=saklar):
+                        self.client.force_login(user)
+                        self.assertIs(services.hapus_aktif(), auth_wajib and saklar)
+                        self.assertIs(services.boleh_menghapus(user), auth_wajib and saklar)
+                        if not (auth_wajib and saklar):
+                            self.assert_ditolak(404)
+        with HAPUS_AKTIF:  # hanya kombinasi True/True yang benar-benar menghapus
+            self.client.force_login(user)
+            self.assertContains(self.client.get("/"), f'href="{self.url}"')
+            self.assertRedirects(self.client.post(self.url), reverse("kredensial:dashboard"), fetch_redirect_response=False)
+        self.assertFalse(Kredensial.objects.filter(pk=self.kredensial.pk).exists())
+
+    @override_settings(HAPUS_KREDENSIAL_AKTIF=True, AUTH_WAJIB=False)
+    def test_saklar_hidup_tanpa_login_wajib_tetap_mati(self):
+        """Konfigurasi Production saat ini (tanpa login) + saklar diisi True: tetap 404 untuk siapa pun."""
+        self.assertFalse(services.hapus_aktif())
+        self.assert_ditolak(404)
+
+    @HAPUS_AKTIF
+    def test_anonim_diarahkan_ke_login_dan_tidak_menghapus(self):
+        with mock.patch.object(services, "hapus_kredensial") as hapus:
+            for response in (self.client.get(self.url), self.client.post(self.url)):
+                self.assertEqual(response.status_code, 302)
+                self.assertTrue(response["Location"].startswith(reverse("accounts:masuk")))
+        hapus.assert_not_called()
+        self.assert_tidak_terhapus()
+
+    @HAPUS_AKTIF
+    def test_anonim_ditolak_view_walau_penjaga_login_terlewati(self):
+        """Lapis kedua: view sendiri menolak pengguna anonim (tidak bergantung pada middleware login)."""
+        request = RequestFactory().post(self.url)
+        request.user = AnonymousUser()
+        with self.assertRaises(PermissionDenied):
+            HapusKredensialView.as_view()(request, pk=self.kredensial.pk)
+        self.assert_tidak_terhapus()
+
+    @HAPUS_AKTIF
+    def test_login_tanpa_izin_403(self):
+        """Pengguna login Google biasa (bukan staff, tanpa izin) maupun staff tanpa izin: ditolak."""
+        for nama, kwargs in (("biasa", {}), ("staf", {"is_staff": True})):
+            with self.subTest(nama):
+                user = get_user_model().objects.create_user(nama, password="x", **kwargs)
+                self.client.force_login(user)
+                self.assertFalse(services.boleh_menghapus(user))
+                self.assert_ditolak(403)
+
+    @HAPUS_AKTIF
+    def test_izin_lewat_grup_berlaku(self):
+        grup = Group.objects.create(name="Penghapus kredensial (uji)")
+        grup.permissions.add(izin_hapus())
+        user = get_user_model().objects.create_user("anggota", password="x")
+        user.groups.add(grup)
+        self.client.force_login(user)
+        self.assertContains(self.client.get(self.url), "Ya, hapus permanen")
+
+    @HAPUS_AKTIF
+    def test_pengguna_nonaktif_atau_anonim_tidak_boleh(self):
+        self.assertFalse(services.boleh_menghapus(penghapus("nonaktif", is_active=False)))
+        self.assertFalse(services.boleh_menghapus(AnonymousUser()))
+        self.assertFalse(services.boleh_menghapus(None))
+
+    @HAPUS_AKTIF
+    def test_berizin_tetap_wajib_csrf_dan_status_final_tetap_ditolak(self):
+        klien = Client(enforce_csrf_checks=True)
+        klien.force_login(penghapus())
+        self.assertEqual(klien.post(self.url).status_code, 403)
+        self.assert_tidak_terhapus()
+        Kredensial.objects.filter(pk=self.kredensial.pk).update(status=StatusKredensial.COMPLETED)
+        self.client.force_login(penghapus("lain"))
+        self.assertRedirects(
+            self.client.post(self.url), reverse("kredensial:detail", args=[self.kredensial.pk]), fetch_redirect_response=False
+        )
+        self.assert_tidak_terhapus()
+
+
+class KonflikKonkurensiHapusTests(SDMTestMixin, TestCase):
+    """Penanganan galat database saat hapus (simulasi SQLSTATE; perilaku nyata PostgreSQL di test_hapus_konkurensi)."""
+
+    def test_deadlock_dan_serialization_failure_menjadi_pesan_coba_lagi(self):
+        sebelum = {m.__name__: m.objects.count() for m in MODEL_PENDUKUNG}
+        for kode in ("40P01", "40001"):
+            with self.subTest(sqlstate=kode):
+                with mock.patch.object(services, "_hapus_isian_dan_jejak", side_effect=galat_db(kode)):
+                    with self.assertLogs("apps.kredensial.services", level="WARNING") as log:
+                        with self.assertRaisesMessage(services.KredensialTidakBisaDihapus, "Silakan coba lagi"):
+                            services.hapus_kredensial(self.kredensial.pk)
+                self.assertIn(f"SQLSTATE {kode}", "".join(log.output))  # deadlock tidak disembunyikan
+                self.assertTrue(Kredensial.objects.filter(pk=self.kredensial.pk).exists())
+                self.assertEqual({m.__name__: m.objects.count() for m in MODEL_PENDUKUNG}, sebelum)
+
+    def test_galat_database_lain_tidak_dianggap_konflik(self):
+        for kode in (None, "XX000", "23503", "53300"):
+            with self.subTest(sqlstate=kode):
+                galat = galat_db(kode) if kode else DatabaseError("galat lain")
+                with mock.patch.object(services, "_hapus_isian_dan_jejak", side_effect=galat):
+                    with self.assertRaises(DatabaseError) as ctx:
+                        services.hapus_kredensial(self.kredensial.pk)
+                self.assertIs(ctx.exception, galat)  # diteruskan apa adanya, bukan "coba lagi"
+                self.assertTrue(Kredensial.objects.filter(pk=self.kredensial.pk).exists())
+
+    @HAPUS_AKTIF
+    def test_view_konflik_redirect_dengan_pesan_bukan_500(self):
+        self.client.force_login(penghapus())
+        url = reverse("kredensial:hapus", args=[self.kredensial.pk])
+        with mock.patch.object(services, "_hapus_isian_dan_jejak", side_effect=galat_db("40P01")):
+            response = self.client.post(url, follow=True)
+        self.assertEqual(response.redirect_chain, [(reverse("kredensial:detail", args=[self.kredensial.pk]), 302)])
+        self.assertTrue(any("Silakan coba lagi" in m for m in pesan(response)))
+        self.assertTrue(Kredensial.objects.filter(pk=self.kredensial.pk).exists())

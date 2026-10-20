@@ -63,6 +63,9 @@ class GenerateExportView(View):
         except services.ExportDitolak as exc:
             messages.error(request, f"{exc} Alasan: " + " ".join(exc.alasan))
             return _kembali(request, kredensial)
+        except services.KredensialSudahDihapus as exc:  # halaman kredensial sudah tidak ada: kembali ke dashboard
+            messages.warning(request, str(exc))
+            return redirect("kredensial:dashboard")
         except services.ExportError as exc:
             messages.error(request, str(exc))
             return _kembali(request, kredensial)

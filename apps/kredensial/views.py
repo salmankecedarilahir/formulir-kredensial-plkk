@@ -1,7 +1,7 @@
 from datetime import date
 
-from django.conf import settings
 from django.contrib import messages
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.core.paginator import Paginator
 from django.db.models import Count, Exists, OuterRef
@@ -47,8 +47,9 @@ class DashboardView(TemplateView):
         halaman = Paginator(Kredensial.objects.annotate(pernah_export=pernah_export), JUMLAH_PER_HALAMAN_DASHBOARD).get_page(
             self.request.GET.get("page")
         )
+        boleh_hapus = services.boleh_menghapus(self.request.user)
         for k in halaman:
-            k.bisa_dihapus = settings.HAPUS_KREDENSIAL_AKTIF and k.status in services.STATUS_BISA_DIHAPUS and not k.pernah_export
+            k.bisa_dihapus = boleh_hapus and k.status in services.STATUS_BISA_DIHAPUS and not k.pernah_export
         jumlah_per_status = dict(
             Kredensial.objects.values_list("status").annotate(jumlah=Count("pk")).order_by()
         )
@@ -71,9 +72,12 @@ class HapusKredensialView(View):
     template_name = "kredensial/hapus_konfirmasi.html"
 
     def dispatch(self, request, *args, **kwargs):
-        # Saklar server-side (GET dan POST): bukan sekadar menyembunyikan tombol. Default mati.
-        if not settings.HAPUS_KREDENSIAL_AKTIF:
+        # Diperiksa di server untuk GET dan POST (bukan sekadar menyembunyikan tombol). Saklar efektif mati (default,
+        # atau tanpa login) -> 404; login tetapi tanpa izin hapus -> 403.
+        if not services.hapus_aktif():
             raise Http404("Fitur hapus kredensial tidak aktif.")
+        if not services.boleh_menghapus(request.user):
+            raise PermissionDenied("Tidak memiliki izin menghapus kredensial.")
         return super().dispatch(request, *args, **kwargs)
 
     def get(self, request, pk):
@@ -91,7 +95,7 @@ class HapusKredensialView(View):
     def post(self, request, pk):
         _ambil_kredensial(pk)  # 404 bila tidak ada
         try:
-            ringkasan = services.hapus_kredensial(pk)
+            ringkasan = services.hapus_kredensial(pk, oleh=request.user)
         except services.KredensialTidakBisaDihapus as exc:
             messages.error(request, str(exc))
             return redirect("kredensial:detail", pk=pk)

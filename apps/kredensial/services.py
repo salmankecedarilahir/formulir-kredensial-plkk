@@ -2,11 +2,13 @@
 
 import logging
 
-from django.db import IntegrityError, models, transaction
+from django.conf import settings
+from django.db import DatabaseError, IntegrityError, models, transaction
 from django.db.models import ProtectedError
 from django.utils import timezone
 
 from apps.aspek_lainnya.models import AspekLainnya, LogAspekLainnya
+from apps.core.konkurensi import PESAN_KONFLIK, konflik_konkurensi, sqlstate
 from apps.documents.models import Dokumen, HasilEkstraksi, VerifikasiDokumen
 from apps.export_pdf.models import ExportPDF
 from apps.sarpras.models import AspekSarpras, LogSarpras
@@ -147,6 +149,31 @@ class KredensialTidakBisaDihapus(KredensialError):
     pass
 
 
+# Izin bawaan Django untuk model Kredensial (dibuat otomatis oleh migrate; tanpa migration baru). Tidak ada pengguna
+# yang memilikinya secara default (pengguna login Google dibuat tanpa izin): siapa yang boleh menghapus adalah
+# keputusan pemilik project dan diberikan eksplisit per pengguna/grup.
+IZIN_HAPUS_KREDENSIAL = "kredensial.delete_kredensial"
+
+
+def hapus_aktif():
+    """Saklar EFEKTIF fitur hapus: HAPUS_KREDENSIAL_AKTIF hanya berlaku bila login wajib (AUTH_WAJIB).
+
+    Tanpa login (mode demo) siapa pun dapat membuka aplikasi, jadi hapus permanen selalu mati walau saklarnya diisi.
+    """
+    return bool(settings.HAPUS_KREDENSIAL_AKTIF and settings.AUTH_WAJIB)
+
+
+def boleh_menghapus(user):
+    """Pengguna ini boleh menghapus kredensial (saklar efektif aktif + login aktif + izin eksplisit). Default: tidak."""
+    return bool(
+        hapus_aktif()
+        and user is not None
+        and user.is_authenticated
+        and user.is_active
+        and user.has_perm(IZIN_HAPUS_KREDENSIAL)
+    )
+
+
 def alasan_tidak_bisa_dihapus(kredensial):
     """Alasan (teks untuk admin) kredensial tidak boleh dihapus, atau None bila boleh."""
     if kredensial.status not in STATUS_BISA_DIHAPUS:
@@ -208,14 +235,37 @@ def _hapus_file_setelah_commit(nama_berkas):
             logger.error("File dokumen kredensial yang dihapus tidak dapat dihapus dari storage (%s): %s", type(exc).__name__, nama)
 
 
-def hapus_kredensial(kredensial_id):
+def hapus_kredensial(kredensial_id, *, oleh=None):
     """Hapus PERMANEN satu kredensial yang belum final beserta seluruh isian, dokumen, dan file-nya.
 
     Syarat (diperiksa ulang di dalam transaksi): status Draft / Sedang diisi dan belum pernah dibuat PDF resmi.
     Semua baris dihapus dalam satu transaksi (gagal -> tidak ada yang terhapus). File di storage baru dihapus
     SETELAH commit, sehingga baris database tidak pernah menunjuk file yang sudah hilang. Mengembalikan ringkasan
-    untuk pesan ke admin: {"nama", "periode", "jumlah_dokumen"}.
+    untuk pesan ke admin: {"nama", "periode", "jumlah_dokumen"}. Hak akses diperiksa pemanggil (`boleh_menghapus`).
+
+    Konflik konkurensi PostgreSQL (deadlock / serialization failure, mis. bersamaan dengan edit Sarpras atau upload
+    dokumen pengganti yang mengunci baris anak) -> transaksi rollback penuh (tidak ada baris maupun file yang terhapus)
+    lalu KredensialTidakBisaDihapus dengan pesan "coba lagi". Tanpa retry otomatis. Galat database lain diteruskan.
     """
+    try:
+        ringkasan, kode, status_awal = _hapus_dalam_transaksi(kredensial_id)
+    except DatabaseError as exc:
+        if not konflik_konkurensi(exc):
+            raise
+        logger.warning(
+            "Hapus kredensial %s dibatalkan: konflik konkurensi database (SQLSTATE %s); transaksi di-rollback, "
+            "tidak ada data atau file yang dihapus.",
+            kredensial_id, sqlstate(exc),
+        )
+        raise KredensialTidakBisaDihapus(PESAN_KONFLIK) from exc
+    logger.info(
+        "Kredensial %s (%s, status %s) dihapus permanen beserta %d dokumen oleh user id %s.",
+        kredensial_id, kode, status_awal, ringkasan["jumlah_dokumen"], getattr(oleh, "pk", None),
+    )
+    return ringkasan
+
+
+def _hapus_dalam_transaksi(kredensial_id):
     with transaction.atomic():
         try:
             kredensial = Kredensial.objects.select_for_update().get(pk=kredensial_id)
@@ -239,8 +289,4 @@ def hapus_kredensial(kredensial_id):
                 "Kredensial tidak dapat dihapus karena masih memiliki data terkait (mungkin PDF resmi baru saja dibuat)."
             ) from None
         transaction.on_commit(lambda: _hapus_file_setelah_commit(nama_berkas))
-
-    logger.info(
-        "Kredensial %s (%s, status %s) dihapus permanen beserta %d dokumen.", kredensial_id, kode, status_awal, ringkasan["jumlah_dokumen"]
-    )
-    return ringkasan
+    return ringkasan, kode, status_awal
