@@ -1,9 +1,11 @@
 from datetime import date
 
+from django.conf import settings
 from django.contrib import messages
 from django.db import transaction
 from django.core.paginator import Paginator
-from django.db.models import Count
+from django.db.models import Count, Exists, OuterRef
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views import View
@@ -21,6 +23,7 @@ from apps.sarpras import services as sarpras_services
 from apps.sarpras.models import AspekSarpras
 from apps.sdm import services as sdm_services
 from apps.export_pdf import services as export_services
+from apps.export_pdf.models import ExportPDF
 
 from apps.scoring import kredensial as aturan_kredensial
 
@@ -40,6 +43,12 @@ class DashboardView(TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        pernah_export = Exists(ExportPDF.objects.filter(kredensial=OuterRef("pk")))
+        halaman = Paginator(Kredensial.objects.annotate(pernah_export=pernah_export), JUMLAH_PER_HALAMAN_DASHBOARD).get_page(
+            self.request.GET.get("page")
+        )
+        for k in halaman:
+            k.bisa_dihapus = settings.HAPUS_KREDENSIAL_AKTIF and k.status in services.STATUS_BISA_DIHAPUS and not k.pernah_export
         jumlah_per_status = dict(
             Kredensial.objects.values_list("status").annotate(jumlah=Count("pk")).order_by()
         )
@@ -51,9 +60,46 @@ class DashboardView(TemplateView):
                 (label, jumlah_per_status.get(value, 0)) for value, label in StatusKredensial.choices
             ],
             # Nama/kode yang ditampilkan berasal dari snapshot saat kredensial dibuat.
-            kredensial_terbaru=Paginator(Kredensial.objects.all(), JUMLAH_PER_HALAMAN_DASHBOARD).get_page(self.request.GET.get("page")),
+            kredensial_terbaru=halaman,
         )
         return context
+
+
+class HapusKredensialView(View):
+    """Hapus permanen kredensial yang belum final: GET = halaman konfirmasi, POST = hapus lalu kembali ke dashboard."""
+
+    template_name = "kredensial/hapus_konfirmasi.html"
+
+    def dispatch(self, request, *args, **kwargs):
+        # Saklar server-side (GET dan POST): bukan sekadar menyembunyikan tombol. Default mati.
+        if not settings.HAPUS_KREDENSIAL_AKTIF:
+            raise Http404("Fitur hapus kredensial tidak aktif.")
+        return super().dispatch(request, *args, **kwargs)
+
+    def get(self, request, pk):
+        kredensial = _ambil_kredensial(pk)
+        return render(
+            request,
+            self.template_name,
+            {
+                "kredensial": kredensial,
+                "alasan_tolak": services.alasan_tidak_bisa_dihapus(kredensial),
+                "jumlah_dokumen": Dokumen.objects.filter(kredensial=kredensial).count(),
+            },
+        )
+
+    def post(self, request, pk):
+        _ambil_kredensial(pk)  # 404 bila tidak ada
+        try:
+            ringkasan = services.hapus_kredensial(pk)
+        except services.KredensialTidakBisaDihapus as exc:
+            messages.error(request, str(exc))
+            return redirect("kredensial:detail", pk=pk)
+        except services.KredensialError as exc:
+            messages.warning(request, str(exc))
+            return redirect("kredensial:dashboard")
+        messages.success(request, f"Kredensial {ringkasan['nama']} periode {ringkasan['periode']} berhasil dihapus.")
+        return redirect("kredensial:dashboard")
 
 
 class KredensialBaruView(FormView):

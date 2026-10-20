@@ -200,6 +200,11 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 KREDENSIAL_IZINKAN_BELUM_DIVERIFIKASI = env_bool("KREDENSIAL_IZINKAN_BELUM_DIVERIFIKASI", default=True)
 
+# Hapus permanen kredensial (Draft / Sedang diisi tanpa PDF resmi). Tidak dapat dibatalkan dan ikut menghapus file di storage,
+# jadi DEFAULT MATI: hanya aktif bila HAPUS_KREDENSIAL_AKTIF diisi 1/true/yes/on secara eksplisit. Saat mati, halaman
+# konfirmasi dan POST hapus menjawab 404 (diperiksa di server) dan tombol di dashboard tidak tampil.
+HAPUS_KREDENSIAL_AKTIF = env_bool("HAPUS_KREDENSIAL_AKTIF", default=False)
+
 
 # ---------------------------------------------------------------------------
 # Penyimpanan dokumen (upload, PDF hasil generate, PDF bertanda tangan)

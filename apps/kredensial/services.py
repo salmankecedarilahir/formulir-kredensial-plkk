@@ -1,13 +1,20 @@
 """Aturan bisnis kredensial yang dipisahkan dari view/template agar mudah diuji."""
 
-from django.db import IntegrityError, transaction
+import logging
+
+from django.db import IntegrityError, models, transaction
+from django.db.models import ProtectedError
 from django.utils import timezone
 
-from apps.aspek_lainnya.models import AspekLainnya
-from apps.sarpras.models import AspekSarpras
-from apps.sdm.models import AspekSDM
+from apps.aspek_lainnya.models import AspekLainnya, LogAspekLainnya
+from apps.documents.models import Dokumen, HasilEkstraksi, VerifikasiDokumen
+from apps.export_pdf.models import ExportPDF
+from apps.sarpras.models import AspekSarpras, LogSarpras
+from apps.sdm.models import AspekSDM, DokterTerverifikasi, KandidatDokter, LogDaftarDokter, VerifikasiDaftarDokter
 
 from .models import AspekLegalitas, IdentitasPemilik, IdentitasPLKK, Kredensial, StatusKredensial
+
+logger = logging.getLogger(__name__)
 
 
 class KredensialError(Exception):
@@ -127,3 +134,113 @@ def tandai_data_berubah(kredensial):
     if diubah:
         kredensial.status = StatusKredensial.IN_PROGRESS
     return bool(diubah)
+
+
+# Hanya kredensial yang belum final yang boleh dihapus. Yang sudah pernah dibuat PDF resminya (ExportPDF) TIDAK
+# pernah boleh dihapus, termasuk yang kembali ke "Sedang diisi" karena diedit setelah PDF dibuat: arsip PDF resmi
+# dan PDF bertanda tangan adalah catatan yang harus tetap ada.
+STATUS_BISA_DIHAPUS = frozenset({StatusKredensial.DRAFT, StatusKredensial.IN_PROGRESS})
+PESAN_SUDAH_ADA_PDF = "Kredensial ini sudah pernah dibuat PDF resminya sehingga arsipnya tidak dapat dihapus."
+
+
+class KredensialTidakBisaDihapus(KredensialError):
+    pass
+
+
+def alasan_tidak_bisa_dihapus(kredensial):
+    """Alasan (teks untuk admin) kredensial tidak boleh dihapus, atau None bila boleh."""
+    if kredensial.status not in STATUS_BISA_DIHAPUS:
+        return (
+            f"Kredensial berstatus {kredensial.get_status_display()} sehingga tidak dapat dihapus. "
+            "Hanya kredensial berstatus Draft atau Sedang diisi yang boleh dihapus."
+        )
+    if ExportPDF.objects.filter(kredensial=kredensial).exists():
+        return PESAN_SUDAH_ADA_PDF
+    return None
+
+
+def _hapus(queryset):
+    """Hapus baris, termasuk model append-only (`AppendOnlyQuerySet.delete` menolak, QuerySet dasar tidak).
+
+    Jalur ini HANYA dipanggil dari `hapus_kredensial` setelah kredensialnya dipastikan belum final dan belum punya
+    PDF resmi; tidak ada kode lain yang boleh memakainya.
+    """
+    models.QuerySet.delete(queryset)
+
+
+def _hapus_saling_acuan(queryset, kolom):
+    """Hapus baris yang saling mengacu lewat FK ke tabel sendiri (PROTECT): yang tidak diacu siapa pun dahulu."""
+    while queryset.exists():
+        diacu = queryset.exclude(**{f"{kolom}__isnull": True}).values(kolom)
+        yang_bebas = queryset.exclude(pk__in=diacu)
+        if not yang_bebas.exists():
+            raise KredensialTidakBisaDihapus("Data kredensial saling mengacu sehingga tidak dapat dihapus.")
+        _hapus(yang_bebas)
+
+
+def _hapus_isian_dan_jejak(kredensial):
+    """Hapus semua baris yang melindungi (PROTECT) kredensial, dari yang paling bergantung ke yang paling dasar.
+
+    Baris dengan CASCADE (identitas, legalitas, SDM, Sarpras, Aspek Lainnya) ikut terhapus bersama kredensial.
+    """
+    # Alur daftar dokter lama: AspekSDM mengacu snapshot verifikasi, jadi harus lebih dulu.
+    _hapus(AspekSDM.objects.filter(kredensial=kredensial))
+    _hapus(LogDaftarDokter.objects.filter(kredensial=kredensial))
+    _hapus(DokterTerverifikasi.objects.filter(verifikasi__kredensial=kredensial))
+    _hapus_saling_acuan(VerifikasiDaftarDokter.objects.filter(kredensial=kredensial), "berdasarkan")
+    _hapus_saling_acuan(KandidatDokter.objects.filter(kredensial=kredensial), "digabung_ke")
+    # Jejak simpan draft.
+    _hapus(LogSarpras.objects.filter(kredensial=kredensial))
+    _hapus(LogAspekLainnya.objects.filter(kredensial=kredensial))
+    # Dokumen: verifikasi dan hasil ekstraksi saling melindungi, jadi dihapus eksplisit dahulu.
+    _hapus(VerifikasiDokumen.objects.filter(dokumen__kredensial=kredensial))
+    _hapus(HasilEkstraksi.objects.filter(dokumen__kredensial=kredensial))
+    _hapus_saling_acuan(Dokumen.objects.filter(kredensial=kredensial), "menggantikan")
+
+
+def _hapus_file_setelah_commit(nama_berkas):
+    """Hapus file dokumen di storage. Dipanggil setelah transaksi database berhasil; gagal hanya dicatat."""
+    storage = Dokumen._meta.get_field("file").storage
+    for nama in nama_berkas:
+        try:
+            storage.delete(nama)
+        except OSError as exc:
+            logger.error("File dokumen kredensial yang dihapus tidak dapat dihapus dari storage (%s): %s", type(exc).__name__, nama)
+
+
+def hapus_kredensial(kredensial_id):
+    """Hapus PERMANEN satu kredensial yang belum final beserta seluruh isian, dokumen, dan file-nya.
+
+    Syarat (diperiksa ulang di dalam transaksi): status Draft / Sedang diisi dan belum pernah dibuat PDF resmi.
+    Semua baris dihapus dalam satu transaksi (gagal -> tidak ada yang terhapus). File di storage baru dihapus
+    SETELAH commit, sehingga baris database tidak pernah menunjuk file yang sudah hilang. Mengembalikan ringkasan
+    untuk pesan ke admin: {"nama", "periode", "jumlah_dokumen"}.
+    """
+    with transaction.atomic():
+        try:
+            kredensial = Kredensial.objects.select_for_update().get(pk=kredensial_id)
+        except Kredensial.DoesNotExist:
+            raise KredensialError("Kredensial tidak ditemukan atau sudah dihapus.") from None
+        alasan = alasan_tidak_bisa_dihapus(kredensial)
+        if alasan:
+            raise KredensialTidakBisaDihapus(alasan)
+
+        nama_berkas = [nama for nama in Dokumen.objects.filter(kredensial=kredensial).values_list("file", flat=True) if nama]
+        ringkasan = {"nama": kredensial.nama_faskes_snapshot, "periode": kredensial.periode, "jumlah_dokumen": len(nama_berkas)}
+        status_awal = kredensial.status
+        kode = kredensial.kode_faskes_snapshot
+        try:
+            _hapus_isian_dan_jejak(kredensial)
+            kredensial.delete()
+        except ProtectedError as exc:
+            # Mis. PDF resmi dibuat bersamaan, atau relasi baru yang belum ditangani di sini.
+            logger.error("Kredensial %s tidak dapat dihapus: masih dirujuk model %s.", kredensial_id, sorted({type(o).__name__ for o in exc.protected_objects}))
+            raise KredensialTidakBisaDihapus(
+                "Kredensial tidak dapat dihapus karena masih memiliki data terkait (mungkin PDF resmi baru saja dibuat)."
+            ) from None
+        transaction.on_commit(lambda: _hapus_file_setelah_commit(nama_berkas))
+
+    logger.info(
+        "Kredensial %s (%s, status %s) dihapus permanen beserta %d dokumen.", kredensial_id, kode, status_awal, ringkasan["jumlah_dokumen"]
+    )
+    return ringkasan
