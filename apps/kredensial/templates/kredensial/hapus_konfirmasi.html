@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block title %}Hapus Kredensial{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Hapus Kredensial</h1>
+    <p class="muted">{{ kredensial.nama_faskes_snapshot }} &middot; {{ kredensial.kode_faskes_snapshot }} &middot; periode {{ kredensial.periode }}</p>
+  </div>
+  <span class="badge badge--{{ kredensial.status|lower }}">{{ kredensial.get_status_display }}</span>
+</div>
+
+<section class="card">
+  {% if alasan_tolak %}
+    <div class="alert alert--warning" role="status">{{ alasan_tolak }}</div>
+    <div class="form-actions form-actions--kiri">
+      <a class="btn btn--ghost" href="{% url 'kredensial:dashboard' %}">Kembali ke dashboard</a>
+      <a class="btn btn--ghost" href="{% url 'kredensial:detail' kredensial.pk %}">Buka kredensial</a>
+    </div>
+  {% else %}
+    <div class="alert alert--error" role="alert">
+      Penghapusan bersifat <strong>permanen dan tidak dapat dibatalkan</strong>.
+    </div>
+    <p>Yang akan dihapus:</p>
+    <ul>
+      <li>Identitas, jawaban Legalitas, SDM, Sarana Prasarana, dan Aspek Lainnya yang sudah diisi.</li>
+      <li>{{ jumlah_dokumen }} dokumen yang diupload beserta hasil ekstraksinya.</li>
+      <li>Riwayat simpan draft kredensial ini.</li>
+    </ul>
+    <p class="muted">Setelah dihapus, faskes dan periode yang sama dapat dibuat kembali sebagai kredensial baru.</p>
+    <form method="post" data-sekali>
+      {% csrf_token %}
+      <div class="form-actions form-actions--kiri">
+        <button type="submit" class="btn btn--danger-solid">Ya, hapus permanen</button>
+        <a class="btn btn--ghost" href="{% url 'kredensial:dashboard' %}">Batal</a>
+      </div>
+    </form>
+  {% endif %}
+</section>
+{% endblock %}

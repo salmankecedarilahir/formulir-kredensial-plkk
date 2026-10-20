@@ -65,6 +65,9 @@ code { background: #eef2f6; padding: .1rem .3rem; border-radius: 4px; font-size:
 .btn--primary { background: var(--primary); color: #fff; }
 .btn--primary:hover { background: var(--primary-dark); }
 .btn--ghost { background: transparent; color: var(--primary); border-color: var(--border); }
+.btn--danger { background: transparent; color: var(--error); border-color: #fda29b; }
+.btn--danger:hover { background: var(--error-bg); }
+.btn--danger-solid { background: var(--error); color: #fff; }
 .btn--sm { padding: .3rem .7rem; font-size: .85rem; }
 .btn--block { width: 100%; }
 
@@ -306,6 +309,7 @@ input[type="file"]::file-selector-button {
     padding: .45rem 0; border-bottom: 1px dashed var(--border); min-width: 0 !important; width: auto !important;
   }
   .table--stack td:last-child { border-bottom: 0; }
+  .table--stack td:empty { display: none; }
   /* Isi sel selalu di kolom kanan (di bawah satu sama lain bila lebih dari satu elemen); label di kolom kiri. */
   .table--stack td > * { grid-column: 2; min-width: 0; }
   .table--stack td > br { display: none; }
