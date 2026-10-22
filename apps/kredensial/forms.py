@@ -1,7 +1,9 @@
 from django import forms
 from django.core.exceptions import ValidationError
+from django.urls import reverse
 from django.utils import timezone
 
+from apps.faskes import klasifikasi
 from apps.faskes.models import Faskes, KantorCabang, Wilayah, nama_faskes_ganda
 
 from . import legalitas
@@ -26,13 +28,27 @@ class FaskesChoiceField(forms.ModelChoiceField):
 
 
 class FaskesSelect(forms.Select):
-    """Select faskes yang menyertakan kode faskes pada atribut data-kode tiap opsi."""
+    """Select faskes yang menyertakan kode faskes pada atribut data-kode tiap opsi.
+
+    Saklar klasifikasi hidup: juga jenis faskes (data-jenis-label, data-terverifikasi, data-keterangan) dan, hanya bila
+    `boleh_klasifikasi`, data-url-klasifikasi; sama dengan isi API dropdown (halaman dikirim ulang karena galat validasi).
+    Atribut ini hanya tampilan: boleh/tidaknya membuat kredensial dan mengklasifikasi selalu diputuskan server.
+    """
+
+    boleh_klasifikasi = False
 
     def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
         option = super().create_option(name, value, label, selected, index, subindex, attrs)
         instance = getattr(value, "instance", None)
         if instance is not None:
             option["attrs"]["data-kode"] = instance.kode_faskes
+            if klasifikasi.fitur_aktif():
+                info = klasifikasi.info_jenis(instance)
+                option["attrs"]["data-jenis-label"] = info["jenis_label"]
+                option["attrs"]["data-terverifikasi"] = "1" if info["terverifikasi"] else "0"
+                option["attrs"]["data-keterangan"] = info["keterangan"]
+                if self.boleh_klasifikasi:
+                    option["attrs"]["data-url-klasifikasi"] = reverse("faskes:klasifikasi", args=[instance.pk])
         return option
 
 
@@ -46,7 +62,9 @@ class KredensialBaruForm(forms.Form):
     Kode faskes bukan input bebas: nilainya selalu diambil dari master faskes yang dipilih. Field `kode_faskes`
     hanya untuk verifikasi (dikirim oleh halaman, readonly); bila terisi dan tidak sama dengan kode faskes
     terpilih, form ditolak.
-    Hanya faskes yang eligible untuk Kredensial PLKK Rumah Sakit yang dapat dipilih.
+    Hanya faskes yang eligible untuk Kredensial PLKK Rumah Sakit yang dapat dipilih (saklar KLASIFIKASI_FASKES_AKTIF
+    mati). Saklar hidup: semua faskes tampil dengan jenisnya, dan hanya jenis yang terverifikasi dengan formulir
+    tersedia yang lolos validasi (apps.faskes.klasifikasi).
     """
 
     wilayah = forms.ModelChoiceField(
@@ -79,8 +97,9 @@ class KredensialBaruForm(forms.Form):
     # Diisi bila faskes + periode sudah memiliki kredensial (untuk tautan di template).
     kredensial_ada = None
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, boleh_klasifikasi=False, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["faskes"].widget.boleh_klasifikasi = boleh_klasifikasi
         self.fields["periode"].initial = timezone.localdate().year
 
         if self.is_bound:
@@ -97,7 +116,7 @@ class KredensialBaruForm(forms.Form):
             self.fields["kantor"].queryset = KantorCabang.objects.filter(wilayah_id=int(wilayah_id)).order_by("nama")
             if _id_valid(kantor_id):
                 di_kantor = Faskes.objects.filter(wilayah_id=int(wilayah_id), kantor_id=int(kantor_id))
-                self.fields["faskes"].queryset = di_kantor.eligible_kredensial_rs().order_by("nama_faskes", "kode_faskes")
+                self.fields["faskes"].queryset = di_kantor.pilihan_kredensial().order_by("nama_faskes", "kode_faskes")
                 # Duplikat nama dihitung dari seluruh master AKTIF wilayah (tanpa faskes legacy yang tidak
                 # ditampilkan) agar label tidak berubah-ubah karena klasifikasi faskes lain atau pemilihan kantor.
                 self.fields["faskes"].nama_ganda = nama_faskes_ganda(
@@ -125,6 +144,13 @@ class KredensialBaruForm(forms.Form):
         if faskes and kode and kode != faskes.kode_faskes:
             self.add_error("kode_faskes", "Kode faskes tidak sesuai dengan faskes yang dipilih.")
             return cleaned
+        if faskes and klasifikasi.fitur_aktif():
+            # Dropdown menampilkan semua jenis; jenis yang belum diverifikasi / belum punya formulir ditolak di sini
+            # (dan sekali lagi di services.buat_kredensial dengan baris faskes terkunci).
+            alasan = klasifikasi.alasan_tidak_bisa_dibuat(faskes)
+            if alasan:
+                self.add_error("faskes", alasan)
+                return cleaned
 
         if faskes and periode:
             ada = Kredensial.objects.filter(faskes=faskes, periode=periode).order_by("-versi").first()

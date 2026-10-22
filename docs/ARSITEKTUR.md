@@ -383,6 +383,40 @@ berstatus `BELUM_DIVERIFIKASI`** (termasuk 39 yang namanya bukan rumah sakit); k
   dropdown membawa kode bila nama dipakai lebih dari satu faskes, dihitung dari **seluruh** master
   wilayah agar label tidak berubah karena klasifikasi faskes lain.
 
+### 10a. Jenis faskes (fondasi multi-form RS / PLKK Pratama)
+
+`Faskes.jenis_faskes`: `RUMAH_SAKIT`, `KLINIK`, `PUSKESMAS`, `BALAI_PENGOBATAN`, `PRAKTIK_DOKTER_BERSAMA`, `LAINNYA`,
+`BELUM_DIVERIFIKASI` (default). Migrasi `faskes.0005` **tidak** memetakan `scope_rumah_sakit` ke jenis: scope lama
+tidak punya bukti verifikasi yang dapat ditelusuri (`manage.py laporan_klasifikasi_faskes`, read-only). Tidak ada
+klasifikasi dari nama/kode.
+
+- **Pemetaan formulir** (`apps/faskes/klasifikasi.py`): RUMAH_SAKIT → RS; KLINIK/PUSKESMAS → PRATAMA (belum tersedia);
+  jenis lain belum memiliki formulir; saat saklar hidup, BELUM_DIVERIFIKASI wajib diklasifikasikan dulu.
+- **Saklar `KLASIFIKASI_FASKES_AKTIF`** (default mati): saat mati, jenis BELUM_DIVERIFIKASI dan RUMAH_SAKIT
+  mengikuti aturan legacy `scope_eligible`: scope RUMAH_SAKIT diizinkan, NON_RUMAH_SAKIT ditolak, dan scope
+  BELUM_DIVERIFIKASI mengikuti `KREDENSIAL_IZINKAN_BELUM_DIVERIFIKASI`. Saat hidup, `jenis_faskes` menjadi penentu,
+  bukan scope: jenis RUMAH_SAKIT memakai formulir RS meskipun scope NON_RUMAH_SAKIT; jenis BELUM_DIVERIFIKASI ditolak.
+  Dropdown menampilkan semua faskes master aktif + jenisnya; kredensial hanya dibuat bila formulir jenis itu
+  tersedia (form, `buat_kredensial` dengan baris faskes terkunci, dan `Kredensial.clean`).
+- **Jenis non-RS definitif** (`JENIS_BUKAN_RS`: Klinik, Puskesmas, Balai pengobatan, Praktik dokter bersama, Lainnya)
+  **tidak pernah** memakai formulir RS, saklar hidup maupun mati dan apa pun `scope_rumah_sakit`-nya (scope dapat
+  berubah terpisah, mis. direset ke Belum diverifikasi). Saklar mati: faskes ini juga disembunyikan dari dropdown.
+  `buat_kredensial` selalu membaca ulang faskes dari database dengan kunci baris, jadi objek basi tidak dapat
+  melewati guard.
+- **Batas guard**: `Kredensial.objects.create(...)` langsung (tanpa service) tidak melewati guard, sama seperti
+  aturan scope sebelumnya; seluruh jalur aplikasi (view, `seed_demo`) memakai `buat_kredensial` (dijaga test).
+- **Otorisasi perubahan (default deny)**: saklar hidup **dan** `AUTH_WAJIB=True` **dan** pengguna login aktif **dan**
+  izin `faskes.klasifikasi_jenis_faskes` (superuser aktif lolos `has_perm`). Mode demo tanpa login: selalu ditolak
+  (halaman 404). Diperiksa di view (GET/POST) dan ulang di dalam transaksi.
+- **Halaman** `/faskes/<id>/klasifikasi/`: alasan wajib, dasar verifikasi opsional, penanda versi (jenis + id log
+  terakhir) untuk menolak form basi (409). Baris faskes dikunci `SELECT ... FOR UPDATE`.
+- **Selaras scope**: RUMAH_SAKIT → scope RUMAH_SAKIT; jenis pasti lain → NON_RUMAH_SAKIT, agar klinik/puskesmas yang
+  sudah diverifikasi tidak dapat memakai form RS lewat alur lama bila saklar dimatikan.
+- **Audit** `LogKlasifikasiFaskes` (append-only): faskes + snapshot kode/nama, jenis & scope sebelum/sesudah, alasan,
+  dasar verifikasi, petugas (`request.user`, FK PROTECT + snapshot username/email), asal, waktu. CHECK constraint
+  menolak jenis sesudah = belum diverifikasi / tidak berubah, alasan atau aktor kosong.
+- Kredensial yang sudah ada tidak disentuh oleh klasifikasi.
+
 ## 11. Snapshot historis faskes pada kredensial
 
 Kredensial adalah dokumen historis. `Kredensial` menyimpan referensi `faskes` (ke master)

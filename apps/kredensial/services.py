@@ -11,6 +11,8 @@ from apps.aspek_lainnya.models import AspekLainnya, LogAspekLainnya
 from apps.core.konkurensi import PESAN_KONFLIK, konflik_konkurensi, sqlstate
 from apps.documents.models import Dokumen, HasilEkstraksi, VerifikasiDokumen
 from apps.export_pdf.models import ExportPDF
+from apps.faskes import klasifikasi
+from apps.faskes.models import Faskes
 from apps.sarpras.models import AspekSarpras, LogSarpras
 from apps.sdm.models import AspekSDM, DokterTerverifikasi, KandidatDokter, LogDaftarDokter, VerifikasiDaftarDokter
 
@@ -49,12 +51,17 @@ def buat_kredensial(*, faskes, periode, dibuat_oleh=None):
 
     Menolak faskes yang ditandai bukan rumah sakit, dan faskes + periode yang
     sudah memiliki kredensial (revisi tidak pernah dibuat otomatis).
+
+    Guard jenis faskes ditegakkan DI SINI (bukan hanya di form/UI) dan selalu terhadap keadaan database, bukan objek
+    `faskes` yang diterima pemanggil: baris faskes dikunci (SELECT ... FOR UPDATE) lalu dibaca ulang, sehingga objek
+    basi atau klasifikasi/scope yang diubah bersamaan tidak menghasilkan kredensial untuk faskes yang kini tidak
+    boleh (jenis non-RS selalu ditolak; saklar hidup: belum diverifikasi juga ditolak). Pemanggil yang menyerahkan
+    objek basi tidak dapat melewati guard.
     """
-    if not faskes.eligible_kredensial_rs:
-        raise FaskesTidakEligible(
-            f"{faskes.nama_faskes} ({faskes.kode_faskes}) ditandai bukan rumah sakit "
-            "sehingga tidak dapat dipakai untuk Kredensial PLKK Rumah Sakit."
-        )
+    faskes = Faskes.objects.select_for_update().get(pk=faskes.pk)
+    alasan = klasifikasi.alasan_tidak_bisa_dibuat(faskes)
+    if alasan:
+        raise FaskesTidakEligible(alasan)
     ada = _kredensial_terakhir(faskes, periode)
     if ada is not None:
         raise KredensialSudahAda(ada)

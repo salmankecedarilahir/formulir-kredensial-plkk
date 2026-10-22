@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+
+{% block title %}Klasifikasi Jenis Faskes{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Klasifikasi Jenis Faskes</h1>
+    <p class="muted">{{ faskes.nama_faskes }} &middot; {{ faskes.kode_faskes }} &middot; {{ faskes.wilayah.nama }} &middot; {{ faskes.kantor.nama }}</p>
+  </div>
+</div>
+
+<section class="card" id="status-jenis">
+  <p>Jenis saat ini: <strong>{{ info.jenis_label }}</strong>{% if info.formulir_label %} &mdash; {{ info.formulir_label }}{% endif %}</p>
+  {% if info.keterangan %}<p class="muted">{{ info.keterangan }}</p>{% endif %}
+  <p class="note">Tetapkan jenis berdasarkan dokumen resmi faskes (mis. izin operasional), bukan dari nama faskes.
+    Perubahan dicatat beserta nama petugas, waktu, alasan, dan dasar verifikasi. Kredensial yang sudah ada tidak berubah.</p>
+</section>
+
+<section class="card form-card">
+  {% if galat %}<div class="alert alert--error" role="alert" id="galat-klasifikasi">{{ galat }}</div>{% endif %}
+  <form method="post" data-sekali novalidate>
+    {% csrf_token %}
+    {{ form.jenis_diharapkan }}
+    {{ form.log_diharapkan }}
+    {% for error in form.non_field_errors %}<div class="alert alert--error" role="alert">{{ error }}</div>{% endfor %}
+    {% for field in form.hidden_fields %}{% for error in field.errors %}<div class="alert alert--error" role="alert">Data halaman tidak valid. Muat ulang halaman.</div>{% endfor %}{% endfor %}
+
+    {% with field=form.jenis %}
+      <div class="field{% if field.errors %} field--error{% endif %}">
+        <label>{{ field.label }} <span class="wajib">*</span></label>
+        <div class="radio-group" role="radiogroup" aria-label="{{ field.label }}">
+          {% for radio in field %}<label class="radio">{{ radio.tag }} <span>{{ radio.choice_label }}</span></label>{% endfor %}
+        </div>
+        {% for error in field.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+      </div>
+    {% endwith %}
+
+    {% for field in form.visible_fields %}{% if field.name != "jenis" %}
+      <div class="field{% if field.errors %} field--error{% endif %}">
+        <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="wajib">*</span>{% endif %}</label>
+        {{ field }}
+        {% if field.help_text %}<p class="field__help">{{ field.help_text }}</p>{% endif %}
+        {% for error in field.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+      </div>
+    {% endif %}{% endfor %}
+
+    <div class="form-actions form-actions--kiri">
+      <button type="submit" class="btn btn--primary">Simpan Klasifikasi</button>
+      <a class="btn btn--ghost" href="{% url 'kredensial:baru' %}">Kembali ke Buat Kredensial</a>
+    </div>
+  </form>
+</section>
+
+<section class="card" id="riwayat-klasifikasi">
+  <div class="card__head"><h2>Riwayat klasifikasi</h2></div>
+  {% if riwayat %}
+    <div class="table-wrap">
+      <table class="table table--stack">
+        <thead><tr><th>Waktu</th><th>Petugas</th><th>Sebelum</th><th>Sesudah</th><th>Alasan</th><th>Dasar verifikasi</th></tr></thead>
+        <tbody>
+          {% for log in riwayat %}
+            <tr>
+              <td data-label="Waktu">{{ log.waktu|date:"d M Y H:i" }}</td>
+              <td data-label="Petugas">{{ log.aktor_username }}</td>
+              <td data-label="Sebelum">{{ log.get_jenis_sebelum_display }}</td>
+              <td data-label="Sesudah">{{ log.get_jenis_sesudah_display }}</td>
+              <td data-label="Alasan">{{ log.alasan }}</td>
+              <td data-label="Dasar verifikasi">{{ log.dasar_verifikasi|default:"-" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="muted">Belum pernah diklasifikasikan.</p>
+  {% endif %}
+</section>
+{% endblock %}

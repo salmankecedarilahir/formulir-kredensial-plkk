@@ -1,7 +1,7 @@
 from django.contrib import admin, messages
 from django.db.models import Count
 
-from .models import Faskes, KantorCabang, ScopeRumahSakit, Wilayah
+from .models import Faskes, KantorCabang, LogKlasifikasiFaskes, ScopeRumahSakit, Wilayah
 
 
 @admin.register(Wilayah)
@@ -34,11 +34,12 @@ class KantorCabangAdmin(admin.ModelAdmin):
 
 @admin.register(Faskes)
 class FaskesAdmin(admin.ModelAdmin):
-    list_display = ["kode_faskes", "nama_faskes", "wilayah", "kantor", "scope_rumah_sakit", "updated_at"]
-    list_filter = ["scope_rumah_sakit", "wilayah"]
+    list_display = ["kode_faskes", "nama_faskes", "wilayah", "kantor", "jenis_faskes", "scope_rumah_sakit", "updated_at"]
+    list_filter = ["jenis_faskes", "scope_rumah_sakit", "wilayah"]
     list_select_related = ["wilayah", "kantor"]
     search_fields = ["kode_faskes", "nama_faskes"]
-    readonly_fields = ["created_at", "updated_at"]
+    # Jenis faskes hanya diubah lewat apps.faskes.klasifikasi (izin + alasan + log), tidak lewat form admin.
+    readonly_fields = ["jenis_faskes", "created_at", "updated_at"]
     actions = ["tandai_rumah_sakit", "tandai_bukan_rumah_sakit", "tandai_belum_diverifikasi"]
 
     def _tandai(self, request, queryset, scope):
@@ -67,3 +68,21 @@ class FaskesAdmin(admin.ModelAdmin):
     @admin.action(description="Kembalikan terpilih ke Belum diverifikasi")
     def tandai_belum_diverifikasi(self, request, queryset):
         self._tandai(request, queryset, ScopeRumahSakit.BELUM_DIVERIFIKASI)
+
+
+@admin.register(LogKlasifikasiFaskes)
+class LogKlasifikasiFaskesAdmin(admin.ModelAdmin):
+    """Hanya-baca: log append-only tidak dapat ditambah, diubah, atau dihapus lewat admin."""
+
+    list_display = ["waktu", "kode_faskes", "nama_faskes", "jenis_sebelum", "jenis_sesudah", "aktor_username", "asal"]
+    list_filter = ["jenis_sesudah", "asal"]
+    search_fields = ["kode_faskes", "nama_faskes", "aktor_username"]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

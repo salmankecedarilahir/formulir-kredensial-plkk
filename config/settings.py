@@ -201,6 +201,19 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 KREDENSIAL_IZINKAN_BELUM_DIVERIFIKASI = env_bool("KREDENSIAL_IZINKAN_BELUM_DIVERIFIKASI", default=True)
 
+# Klasifikasi jenis faskes (fondasi multi-form RS / PLKK Pratama). DEFAULT MATI: hanya aktif bila
+# KLASIFIKASI_FASKES_AKTIF diisi 1/true/yes/on secara eksplisit.
+#   - Mati  -> alur "Buat Kredensial Baru" seperti sebelumnya (berdasarkan cakupan rumah sakit), KECUALI faskes yang
+#              sudah ditetapkan berjenis non-RS (Klinik, Puskesmas, dst.): itu tidak pernah memakai formulir RS,
+#              walau scope_rumah_sakit-nya diubah. Halaman klasifikasi menjawab 404.
+#   - Hidup -> jenis faskes ditampilkan, dan kredensial hanya dapat dibuat bila jenis faskes sudah diverifikasi
+#              DAN formulirnya tersedia (saat ini hanya Rumah sakit). Faskes belum diverifikasi tidak pernah
+#              dianggap rumah sakit.
+# MENGUBAH klasifikasi selalu mensyaratkan AUTH_WAJIB=True + pengguna login + izin `faskes.klasifikasi_jenis_faskes`
+# (default: tidak ada yang punya). Pada mode demo tanpa login (AUTH_WAJIB=False) perubahan SELALU ditolak.
+# Lihat apps.faskes.klasifikasi.
+KLASIFIKASI_FASKES_AKTIF = env_bool("KLASIFIKASI_FASKES_AKTIF", default=False)
+
 # Hapus permanen kredensial (Draft / Sedang diisi tanpa PDF resmi). Tidak dapat dibatalkan dan ikut menghapus file di storage,
 # jadi DEFAULT MATI: hanya aktif bila HAPUS_KREDENSIAL_AKTIF diisi 1/true/yes/on secara eksplisit, DAN:
 #   - AUTH_WAJIB=True  -> hanya pengguna login dengan izin `kredensial.delete_kredensial` (default: tidak ada);
