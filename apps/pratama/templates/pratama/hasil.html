@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Hasil Pratama{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Hasil Kredensialing Pratama</h1>
+<p>{{ kredensial.nama_faskes_snapshot }} · {{ kredensial.kode_faskes_snapshot }} · {{ kredensial.wilayah_snapshot }} · {{ kredensial.periode }}</p>
+<p><strong>Jenis: {{ jenis }}</strong> — snapshot klasifikasi saat dibuat.</p></div>
+{% if bisa_edit %}<a class="btn btn--primary" href="{% url 'pratama:formulir' kredensial.pk %}">Buka / lanjutkan pengisian</a>{% endif %}</div>
+{% if klasifikasi_berubah %}<div class="alert alert--warning">Klasifikasi master telah berubah. Hasil historis dipertahankan; pengisian dikunci sampai ditinjau petugas berwenang.</div>{% endif %}
+{% if not bisa_edit %}<p class="note">Hasil tersimpan dapat dibaca. Pengisian saat ini tidak aktif atau terkunci.</p>{% endif %}
+<section class="card"><h2>{% if record.selesai %}Isian lengkap{% else %}Draft — hasil sementara{% endif %}</h2>
+<p>Revisi {{ record.revisi }} · Disimpan {{ record.updated_at|date:"d M Y H:i" }}.</p>
+<div class="table-wrap"><table class="table"><thead><tr><th>Aspek</th><th>Nilai</th><th>Maksimum</th><th>Bobot</th><th>Nilai akhir</th></tr></thead><tbody>
+{% for row in hasil.aspek %}<tr><td>{{ row.label }}</td><td>{{ row.nilai|default_if_none:"Belum lengkap" }}</td><td>{{ row.maksimum }}</td><td>{{ row.bobot }}</td><td>{{ row.berbobot|default_if_none:"—" }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% if hasil.lengkap %}<p><strong>Total {{ hasil.total }} / {{ hasil.maksimum }} · {{ hasil.persentase }}% · Kategori {{ hasil.kategori }}</strong></p>
+{% else %}<p>Nilai akhir belum tersedia. Jawaban kosong tidak dihitung sebagai nol.</p>{% endif %}
+<p class="note">Nilai = (SDM × 4 + Sarana/Prasarana × 3 + Lainnya × 2) / 140 × 100%.
+A: &gt;75%; B: 50–75% inklusif; C: &lt;50%. Kategori dihitung sebelum pembulatan.
+Ini hasil penilaian, bukan keputusan kelayakan, verifikasi dokumen, atau PDF resmi.</p></section>
+<section class="card"><h2>Identitas dan pengesahan tersimpan</h2><dl>{% for label, value in identitas %}<dt>{{ label }}</dt><dd>{{ value|default:"Belum diisi"|linebreaksbr }}</dd>{% endfor %}</dl></section>
+{% for judul, rows in bagian %}<section class="card"><h2>{{ judul }}</h2><div class="table-wrap"><table class="table"><thead><tr><th>Butir</th><th>Jawaban</th><th>Skor</th></tr></thead><tbody>
+{% for row in rows %}<tr><td>{{ row.label }}</td><td>{{ row.jawaban }}</td><td>{{ row.skor|default_if_none:"—" }}</td></tr>{% endfor %}
+</tbody></table></div></section>{% endfor %}
+<p class="note">Sumber: formulir-kredensialing-2025-puskes-klinik.xlsx, sheet PLKK Pratama.
+Legalitas dicatat terpisah tanpa bobot. C91: label pilihan skor 0 kosong pada sumber.
+Versi katalog {{ record.versi_katalog }}.</p>
+<a class="btn btn--ghost" href="{% url 'kredensial:dashboard' %}">Kembali ke dashboard</a>
+{% endblock %}

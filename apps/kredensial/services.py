@@ -69,7 +69,10 @@ def buat_kredensial(*, faskes, periode, dibuat_oleh=None):
     try:
         with transaction.atomic():  # savepoint: gagal unik tidak membatalkan transaksi luar
             kredensial = Kredensial.objects.create(
-                faskes=faskes, periode=periode, status=StatusKredensial.DRAFT, dibuat_oleh=dibuat_oleh
+                faskes=faskes, periode=periode, status=StatusKredensial.DRAFT, dibuat_oleh=dibuat_oleh,
+                jenis_formulir=(klasifikasi.formulir_untuk(faskes.jenis_faskes)
+                                if klasifikasi.fitur_aktif() else klasifikasi.FORMULIR_RS),
+                jenis_faskes_snapshot=faskes.jenis_faskes,
             )
     except IntegrityError:
         # Admin lain membuat kredensial yang sama pada saat bersamaan.
@@ -78,6 +81,10 @@ def buat_kredensial(*, faskes, periode, dibuat_oleh=None):
             raise
         raise KredensialSudahAda(ada) from None
 
+    if kredensial.jenis_formulir == klasifikasi.FORMULIR_PRATAMA:
+        from apps.pratama.models import FormulirPratama
+        FormulirPratama.objects.create(kredensial=kredensial)
+        return kredensial
     IdentitasPLKK.objects.create(kredensial=kredensial)
     IdentitasPemilik.objects.create(kredensial=kredensial)
     AspekLegalitas.objects.create(kredensial=kredensial)
@@ -206,6 +213,8 @@ def boleh_menghapus(user):
 
 def alasan_tidak_bisa_dihapus(kredensial):
     """Alasan (teks untuk admin) kredensial tidak boleh dihapus, atau None bila boleh."""
+    if kredensial.jenis_formulir != klasifikasi.FORMULIR_RS:
+        return "Penghapusan kredensial Pratama belum tersedia; isian dan hasil historis dipertahankan."
     if kredensial.status not in STATUS_BISA_DIHAPUS:
         return (
             f"Kredensial berstatus {kredensial.get_status_display()} sehingga tidak dapat dihapus. "

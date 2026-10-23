@@ -84,6 +84,7 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.faskes",
     "apps.kredensial",
+    "apps.pratama",
     "apps.documents",
     "apps.ocr",
     "apps.scoring",
@@ -117,6 +118,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "apps.pratama.context.demo_lokal",
             ],
         },
     },
@@ -213,6 +215,9 @@ KREDENSIAL_IZINKAN_BELUM_DIVERIFIKASI = env_bool("KREDENSIAL_IZINKAN_BELUM_DIVER
 # (default: tidak ada yang punya). Pada mode demo tanpa login (AUTH_WAJIB=False) perubahan SELALU ditolak.
 # Lihat apps.faskes.klasifikasi.
 KLASIFIKASI_FASKES_AKTIF = env_bool("KLASIFIKASI_FASKES_AKTIF", default=False)
+
+# PR25: pengisian Pratama memerlukan KEDUA saklar. Tidak mengaktifkan perubahan klasifikasi/login.
+FORMULIR_PRATAMA_AKTIF = env_bool("FORMULIR_PRATAMA_AKTIF", default=False)
 
 # Hapus permanen kredensial (Draft / Sedang diisi tanpa PDF resmi). Tidak dapat dibatalkan dan ikut menghapus file di storage,
 # jadi DEFAULT MATI: hanya aktif bila HAPUS_KREDENSIAL_AKTIF diisi 1/true/yes/on secara eksplisit, DAN:

@@ -17,7 +17,8 @@
   </div>
 {% elif klasifikasi_aktif %}
   <p class="note" id="info-jenis-faskes">
-    Jenis faskes menentukan formulir kredensial. Saat ini hanya Formulir Kredensial PLKK Rumah Sakit yang tersedia.
+    Jenis faskes menentukan formulir kredensial.
+    {% if pratama_aktif %}Rumah Sakit memakai formulir RS. Klinik, Puskesmas, Balai Pengobatan, dan Praktik Dokter Bersama memakai satu Formulir Pratama.{% else %}Saat ini hanya Formulir Kredensial PLKK Rumah Sakit yang tersedia.{% endif %}
     {% if jumlah_jenis_belum_diverifikasi %}<strong>{{ jumlah_jenis_belum_diverifikasi }}</strong> faskes belum diverifikasi jenisnya
       dan perlu diklasifikasikan petugas berwenang sebelum kredensial dapat dibuat.{% endif %}
     {% if not boleh_klasifikasi %}Klasifikasi hanya dapat dilakukan petugas yang login dan memiliki izin.{% endif %}

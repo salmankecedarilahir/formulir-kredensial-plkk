@@ -1,8 +1,8 @@
 """Klasifikasi jenis faskes dan pemetaannya ke formulir kredensial (fondasi multi-form).
 
     jenis faskes        RUMAH_SAKIT -> formulir RS (existing)
-                        KLINIK, PUSKESMAS -> formulir PRATAMA (BELUM tersedia: kredensial ditolak dengan pesan)
-                        BALAI_PENGOBATAN, PRAKTIK_DOKTER_BERSAMA, LAINNYA -> belum ada formulir
+                        KLINIK, PUSKESMAS, BALAI_PENGOBATAN, PRAKTIK_DOKTER_BERSAMA -> satu formulir PRATAMA
+                        LAINNYA -> belum ada formulir
                         BELUM_DIVERIFIKASI -> perlu diklasifikasikan petugas berwenang lebih dulu
 
 Saklar `KLASIFIKASI_FASKES_AKTIF` (default mati): saat mati, aturan lama (cakupan rumah sakit,
@@ -38,8 +38,10 @@ FORMULIR_PER_JENIS = {
     JenisFaskes.RUMAH_SAKIT: FORMULIR_RS,
     JenisFaskes.KLINIK: FORMULIR_PRATAMA,
     JenisFaskes.PUSKESMAS: FORMULIR_PRATAMA,
+    JenisFaskes.BALAI_PENGOBATAN: FORMULIR_PRATAMA,
+    JenisFaskes.PRAKTIK_DOKTER_BERSAMA: FORMULIR_PRATAMA,
 }
-# Formulir yang SUDAH dapat dipakai membuat kredensial. Pratama belum (fase berikutnya, saklar tersendiri).
+# Formulir dasar yang tersedia. Pratama membutuhkan saklar tambahan FORMULIR_PRATAMA_AKTIF (default OFF).
 FORMULIR_TERSEDIA = frozenset({FORMULIR_RS})
 
 # Pilihan klasifikasi oleh petugas: semua jenis pasti (bukan "Belum diverifikasi").
@@ -111,8 +113,8 @@ def formulir_untuk(jenis):
 def alasan_tidak_bisa_dibuat(faskes):
     """Alasan (teks) faskes ini belum dapat dipakai membuat kredensial, atau None bila boleh.
 
-    Jenis yang sudah ditetapkan non-RS (JENIS_BUKAN_RS) ditolak SELALU, juga saat saklar mati dan apa pun
-    `scope_rumah_sakit`-nya: scope dapat berubah terpisah dari klasifikasi (mis. direset ke "Belum diverifikasi").
+    Saat saklar klasifikasi mati, jenis yang sudah ditetapkan non-RS selalu ditolak oleh alur RS, apa pun
+    `scope_rumah_sakit`-nya. Saat kedua saklar hidup, empat jenis Pratama memakai formulir Pratama tersendiri.
     Saklar mati: selain itu aturan lama cakupan rumah sakit, pesan sama persis dengan sebelumnya (jenis RUMAH_SAKIT
     dan BELUM_DIVERIFIKASI mengikuti `scope_eligible`).
     Saklar hidup: berdasarkan jenis faskes terverifikasi; belum diverifikasi TIDAK PERNAH dianggap rumah sakit.
@@ -129,7 +131,8 @@ def alasan_tidak_bisa_dibuat(faskes):
     formulir = formulir_untuk(jenis)
     if formulir is None:
         return PESAN_TANPA_FORMULIR.format(jenis=label_jenis, **data)
-    if formulir not in FORMULIR_TERSEDIA:
+    pratama_tersedia = formulir == FORMULIR_PRATAMA and settings.FORMULIR_PRATAMA_AKTIF
+    if formulir not in FORMULIR_TERSEDIA and not pratama_tersedia:
         return PESAN_FORMULIR_BELUM_TERSEDIA.format(jenis=label_jenis, formulir=LABEL_FORMULIR[formulir], **data)
     return None
 

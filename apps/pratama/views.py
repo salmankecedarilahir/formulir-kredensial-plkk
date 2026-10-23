@@ -1,0 +1,67 @@
+from django.contrib import messages
+from django.core.exceptions import ValidationError
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views import View
+from apps.accounts.aktor import aktor_untuk
+from apps.kredensial.models import Kredensial
+from . import katalog, services
+from .forms import FormulirPratamaForm
+from .scoring import hitung
+
+
+def ambil(pk):
+    return get_object_or_404(Kredensial.objects.select_related("faskes", "pratama"),
+                             pk=pk, jenis_formulir="PRATAMA")
+
+
+class FormulirView(View):
+    def dispatch(self, request, pk, **kwargs):
+        self.kredensial = ambil(pk)
+        if not services.boleh_edit(self.kredensial):
+            raise Http404("Pengisian Pratama tidak aktif atau klasifikasi berubah. Buka hasil historis dari dashboard.")
+        return super().dispatch(request, pk, **kwargs)
+
+    def halaman(self, request, form):
+        return render(request, "pratama/formulir.html", dict(kredensial=self.kredensial, form=form,
+            jenis=katalog.JENIS[self.kredensial.jenis_faskes_snapshot]))
+
+    def get(self, request, pk):
+        record = self.kredensial.pratama
+        if record.versi_katalog != katalog.VERSI:
+            raise Http404("Versi katalog berbeda.")
+        return self.halaman(request, FormulirPratamaForm(kredensial=self.kredensial,
+            initial={**record.identitas, **record.jawaban, "revisi": record.revisi}))
+
+    def post(self, request, pk):
+        if request.POST.get("aksi") not in {"draft", "selesai"}:
+            raise Http404("Aksi tidak dikenal.")
+        try:
+            form, saved = services.simpan(pk=pk, data=request.POST,
+                lengkap=request.POST["aksi"] == "selesai", user=aktor_untuk(request))
+        except ValidationError:
+            raise Http404("Data tidak sesuai katalog; penyimpanan ditolak.") from None
+        if not saved:
+            return self.halaman(request, form)
+        messages.success(request, "Isian Pratama tersimpan. Skor dihitung di server dari jawaban.")
+        return redirect("pratama:hasil", pk=pk)
+
+
+class HasilView(View):
+    def get(self, request, pk):
+        k = ambil(pk)
+        record = k.pratama
+        if record.versi_katalog != katalog.VERSI:
+            raise Http404("Versi katalog berbeda; hasil tidak dinilai ulang otomatis.")
+        bagian = []
+        for title, items in [("A. Aspek Legalitas", katalog.LEGALITAS), *[(a["label"], a["items"]) for a in katalog.ASPEK]]:
+            rows = []
+            for i in items:
+                p = next((p for p in i["pilihan"] if p["kode"] == record.jawaban.get(i["kode"])), None)
+                rows.append(dict(label=i["label"], jawaban=katalog.label_pilihan(p) if p else "Belum dijawab", skor=p.get("skor") if p else None))
+            bagian.append((title, rows))
+        return render(request, "pratama/hasil.html", dict(kredensial=k, record=record,
+            jenis=katalog.JENIS.get(k.jenis_faskes_snapshot), hasil=hitung(record.jawaban), bagian=bagian,
+            identitas=[(i["label"], record.identitas.get(i["kode"], "")) for i in (*katalog.IDENTITAS, *katalog.PENGESAHAN)],
+            bisa_edit=services.boleh_edit(k), klasifikasi_berubah=k.faskes.jenis_faskes != k.jenis_faskes_snapshot,
+            workbook_sha256=katalog.SUMBER["workbook_sha256"]))

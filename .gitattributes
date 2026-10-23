@@ -3,3 +3,6 @@
 *.xlsx binary
 *.png binary
 *.jpg binary
+
+# Versi katalog Pratama memakai SHA-256 byte file; pertahankan persis lintas OS.
+apps/pratama/workbook.json -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

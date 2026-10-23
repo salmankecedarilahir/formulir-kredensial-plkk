@@ -54,7 +54,7 @@ class DashboardView(TemplateView):
         )
         boleh_hapus = services.boleh_menghapus(self.request.user)
         for k in halaman:
-            k.bisa_dihapus = boleh_hapus and k.status in services.STATUS_BISA_DIHAPUS and not k.pernah_export
+            k.bisa_dihapus = k.jenis_formulir == "RS" and boleh_hapus and k.status in services.STATUS_BISA_DIHAPUS and not k.pernah_export
         jumlah_per_status = dict(
             Kredensial.objects.values_list("status").annotate(jumlah=Count("pk")).order_by()
         )
@@ -147,6 +147,7 @@ class KredensialBaruView(FormView):
             jumlah_belum_diverifikasi=per_scope.get(ScopeRumahSakit.BELUM_DIVERIFIKASI, 0),
             jumlah_bukan_rs=per_scope.get(ScopeRumahSakit.NON_RUMAH_SAKIT, 0),
             klasifikasi_aktif=klasifikasi.fitur_aktif(),
+            pratama_aktif=bool(settings.FORMULIR_PRATAMA_AKTIF),
         )
         if context["klasifikasi_aktif"]:
             context["jumlah_jenis_belum_diverifikasi"] = Faskes.objects.filter(
@@ -167,19 +168,28 @@ class KredensialBaruView(FormView):
             form.kredensial_ada = getattr(exc, "kredensial", None)
             form.add_error(None, str(exc))
             return self.form_invalid(form)
+        if kredensial.jenis_formulir == klasifikasi.FORMULIR_PRATAMA:
+            messages.success(self.request, "Draft Pratama berhasil dibuat berdasarkan klasifikasi faskes terverifikasi.")
+            return redirect("pratama:formulir", pk=kredensial.pk)
         messages.success(self.request, "Draft kredensial berhasil dibuat. Lengkapi Identitas PLKK.")
         return redirect("kredensial:identitas", pk=kredensial.pk)
 
 
-def _ambil_kredensial(pk):
-    return get_object_or_404(Kredensial.objects.select_related("faskes__wilayah", "dibuat_oleh"), pk=pk)
+def _ambil_kredensial(pk, *, semua_formulir=False):
+    # Semua view RS (dokumen, SDM, sarpras, export termasuk POST langsung) memakai helper ini.
+    qs = Kredensial.objects.select_related("faskes__wilayah", "dibuat_oleh")
+    if not semua_formulir:
+        qs = qs.filter(jenis_formulir=klasifikasi.FORMULIR_RS)
+    return get_object_or_404(qs, pk=pk)
 
 
 class KredensialDetailView(View):
     """Ringkasan kredensial: info faskes/periode/status, stepper, identitas, legalitas, SDM, Sarpras, dan Aspek Lainnya tersimpan."""
 
     def get(self, request, pk):
-        kredensial = _ambil_kredensial(pk)
+        kredensial = _ambil_kredensial(pk, semua_formulir=True)
+        if kredensial.jenis_formulir == klasifikasi.FORMULIR_PRATAMA:
+            return redirect("pratama:hasil", pk=pk)
         # Baris identitas/legalitas seharusnya selalu ada; bila belum, tampilkan kosong tanpa menulis ke DB.
         aspek = getattr(kredensial, "aspek_legalitas", None) or AspekLegalitas(kredensial=kredensial)
         evaluasi = legalitas.evaluasi_dokumen(kredensial)

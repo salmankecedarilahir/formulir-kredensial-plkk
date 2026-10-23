@@ -128,8 +128,8 @@ class KategoriJenisFaskesTests(KlasifikasiBase):
             JenisFaskes.RUMAH_SAKIT: klasifikasi.FORMULIR_RS,
             JenisFaskes.KLINIK: klasifikasi.FORMULIR_PRATAMA,
             JenisFaskes.PUSKESMAS: klasifikasi.FORMULIR_PRATAMA,
-            JenisFaskes.BALAI_PENGOBATAN: None,
-            JenisFaskes.PRAKTIK_DOKTER_BERSAMA: None,
+            JenisFaskes.BALAI_PENGOBATAN: klasifikasi.FORMULIR_PRATAMA,
+            JenisFaskes.PRAKTIK_DOKTER_BERSAMA: klasifikasi.FORMULIR_PRATAMA,
             JenisFaskes.LAINNYA: None,
             JenisFaskes.BELUM_DIVERIFIKASI: None,
         }

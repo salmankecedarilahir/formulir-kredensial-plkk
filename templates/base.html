@@ -12,7 +12,7 @@
     <div class="container topbar__inner">
       <a class="brand" href="{% url 'kredensial:dashboard' %}">
         <img class="brand__logo" src="{% static 'images/bpjs-ketenagakerjaan-logo.webp' %}" alt="BPJS Ketenagakerjaan" width="1280" height="297">
-        <span class="brand__text">Kredensial PLKK <span>Rumah Sakit</span></span>
+        <span class="brand__text">Kredensial PLKK <span>Rumah Sakit &amp; Pratama</span></span>
       </a>
       <nav class="nav" aria-label="Navigasi utama">
         <a href="{% url 'kredensial:dashboard' %}">Dashboard</a>
@@ -28,6 +28,7 @@
   </header>
 
   <main class="container main">
+    {% if demo_pratama_local %}<div class="alert alert--warning" role="status"><strong>DEMO LOKAL — DATA SINTETIS.</strong> Awal demo: 6 faskes dan 7 histori RS buatan. Bukan database Production 4.401 faskes / 7 kredensial.</div>{% endif %}
     {% if messages %}
       {% for message in messages %}
         <div class="alert alert--{{ message.tags|default:'info' }}" role="status">{{ message }}</div>

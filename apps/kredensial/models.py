@@ -83,6 +83,11 @@ class Kredensial(TimeStampedModel):
     kode_faskes_snapshot = models.CharField("kode faskes (snapshot)", max_length=30, editable=False)
     wilayah_snapshot = models.CharField("wilayah (snapshot)", max_length=100, editable=False)
 
+    # Existing credentials remain RS; no inference/backfill from the current master classification.
+    jenis_formulir = models.CharField(max_length=10, choices=[("RS", "Rumah Sakit"), ("PRATAMA", "Pratama")],
+                                     default="RS", db_default="RS", editable=False)
+    jenis_faskes_snapshot = models.CharField(max_length=30, blank=True, default="", db_default="", editable=False)
+
     periode = models.PositiveSmallIntegerField(
         "periode (tahun)",
         validators=[MinValueValidator(PERIODE_MIN), MaxValueValidator(PERIODE_MAX)],
@@ -109,6 +114,11 @@ class Kredensial(TimeStampedModel):
         verbose_name = "kredensial"
         verbose_name_plural = "kredensial"
         constraints = [
+            models.CheckConstraint(condition=models.Q(jenis_formulir__in=["RS", "PRATAMA"]),
+                                   name="kredensial_formulir_valid"),
+            models.CheckConstraint(condition=models.Q(jenis_formulir="RS") | models.Q(
+                jenis_faskes_snapshot__in=["KLINIK", "PUSKESMAS", "BALAI_PENGOBATAN", "PRAKTIK_DOKTER_BERSAMA"]),
+                name="kredensial_pratama_jenis_valid"),
             models.UniqueConstraint(fields=["faskes", "periode", "versi"], name="kredensial_faskes_periode_versi_unik"),
             models.CheckConstraint(condition=models.Q(versi__gte=1), name="kredensial_versi_positif"),
             models.CheckConstraint(

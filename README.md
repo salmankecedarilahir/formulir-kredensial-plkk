@@ -3,6 +3,9 @@
 Website lokal (Django) untuk digitalisasi **Formulir Kredensial PLKK Rumah Sakit**.
 Dijalankan di **localhost** melalui browser, atau sebagai deployment demo tanpa autentikasi.
 
+**Demo Pratama PR25:** gunakan [launcher dan panduan demo terisolasi](docs/PR25-DEMO-PRATAMA.md),
+bukan konfigurasi `.env` developer. RS dan empat jenis Pratama memakai pemilihan faskes serta dashboard yang sama.
+
 > ## 🔐 Login Google khusus domain (opsional, saklar `AUTH_WAJIB`)
 >
 > Login Google (OpenID Connect) tersedia dan hanya menerima email **@bpjsketenagakerjaan.go.id** (domain dicek di server:
@@ -552,3 +555,11 @@ berguna selama `/admin/` tidak dipasang (disimpan untuk kemungkinan pemasangan u
 - OCR berjalan lokal; teks dokumen tidak ditulis ke log.
 - **Tidak ada autentikasi pengguna** (lihat peringatan di atas). `/admin/` tidak dipasang (404); tidak ada halaman login yang dapat diakses.
 - CSRF aktif; semua mutasi POST-only; skor/status/kepemilikan tidak pernah dipercaya dari body POST.
+
+## Demo Formulir Pratama (PR25)
+
+Panduan menjalankan demo SQLite/storage terisolasi, contoh sintetis dan skenario mentor:
+[docs/PR25-DEMO-PRATAMA.md](docs/PR25-DEMO-PRATAMA.md).
+Mapping lengkap workbook dan aturan skor 140 poin:
+[docs/PR25-MAPPING-PRATAMA.md](docs/PR25-MAPPING-PRATAMA.md).
+Gunakan launcher lokal pada panduan; jangan memakai konfigurasi `.env` Production untuk demo.
