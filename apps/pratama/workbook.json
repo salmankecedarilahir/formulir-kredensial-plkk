@@ -1,0 +1,2799 @@
+{
+  "sumber": "formulir-kredensialing-2025-puskes-klinik.xlsx",
+  "sheet": "PLKK Pratama",
+  "workbook_sha256": "0ddde4ddb591d9df9ca08037f3fe3fcfebb4740ee35bcfbac44ddcd9bac76548",
+  "maksimum": 140,
+  "identitas": [
+    {
+      "kode": "alamat",
+      "label": "Alamat",
+      "sumber": "C6:E7",
+      "tipe": "text"
+    },
+    {
+      "kode": "kode_pos",
+      "label": "Kode Pos",
+      "sumber": "C8:E8",
+      "tipe": "char"
+    },
+    {
+      "kode": "nomor_telepon",
+      "label": "Nomor Telepon",
+      "sumber": "C9:E9",
+      "tipe": "char"
+    },
+    {
+      "kode": "email",
+      "label": "Alamat e-mail",
+      "sumber": "C10:E10",
+      "tipe": "email"
+    },
+    {
+      "kode": "npwp",
+      "label": "NPWP",
+      "sumber": "C11:E11",
+      "tipe": "char"
+    },
+    {
+      "kode": "status_kepemilikan",
+      "label": "Status Kepemilikan",
+      "sumber": "C16:E18",
+      "tipe": "kepemilikan"
+    },
+    {
+      "kode": "dokter_penanggung_jawab",
+      "label": "Nama dokter penanggung jawab",
+      "sumber": "C19:E19",
+      "tipe": "char"
+    },
+    {
+      "kode": "telepon_dokter",
+      "label": "Nomor telepon dokter penanggung jawab",
+      "sumber": "C20:E20",
+      "tipe": "char"
+    },
+    {
+      "kode": "nama_pemilik",
+      "label": "Nama Pemilik/Pimpinan",
+      "sumber": "C23:E23",
+      "tipe": "char"
+    },
+    {
+      "kode": "telepon_pemilik",
+      "label": "Nomor Telepon/Handphone Pemilik",
+      "sumber": "C24:E24",
+      "tipe": "char"
+    },
+    {
+      "kode": "email_pemilik",
+      "label": "Alamat e-mail Pemilik",
+      "sumber": "C25:E25",
+      "tipe": "email"
+    }
+  ],
+  "pengesahan": [
+    {
+      "kode": "kota_penilaian",
+      "label": "Nama Kab/Kota",
+      "sumber": "B142",
+      "tipe": "char"
+    },
+    {
+      "kode": "tanggal_penilaian",
+      "label": "Tanggal penilaian",
+      "sumber": "B142",
+      "tipe": "date"
+    },
+    {
+      "kode": "tim_penilai",
+      "label": "Nama Tim Penilai",
+      "sumber": "B148",
+      "tipe": "char"
+    },
+    {
+      "kode": "jabatan_tim",
+      "label": "Jabatan Tim Penilai",
+      "sumber": "B149",
+      "tipe": "char"
+    },
+    {
+      "kode": "kepala_kantor",
+      "label": "Nama Kepala Kantor Cabang",
+      "sumber": "D148:E148",
+      "tipe": "char"
+    }
+  ],
+  "legalitas": [
+    {
+      "kode": "legalitas_28",
+      "label": "Surat Izin Operasional",
+      "sumber": "B28:E28",
+      "pilihan": [
+        {
+          "kode": "YA",
+          "label": "Ya"
+        },
+        {
+          "kode": "TIDAK",
+          "label": "Tidak"
+        }
+      ]
+    },
+    {
+      "kode": "legalitas_29",
+      "label": "Surat Izin Praktik (SIP)",
+      "sumber": "B29:E29",
+      "pilihan": [
+        {
+          "kode": "YA",
+          "label": "Ya"
+        },
+        {
+          "kode": "TIDAK",
+          "label": "Tidak"
+        }
+      ]
+    },
+    {
+      "kode": "legalitas_30",
+      "label": "Nomor Pokok Wajib Pajak (NPWP)",
+      "sumber": "B30:E30",
+      "pilihan": [
+        {
+          "kode": "YA",
+          "label": "Ya"
+        },
+        {
+          "kode": "TIDAK",
+          "label": "Tidak"
+        }
+      ]
+    },
+    {
+      "kode": "legalitas_31",
+      "label": "Pekerja terdaftar sebagai Peserta BPJS Ketenagakerjaan",
+      "sumber": "B31:E31",
+      "pilihan": [
+        {
+          "kode": "YA",
+          "label": "Ya"
+        },
+        {
+          "kode": "TIDAK",
+          "label": "Tidak"
+        }
+      ]
+    },
+    {
+      "kode": "legalitas_32",
+      "label": "Memiliki dokter yang menjadi penanggung jawab pelayanan BPJS Ketenagakerjaan",
+      "sumber": "B32:E32",
+      "pilihan": [
+        {
+          "kode": "YA",
+          "label": "Ya"
+        },
+        {
+          "kode": "TIDAK",
+          "label": "Tidak"
+        }
+      ]
+    }
+  ],
+  "aspek": [
+    {
+      "kode": "sdm",
+      "label": "B. Aspek Sumber Daya Manusia",
+      "bobot": 4,
+      "items": [
+        {
+          "kode": "sdm_37",
+          "label": "Dokter umum",
+          "sumber": "B37:E38",
+          "kelompok": "Tenaga kesehatan",
+          "pilihan": [
+            {
+              "kode": "r37",
+              "label": "1",
+              "skor": 0,
+              "sumber": "C37:D37"
+            },
+            {
+              "kode": "r38",
+              "label": "> 1",
+              "skor": 1,
+              "sumber": "C38:D38"
+            }
+          ]
+        },
+        {
+          "kode": "sdm_39",
+          "label": "Dokter spesialis",
+          "sumber": "B39:E40",
+          "kelompok": "Tenaga kesehatan",
+          "pilihan": [
+            {
+              "kode": "r39",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C39:D39"
+            },
+            {
+              "kode": "r40",
+              "label": "Ada",
+              "skor": 2,
+              "sumber": "C40:D40"
+            }
+          ]
+        },
+        {
+          "kode": "sdm_41",
+          "label": "Apoteker",
+          "sumber": "B41:E42",
+          "kelompok": "Tenaga kesehatan",
+          "pilihan": [
+            {
+              "kode": "r41",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C41:D41"
+            },
+            {
+              "kode": "r42",
+              "label": "Ada",
+              "skor": 1,
+              "sumber": "C42:D42"
+            }
+          ]
+        },
+        {
+          "kode": "sdm_43",
+          "label": "Perawat",
+          "sumber": "B43:E44",
+          "kelompok": "Tenaga kesehatan",
+          "pilihan": [
+            {
+              "kode": "r43",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C43:D43"
+            },
+            {
+              "kode": "r44",
+              "label": "Ada",
+              "skor": 1,
+              "sumber": "C44:D44"
+            }
+          ]
+        },
+        {
+          "kode": "sdm_46",
+          "label": "Tenaga adminsitrasi",
+          "sumber": "B46:E47",
+          "kelompok": "Tenaga lainnya",
+          "pilihan": [
+            {
+              "kode": "r46",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C46:D46"
+            },
+            {
+              "kode": "r47",
+              "label": "Ya",
+              "skor": 1,
+              "sumber": "C47:D47"
+            }
+          ]
+        },
+        {
+          "kode": "sdm_48",
+          "label": "Tenaga keamanan",
+          "sumber": "B48:E49",
+          "kelompok": "Tenaga lainnya",
+          "pilihan": [
+            {
+              "kode": "r48",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C48:D48"
+            },
+            {
+              "kode": "r49",
+              "label": "Ya",
+              "skor": 1,
+              "sumber": "C49:D49"
+            }
+          ]
+        },
+        {
+          "kode": "sdm_50",
+          "label": "Tenaga kebersihan",
+          "sumber": "B50:E51",
+          "kelompok": "Tenaga lainnya",
+          "pilihan": [
+            {
+              "kode": "r50",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C50:D50"
+            },
+            {
+              "kode": "r51",
+              "label": "Ya",
+              "skor": 1,
+              "sumber": "C51:D51"
+            }
+          ]
+        }
+      ],
+      "maksimum": 8
+    },
+    {
+      "kode": "sarpras",
+      "label": "C. Aspek Sarana dan Prasarana",
+      "bobot": 3,
+      "items": [
+        {
+          "kode": "sarpras_57",
+          "label": "Kepemilikan",
+          "sumber": "B57:E58",
+          "kelompok": "Bangunan",
+          "pilihan": [
+            {
+              "kode": "r57",
+              "label": "Sewa/Pinjam Pakai",
+              "skor": 0,
+              "sumber": "C57:D57"
+            },
+            {
+              "kode": "r58",
+              "label": "Milik",
+              "skor": 1,
+              "sumber": "C58:D58"
+            }
+          ]
+        },
+        {
+          "kode": "sarpras_59",
+          "label": "Berada di jalan utama",
+          "sumber": "B59:E60",
+          "kelompok": "Bangunan",
+          "pilihan": [
+            {
+              "kode": "r59",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C59:D59"
+            },
+            {
+              "kode": "r60",
+              "label": "Ya",
+              "skor": 1,
+              "sumber": "C60:D60"
+            }
+          ]
+        },
+        {
+          "kode": "sarpras_61",
+          "label": "Akses jalan",
+          "sumber": "B61:E62",
+          "kelompok": "Bangunan",
+          "pilihan": [
+            {
+              "kode": "r61",
+              "label": "Satu arah",
+              "skor": 0,
+              "sumber": "C61:D61"
+            },
+            {
+              "kode": "r62",
+              "label": "Dua arah",
+              "skor": 1,
+              "sumber": "C62:D62"
+            }
+          ]
+        },
+        {
+          "kode": "sarpras_63",
+          "label": "Dilewati kendaran umum",
+          "sumber": "B63:E64",
+          "kelompok": "Bangunan",
+          "pilihan": [
+            {
+              "kode": "r63",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C63:D63"
+            },
+            {
+              "kode": "r64",
+              "label": "Ya",
+              "skor": 1,
+              "sumber": "C64:D64"
+            }
+          ]
+        },
+        {
+          "kode": "sarpras_65",
+          "label": "Tempat parkir",
+          "sumber": "B65:E68",
+          "kelompok": "Bangunan",
+          "pilihan": [
+            {
+              "kode": "r65",
+              "label": "Tidak ada",
+              "skor": 0,
+              "sumber": "C65:D65"
+            },
+            {
+              "kode": "r66",
+              "label": "Ada untuk kendaraan roda dua",
+              "skor": 1,
+              "sumber": "C66:D66"
+            },
+            {
+              "kode": "r67",
+              "label": "Ada untuk kendaraan roda empat",
+              "skor": 1,
+              "sumber": "C67:D67"
+            },
+            {
+              "kode": "r68",
+              "label": "Ada untuk kendaraan roda dua dan empat",
+              "skor": 2,
+              "sumber": "C68:D68"
+            }
+          ]
+        },
+        {
+          "kode": "sarpras_69",
+          "label": "Sarana air bersih",
+          "sumber": "B69:E70",
+          "kelompok": "Bangunan",
+          "pilihan": [
+            {
+              "kode": "r69",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C69:D69"
+            },
+            {
+              "kode": "r70",
+              "label": "Ya",
+              "skor": 1,
+              "sumber": "C70:D70"
+            }
+          ]
+        },
+        {
+          "kode": "sarpras_71",
+          "label": "Genset",
+          "sumber": "B71:E72",
+          "kelompok": "Bangunan",
+          "pilihan": [
+            {
+              "kode": "r71",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C71:D71"
+            },
+            {
+              "kode": "r72",
+              "label": "Ya",
+              "skor": 1,
+              "sumber": "C72:D72"
+            }
+          ]
+        },
+        {
+          "kode": "sarpras_74",
+          "label": "Ruang pendaftaran",
+          "sumber": "B74:E75",
+          "kelompok": "Ruangan beserta prasarana",
+          "pilihan": [
+            {
+              "kode": "r74",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C74:D74"
+            },
+            {
+              "kode": "r75",
+              "label": "Ya",
+              "skor": 1,
+              "sumber": "C75:D75"
+            }
+          ]
+        },
+        {
+          "kode": "sarpras_76",
+          "label": "Ruang pemeriksaan umum",
+          "sumber": "B76:E77",
+          "kelompok": "Ruangan beserta prasarana",
+          "pilihan": [
+            {
+              "kode": "r76",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C76:D76"
+            },
+            {
+              "kode": "r77",
+              "label": "Ya",
+              "skor": 2,
+              "sumber": "C77:D77"
+            }
+          ]
+        },
+        {
+          "kode": "sarpras_78",
+          "label": "Ruang tindakan (umum dan emergensi)",
+          "sumber": "B78:E79",
+          "kelompok": "Ruangan beserta prasarana",
+          "pilihan": [
+            {
+              "kode": "r78",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C78:D78"
+            },
+            {
+              "kode": "r79",
+              "label": "Ya",
+              "skor": 2,
+              "sumber": "C79:D79"
+            }
+          ]
+        },
+        {
+          "kode": "sarpras_80",
+          "label": "Ruang rawat inap",
+          "sumber": "B80:E81",
+          "kelompok": "Ruangan beserta prasarana",
+          "pilihan": [
+            {
+              "kode": "r80",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C80:D80"
+            },
+            {
+              "kode": "r81",
+              "label": "Ya",
+              "skor": 1,
+              "sumber": "C81:D81"
+            }
+          ]
+        },
+        {
+          "kode": "sarpras_82",
+          "label": "Ruang apotek/farmasi",
+          "sumber": "B82:E83",
+          "kelompok": "Ruangan beserta prasarana",
+          "pilihan": [
+            {
+              "kode": "r82",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C82:D82"
+            },
+            {
+              "kode": "r83",
+              "label": "Ya",
+              "skor": 1,
+              "sumber": "C83:D83"
+            }
+          ]
+        },
+        {
+          "kode": "sarpras_84",
+          "label": "Ruang adminitrasi dan manajemen",
+          "sumber": "B84:E85",
+          "kelompok": "Ruangan beserta prasarana",
+          "pilihan": [
+            {
+              "kode": "r84",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C84:D84"
+            },
+            {
+              "kode": "r85",
+              "label": "Ya",
+              "skor": 1,
+              "sumber": "C85:D85"
+            }
+          ]
+        },
+        {
+          "kode": "sarpras_86",
+          "label": "Toilet pasien",
+          "sumber": "B86:E87",
+          "kelompok": "Ruangan beserta prasarana",
+          "pilihan": [
+            {
+              "kode": "r86",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C86:D86"
+            },
+            {
+              "kode": "r87",
+              "label": "Ya",
+              "skor": 1,
+              "sumber": "C87:D87"
+            }
+          ]
+        },
+        {
+          "kode": "sarpras_89",
+          "label": "Dispenser/air mineral",
+          "sumber": "B89:E90",
+          "kelompok": "Prasarana di ruang tunggu",
+          "pilihan": [
+            {
+              "kode": "r89",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C89:D89"
+            },
+            {
+              "kode": "r90",
+              "label": "Ya",
+              "skor": 1,
+              "sumber": "C90:D90"
+            }
+          ]
+        },
+        {
+          "kode": "sarpras_91",
+          "label": "Pendingin ruangan",
+          "sumber": "B91:E92",
+          "kelompok": "Prasarana di ruang tunggu",
+          "pilihan": [
+            {
+              "kode": "r91",
+              "label": null,
+              "skor": 0,
+              "sumber": "C91:D91"
+            },
+            {
+              "kode": "r92",
+              "label": "Ya",
+              "skor": 1,
+              "sumber": "C92:D92"
+            }
+          ]
+        },
+        {
+          "kode": "sarpras_93",
+          "label": "Tempat sampah",
+          "sumber": "B93:E94",
+          "kelompok": "Prasarana di ruang tunggu",
+          "pilihan": [
+            {
+              "kode": "r93",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C93:D93"
+            },
+            {
+              "kode": "r94",
+              "label": "Ya",
+              "skor": 1,
+              "sumber": "C94:D94"
+            }
+          ]
+        },
+        {
+          "kode": "sarpras_95",
+          "label": "Televisi",
+          "sumber": "B95:E96",
+          "kelompok": "Prasarana di ruang tunggu",
+          "pilihan": [
+            {
+              "kode": "r95",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C95:D95"
+            },
+            {
+              "kode": "r96",
+              "label": "Ya",
+              "skor": 1,
+              "sumber": "C96:D96"
+            }
+          ]
+        },
+        {
+          "kode": "sarpras_97",
+          "label": "Koran dan/atau majalah",
+          "sumber": "B97:E98",
+          "kelompok": "Prasarana di ruang tunggu",
+          "pilihan": [
+            {
+              "kode": "r97",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C97:D97"
+            },
+            {
+              "kode": "r98",
+              "label": "Ya",
+              "skor": 1,
+              "sumber": "C98:D98"
+            }
+          ]
+        },
+        {
+          "kode": "sarpras_99",
+          "label": "Sistem antrian",
+          "sumber": "B99:E100",
+          "kelompok": "Prasarana di ruang tunggu",
+          "pilihan": [
+            {
+              "kode": "r99",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C99:D99"
+            },
+            {
+              "kode": "r100",
+              "label": "Ya",
+              "skor": 1,
+              "sumber": "C100:D100"
+            }
+          ]
+        },
+        {
+          "kode": "sarpras_101",
+          "label": "Sistem kepuasaan pelayanan",
+          "sumber": "B101:E102",
+          "kelompok": "Prasarana di ruang tunggu",
+          "pilihan": [
+            {
+              "kode": "r101",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C101:D101"
+            },
+            {
+              "kode": "r102",
+              "label": "Ya",
+              "skor": 1,
+              "sumber": "C102:D102"
+            }
+          ]
+        },
+        {
+          "kode": "sarpras_103",
+          "label": "Jaringan internet (WIFI)",
+          "sumber": "B103:E104",
+          "kelompok": "Prasarana di ruang tunggu",
+          "pilihan": [
+            {
+              "kode": "r103",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C103:D103"
+            },
+            {
+              "kode": "r104",
+              "label": "Ya",
+              "skor": 1,
+              "sumber": "C104:D104"
+            }
+          ]
+        },
+        {
+          "kode": "sarpras_105",
+          "label": "Kursi Tunggu",
+          "sumber": "B105:E106",
+          "kelompok": "Prasarana di ruang tunggu",
+          "pilihan": [
+            {
+              "kode": "r105",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C105:D105"
+            },
+            {
+              "kode": "r106",
+              "label": "Ya",
+              "skor": 1,
+              "sumber": "C106:D106"
+            }
+          ]
+        },
+        {
+          "kode": "sarpras_107",
+          "label": "Tempat Penyimpanan Rekam Medis",
+          "sumber": "B107:E108",
+          "kelompok": "Prasarana di ruang tunggu",
+          "pilihan": [
+            {
+              "kode": "r107",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C107:D107"
+            },
+            {
+              "kode": "r108",
+              "label": "Ya",
+              "skor": 1,
+              "sumber": "C108:D108"
+            }
+          ]
+        },
+        {
+          "kode": "sarpras_109",
+          "label": "Alat Pemadam Api Ringan (APAR)",
+          "sumber": "B109:E110",
+          "kelompok": "Prasarana di ruang tunggu",
+          "pilihan": [
+            {
+              "kode": "r109",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C109:D109"
+            },
+            {
+              "kode": "r110",
+              "label": "Ya",
+              "skor": 1,
+              "sumber": "C110:D110"
+            }
+          ]
+        }
+      ],
+      "maksimum": 28
+    },
+    {
+      "kode": "lainnya",
+      "label": "D. Aspek Lainnya",
+      "bobot": 2,
+      "items": [
+        {
+          "kode": "lainnya_114",
+          "label": "Standar pelayanan",
+          "sumber": "B114:E115",
+          "kelompok": "Aspek lainnya",
+          "pilihan": [
+            {
+              "kode": "r114",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C114:D114"
+            },
+            {
+              "kode": "r115",
+              "label": "Ya",
+              "skor": 2,
+              "sumber": "C115:D115"
+            }
+          ]
+        },
+        {
+          "kode": "lainnya_116",
+          "label": "Prosedur administrasi dan pelaporan",
+          "sumber": "B116:E117",
+          "kelompok": "Aspek lainnya",
+          "pilihan": [
+            {
+              "kode": "r116",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C116:D116"
+            },
+            {
+              "kode": "r117",
+              "label": "Ya",
+              "skor": 2,
+              "sumber": "C117:D117"
+            }
+          ]
+        },
+        {
+          "kode": "lainnya_118",
+          "label": "Kesediaan menggunakan aplikasi PLKK",
+          "sumber": "B118:E119",
+          "kelompok": "Aspek lainnya",
+          "pilihan": [
+            {
+              "kode": "r118",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C118:D118"
+            },
+            {
+              "kode": "r119",
+              "label": "Ya",
+              "skor": 2,
+              "sumber": "C119:D119"
+            }
+          ]
+        },
+        {
+          "kode": "lainnya_120",
+          "label": "Kesediaan memasang logo PLKK dan media informasi",
+          "sumber": "B120:E121",
+          "kelompok": "Aspek lainnya",
+          "pilihan": [
+            {
+              "kode": "r120",
+              "label": "Tidak",
+              "skor": 0,
+              "sumber": "C120:D120"
+            },
+            {
+              "kode": "r121",
+              "label": "Ya",
+              "skor": 2,
+              "sumber": "C121:D121"
+            }
+          ]
+        },
+        {
+          "kode": "lainnya_122",
+          "label": "Jumlah hari operasional",
+          "sumber": "B122:E123",
+          "kelompok": "Aspek lainnya",
+          "pilihan": [
+            {
+              "kode": "r122",
+              "label": "< 6 hari seminggu",
+              "skor": 1,
+              "sumber": "C122:D122"
+            },
+            {
+              "kode": "r123",
+              "label": "6 - 7 hari seminggu",
+              "skor": 2,
+              "sumber": "C123:D123"
+            }
+          ]
+        },
+        {
+          "kode": "lainnya_124",
+          "label": "Jam operasional",
+          "sumber": "B124:E125",
+          "kelompok": "Aspek lainnya",
+          "pilihan": [
+            {
+              "kode": "r124",
+              "label": "< 12 jam per hari",
+              "skor": 1,
+              "sumber": "C124:D124"
+            },
+            {
+              "kode": "r125",
+              "label": "12 - 24 jam per hari",
+              "skor": 2,
+              "sumber": "C125:D125"
+            }
+          ]
+        }
+      ],
+      "maksimum": 12
+    }
+  ],
+  "jenis": [
+    "Klinik",
+    "Pusat kesehatan masyarakat",
+    "Balai pengobatan",
+    "Praktik dokter bersama"
+  ],
+  "kepemilikan": [
+    "Pemerintah pusat",
+    "Pemerintah daerah",
+    "Swasta"
+  ],
+  "kategori": [
+    {
+      "sumber": "B138:C138",
+      "rentang": "> 75%",
+      "kategori": "A"
+    },
+    {
+      "sumber": "B139:C139",
+      "rentang": "50% - 75%",
+      "kategori": "B"
+    },
+    {
+      "sumber": "B140:C140",
+      "rentang": "< 50%",
+      "kategori": "C"
+    }
+  ],
+  "ambiguities": [
+    {
+      "sel": "C91",
+      "masalah": "Label pilihan skor 0 kosong; tidak diasumsikan sebagai Tidak."
+    }
+  ],
+  "inventaris": [
+    {
+      "sel": "A1",
+      "nilai": "Formulir Kredensialing PLKK Pratama",
+      "tipe": "s"
+    },
+    {
+      "sel": "A4",
+      "nilai": "Identitas PLKK",
+      "tipe": "s"
+    },
+    {
+      "sel": "A5",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "B5",
+      "nilai": "Nama        ",
+      "tipe": "s"
+    },
+    {
+      "sel": "C5",
+      "nilai": ":",
+      "tipe": "s"
+    },
+    {
+      "sel": "A6",
+      "nilai": 2,
+      "tipe": "n"
+    },
+    {
+      "sel": "B6",
+      "nilai": "Alamat",
+      "tipe": "s"
+    },
+    {
+      "sel": "C6",
+      "nilai": ":",
+      "tipe": "s"
+    },
+    {
+      "sel": "C7",
+      "nilai": ":",
+      "tipe": "s"
+    },
+    {
+      "sel": "A8",
+      "nilai": 3,
+      "tipe": "n"
+    },
+    {
+      "sel": "B8",
+      "nilai": "Kode Pos",
+      "tipe": "s"
+    },
+    {
+      "sel": "C8",
+      "nilai": ":",
+      "tipe": "s"
+    },
+    {
+      "sel": "A9",
+      "nilai": 4,
+      "tipe": "n"
+    },
+    {
+      "sel": "B9",
+      "nilai": "Nomor Telepon",
+      "tipe": "s"
+    },
+    {
+      "sel": "C9",
+      "nilai": ":",
+      "tipe": "s"
+    },
+    {
+      "sel": "A10",
+      "nilai": 5,
+      "tipe": "n"
+    },
+    {
+      "sel": "B10",
+      "nilai": "Alamat e-mail",
+      "tipe": "s"
+    },
+    {
+      "sel": "C10",
+      "nilai": ":",
+      "tipe": "s"
+    },
+    {
+      "sel": "A11",
+      "nilai": 6,
+      "tipe": "n"
+    },
+    {
+      "sel": "B11",
+      "nilai": "NPWP",
+      "tipe": "s"
+    },
+    {
+      "sel": "C11",
+      "nilai": ":",
+      "tipe": "s"
+    },
+    {
+      "sel": "A12",
+      "nilai": 7,
+      "tipe": "n"
+    },
+    {
+      "sel": "B12",
+      "nilai": "Jenis",
+      "tipe": "s"
+    },
+    {
+      "sel": "C12",
+      "nilai": ":          Klinik",
+      "tipe": "s"
+    },
+    {
+      "sel": "C13",
+      "nilai": ":          Pusat kesehatan masyarakat",
+      "tipe": "s"
+    },
+    {
+      "sel": "C14",
+      "nilai": ":          Balai pengobatan",
+      "tipe": "s"
+    },
+    {
+      "sel": "C15",
+      "nilai": ":          Praktik dokter bersama",
+      "tipe": "s"
+    },
+    {
+      "sel": "A16",
+      "nilai": 8,
+      "tipe": "n"
+    },
+    {
+      "sel": "B16",
+      "nilai": "Status Kepemilikan",
+      "tipe": "s"
+    },
+    {
+      "sel": "C16",
+      "nilai": ":          Pemerintah pusat",
+      "tipe": "s"
+    },
+    {
+      "sel": "C17",
+      "nilai": ":          Pemerintah daerah",
+      "tipe": "s"
+    },
+    {
+      "sel": "C18",
+      "nilai": ":          Swasta",
+      "tipe": "s"
+    },
+    {
+      "sel": "A19",
+      "nilai": 9,
+      "tipe": "n"
+    },
+    {
+      "sel": "B19",
+      "nilai": "Nama dokter penanggung jawab",
+      "tipe": "s"
+    },
+    {
+      "sel": "C19",
+      "nilai": ":",
+      "tipe": "s"
+    },
+    {
+      "sel": "A20",
+      "nilai": 10,
+      "tipe": "n"
+    },
+    {
+      "sel": "B20",
+      "nilai": "Nomor telepon dokter penanggung jawab",
+      "tipe": "s"
+    },
+    {
+      "sel": "C20",
+      "nilai": ":",
+      "tipe": "s"
+    },
+    {
+      "sel": "A22",
+      "nilai": "Identitas Pemilik",
+      "tipe": "s"
+    },
+    {
+      "sel": "A23",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "B23",
+      "nilai": "Nama Pemilik/Pimpinan",
+      "tipe": "s"
+    },
+    {
+      "sel": "C23",
+      "nilai": ":",
+      "tipe": "s"
+    },
+    {
+      "sel": "A24",
+      "nilai": 2,
+      "tipe": "n"
+    },
+    {
+      "sel": "B24",
+      "nilai": "Nomor Telepon/Handphone",
+      "tipe": "s"
+    },
+    {
+      "sel": "C24",
+      "nilai": ":",
+      "tipe": "s"
+    },
+    {
+      "sel": "A25",
+      "nilai": 3,
+      "tipe": "n"
+    },
+    {
+      "sel": "B25",
+      "nilai": "Alamat e-mail",
+      "tipe": "s"
+    },
+    {
+      "sel": "C25",
+      "nilai": ":",
+      "tipe": "s"
+    },
+    {
+      "sel": "A27",
+      "nilai": "A. ASPEK LEGALITAS",
+      "tipe": "s"
+    },
+    {
+      "sel": "A28",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "B28",
+      "nilai": "Surat Izin Operasional",
+      "tipe": "s"
+    },
+    {
+      "sel": "D28",
+      "nilai": ":           Ya                    Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "A29",
+      "nilai": 2,
+      "tipe": "n"
+    },
+    {
+      "sel": "B29",
+      "nilai": "Surat Izin Praktik (SIP) ",
+      "tipe": "s"
+    },
+    {
+      "sel": "D29",
+      "nilai": ":           Ya                    Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "A30",
+      "nilai": 3,
+      "tipe": "n"
+    },
+    {
+      "sel": "B30",
+      "nilai": "Nomor Pokok Wajib Pajak (NPWP)",
+      "tipe": "s"
+    },
+    {
+      "sel": "D30",
+      "nilai": ":           Ya                    Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "A31",
+      "nilai": 4,
+      "tipe": "n"
+    },
+    {
+      "sel": "B31",
+      "nilai": "Pekerja terdaftar sebagai Peserta BPJS Ketenagakerjaan",
+      "tipe": "s"
+    },
+    {
+      "sel": "D31",
+      "nilai": ":           Ya                    Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "A32",
+      "nilai": 5,
+      "tipe": "n"
+    },
+    {
+      "sel": "B32",
+      "nilai": "Memiliki dokter yang menjadi penanggung jawab pelayanan BPJS Ketenagakerjaan",
+      "tipe": "s"
+    },
+    {
+      "sel": "D32",
+      "nilai": ":           Ya                    Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "A34",
+      "nilai": "B. ASPEK SUMBER DAYA MANUSIA",
+      "tipe": "s"
+    },
+    {
+      "sel": "A35",
+      "nilai": "No",
+      "tipe": "s"
+    },
+    {
+      "sel": "B35",
+      "nilai": "Kategori",
+      "tipe": "s"
+    },
+    {
+      "sel": "C35",
+      "nilai": "Pemantauan",
+      "tipe": "s"
+    },
+    {
+      "sel": "D35",
+      "nilai": "Skor",
+      "tipe": "s"
+    },
+    {
+      "sel": "E35",
+      "nilai": "Nilai",
+      "tipe": "s"
+    },
+    {
+      "sel": "A36",
+      "nilai": "Tenaga kesehatan",
+      "tipe": "s"
+    },
+    {
+      "sel": "A37",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "B37",
+      "nilai": "Dokter umum",
+      "tipe": "s"
+    },
+    {
+      "sel": "C37",
+      "nilai": ":          1",
+      "tipe": "s"
+    },
+    {
+      "sel": "D37",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C38",
+      "nilai": ":          > 1",
+      "tipe": "s"
+    },
+    {
+      "sel": "D38",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A39",
+      "nilai": 2,
+      "tipe": "n"
+    },
+    {
+      "sel": "B39",
+      "nilai": "Dokter spesialis",
+      "tipe": "s"
+    },
+    {
+      "sel": "C39",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D39",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C40",
+      "nilai": ":          Ada",
+      "tipe": "s"
+    },
+    {
+      "sel": "D40",
+      "nilai": 2,
+      "tipe": "n"
+    },
+    {
+      "sel": "A41",
+      "nilai": 3,
+      "tipe": "n"
+    },
+    {
+      "sel": "B41",
+      "nilai": "Apoteker",
+      "tipe": "s"
+    },
+    {
+      "sel": "C41",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D41",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C42",
+      "nilai": ":          Ada",
+      "tipe": "s"
+    },
+    {
+      "sel": "D42",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A43",
+      "nilai": 4,
+      "tipe": "n"
+    },
+    {
+      "sel": "B43",
+      "nilai": "Perawat",
+      "tipe": "s"
+    },
+    {
+      "sel": "C43",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D43",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C44",
+      "nilai": ":          Ada",
+      "tipe": "s"
+    },
+    {
+      "sel": "D44",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A45",
+      "nilai": "Tenaga lainnya",
+      "tipe": "s"
+    },
+    {
+      "sel": "A46",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "B46",
+      "nilai": "Tenaga adminsitrasi",
+      "tipe": "s"
+    },
+    {
+      "sel": "C46",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D46",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C47",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D47",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A48",
+      "nilai": 2,
+      "tipe": "n"
+    },
+    {
+      "sel": "B48",
+      "nilai": "Tenaga keamanan",
+      "tipe": "s"
+    },
+    {
+      "sel": "C48",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D48",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C49",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D49",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A50",
+      "nilai": 3,
+      "tipe": "n"
+    },
+    {
+      "sel": "B50",
+      "nilai": "Tenaga kebersihan",
+      "tipe": "s"
+    },
+    {
+      "sel": "C50",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D50",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C51",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D51",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A52",
+      "nilai": "Nilai Aspek (a)",
+      "tipe": "s"
+    },
+    {
+      "sel": "A54",
+      "nilai": "C. ASPEK SARANA DAN PRASARANA",
+      "tipe": "s"
+    },
+    {
+      "sel": "A55",
+      "nilai": "No",
+      "tipe": "s"
+    },
+    {
+      "sel": "B55",
+      "nilai": "Kategori",
+      "tipe": "s"
+    },
+    {
+      "sel": "C55",
+      "nilai": "Pemantauan",
+      "tipe": "s"
+    },
+    {
+      "sel": "D55",
+      "nilai": "Skor",
+      "tipe": "s"
+    },
+    {
+      "sel": "E55",
+      "nilai": "Nilai",
+      "tipe": "s"
+    },
+    {
+      "sel": "A56",
+      "nilai": "Bangunan",
+      "tipe": "s"
+    },
+    {
+      "sel": "A57",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "B57",
+      "nilai": "Kepemilikan",
+      "tipe": "s"
+    },
+    {
+      "sel": "C57",
+      "nilai": ":          Sewa/Pinjam Pakai",
+      "tipe": "s"
+    },
+    {
+      "sel": "D57",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C58",
+      "nilai": ":          Milik",
+      "tipe": "s"
+    },
+    {
+      "sel": "D58",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A59",
+      "nilai": 2,
+      "tipe": "n"
+    },
+    {
+      "sel": "B59",
+      "nilai": "Berada di jalan utama",
+      "tipe": "s"
+    },
+    {
+      "sel": "C59",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D59",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C60",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D60",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A61",
+      "nilai": 3,
+      "tipe": "n"
+    },
+    {
+      "sel": "B61",
+      "nilai": "Akses jalan",
+      "tipe": "s"
+    },
+    {
+      "sel": "C61",
+      "nilai": ":          Satu arah",
+      "tipe": "s"
+    },
+    {
+      "sel": "D61",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C62",
+      "nilai": ":          Dua arah",
+      "tipe": "s"
+    },
+    {
+      "sel": "D62",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A63",
+      "nilai": 4,
+      "tipe": "n"
+    },
+    {
+      "sel": "B63",
+      "nilai": "Dilewati kendaran umum",
+      "tipe": "s"
+    },
+    {
+      "sel": "C63",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D63",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C64",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D64",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A65",
+      "nilai": 5,
+      "tipe": "n"
+    },
+    {
+      "sel": "B65",
+      "nilai": "Tempat parkir",
+      "tipe": "s"
+    },
+    {
+      "sel": "C65",
+      "nilai": ":          Tidak ada",
+      "tipe": "s"
+    },
+    {
+      "sel": "D65",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C66",
+      "nilai": ":          Ada untuk kendaraan roda dua",
+      "tipe": "s"
+    },
+    {
+      "sel": "D66",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "C67",
+      "nilai": ":          Ada untuk kendaraan roda empat",
+      "tipe": "s"
+    },
+    {
+      "sel": "D67",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "C68",
+      "nilai": ":          Ada untuk kendaraan roda dua dan empat",
+      "tipe": "s"
+    },
+    {
+      "sel": "D68",
+      "nilai": 2,
+      "tipe": "n"
+    },
+    {
+      "sel": "A69",
+      "nilai": 6,
+      "tipe": "n"
+    },
+    {
+      "sel": "B69",
+      "nilai": "Sarana air bersih",
+      "tipe": "s"
+    },
+    {
+      "sel": "C69",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D69",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C70",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D70",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A71",
+      "nilai": 7,
+      "tipe": "n"
+    },
+    {
+      "sel": "B71",
+      "nilai": "Genset",
+      "tipe": "s"
+    },
+    {
+      "sel": "C71",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D71",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C72",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D72",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A73",
+      "nilai": "Ruangan beserta prasarana",
+      "tipe": "s"
+    },
+    {
+      "sel": "A74",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "B74",
+      "nilai": "Ruang pendaftaran",
+      "tipe": "s"
+    },
+    {
+      "sel": "C74",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D74",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C75",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D75",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A76",
+      "nilai": 2,
+      "tipe": "n"
+    },
+    {
+      "sel": "B76",
+      "nilai": "Ruang pemeriksaan umum",
+      "tipe": "s"
+    },
+    {
+      "sel": "C76",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D76",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C77",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D77",
+      "nilai": 2,
+      "tipe": "n"
+    },
+    {
+      "sel": "A78",
+      "nilai": 3,
+      "tipe": "n"
+    },
+    {
+      "sel": "B78",
+      "nilai": "Ruang tindakan (umum dan emergensi)",
+      "tipe": "s"
+    },
+    {
+      "sel": "C78",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D78",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C79",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D79",
+      "nilai": 2,
+      "tipe": "n"
+    },
+    {
+      "sel": "A80",
+      "nilai": 4,
+      "tipe": "n"
+    },
+    {
+      "sel": "B80",
+      "nilai": "Ruang rawat inap",
+      "tipe": "s"
+    },
+    {
+      "sel": "C80",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D80",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C81",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D81",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A82",
+      "nilai": 5,
+      "tipe": "n"
+    },
+    {
+      "sel": "B82",
+      "nilai": "Ruang apotek/farmasi",
+      "tipe": "s"
+    },
+    {
+      "sel": "C82",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D82",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C83",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D83",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A84",
+      "nilai": 6,
+      "tipe": "n"
+    },
+    {
+      "sel": "B84",
+      "nilai": "Ruang adminitrasi dan manajemen",
+      "tipe": "s"
+    },
+    {
+      "sel": "C84",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D84",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C85",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D85",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A86",
+      "nilai": 7,
+      "tipe": "n"
+    },
+    {
+      "sel": "B86",
+      "nilai": "Toilet pasien",
+      "tipe": "s"
+    },
+    {
+      "sel": "C86",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D86",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C87",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D87",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A88",
+      "nilai": "Prasarana di ruang tunggu",
+      "tipe": "s"
+    },
+    {
+      "sel": "A89",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "B89",
+      "nilai": "Dispenser/air mineral",
+      "tipe": "s"
+    },
+    {
+      "sel": "C89",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D89",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C90",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D90",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A91",
+      "nilai": 2,
+      "tipe": "n"
+    },
+    {
+      "sel": "B91",
+      "nilai": "Pendingin ruangan",
+      "tipe": "s"
+    },
+    {
+      "sel": "D91",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C92",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D92",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A93",
+      "nilai": 3,
+      "tipe": "n"
+    },
+    {
+      "sel": "B93",
+      "nilai": "Tempat sampah",
+      "tipe": "s"
+    },
+    {
+      "sel": "C93",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D93",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C94",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D94",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A95",
+      "nilai": 4,
+      "tipe": "n"
+    },
+    {
+      "sel": "B95",
+      "nilai": "Televisi",
+      "tipe": "s"
+    },
+    {
+      "sel": "C95",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D95",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C96",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D96",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A97",
+      "nilai": 5,
+      "tipe": "n"
+    },
+    {
+      "sel": "B97",
+      "nilai": "Koran dan/atau majalah",
+      "tipe": "s"
+    },
+    {
+      "sel": "C97",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D97",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C98",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D98",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A99",
+      "nilai": 6,
+      "tipe": "n"
+    },
+    {
+      "sel": "B99",
+      "nilai": "Sistem antrian",
+      "tipe": "s"
+    },
+    {
+      "sel": "C99",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D99",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C100",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D100",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A101",
+      "nilai": 7,
+      "tipe": "n"
+    },
+    {
+      "sel": "B101",
+      "nilai": "Sistem kepuasaan pelayanan",
+      "tipe": "s"
+    },
+    {
+      "sel": "C101",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D101",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C102",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D102",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A103",
+      "nilai": 8,
+      "tipe": "n"
+    },
+    {
+      "sel": "B103",
+      "nilai": "Jaringan internet (WIFI)",
+      "tipe": "s"
+    },
+    {
+      "sel": "C103",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D103",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C104",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D104",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A105",
+      "nilai": 9,
+      "tipe": "n"
+    },
+    {
+      "sel": "B105",
+      "nilai": "Kursi Tunggu",
+      "tipe": "s"
+    },
+    {
+      "sel": "C105",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D105",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C106",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D106",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A107",
+      "nilai": 10,
+      "tipe": "n"
+    },
+    {
+      "sel": "B107",
+      "nilai": "Tempat Penyimpanan Rekam Medis",
+      "tipe": "s"
+    },
+    {
+      "sel": "C107",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D107",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C108",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D108",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A109",
+      "nilai": 11,
+      "tipe": "n"
+    },
+    {
+      "sel": "B109",
+      "nilai": "Alat Pemadam Api Ringan (APAR)",
+      "tipe": "s"
+    },
+    {
+      "sel": "C109",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D109",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C110",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D110",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "A111",
+      "nilai": "Nilai Aspek (b)",
+      "tipe": "s"
+    },
+    {
+      "sel": "A113",
+      "nilai": "D. ASPEK LAINNYA",
+      "tipe": "s"
+    },
+    {
+      "sel": "A114",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "B114",
+      "nilai": "Standar pelayanan",
+      "tipe": "s"
+    },
+    {
+      "sel": "C114",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D114",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C115",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D115",
+      "nilai": 2,
+      "tipe": "n"
+    },
+    {
+      "sel": "A116",
+      "nilai": 2,
+      "tipe": "n"
+    },
+    {
+      "sel": "B116",
+      "nilai": "Prosedur administrasi dan pelaporan",
+      "tipe": "s"
+    },
+    {
+      "sel": "C116",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D116",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C117",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D117",
+      "nilai": 2,
+      "tipe": "n"
+    },
+    {
+      "sel": "A118",
+      "nilai": 3,
+      "tipe": "n"
+    },
+    {
+      "sel": "B118",
+      "nilai": "Kesediaan menggunakan aplikasi PLKK",
+      "tipe": "s"
+    },
+    {
+      "sel": "C118",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D118",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C119",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D119",
+      "nilai": 2,
+      "tipe": "n"
+    },
+    {
+      "sel": "A120",
+      "nilai": 4,
+      "tipe": "n"
+    },
+    {
+      "sel": "B120",
+      "nilai": "Kesediaan memasang logo PLKK dan media informasi",
+      "tipe": "s"
+    },
+    {
+      "sel": "C120",
+      "nilai": ":          Tidak",
+      "tipe": "s"
+    },
+    {
+      "sel": "D120",
+      "nilai": 0,
+      "tipe": "n"
+    },
+    {
+      "sel": "C121",
+      "nilai": ":          Ya",
+      "tipe": "s"
+    },
+    {
+      "sel": "D121",
+      "nilai": 2,
+      "tipe": "n"
+    },
+    {
+      "sel": "A122",
+      "nilai": 5,
+      "tipe": "n"
+    },
+    {
+      "sel": "B122",
+      "nilai": "Jumlah hari operasional",
+      "tipe": "s"
+    },
+    {
+      "sel": "C122",
+      "nilai": ":          < 6 hari seminggu",
+      "tipe": "s"
+    },
+    {
+      "sel": "D122",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "C123",
+      "nilai": ":          6 - 7 hari seminggu",
+      "tipe": "s"
+    },
+    {
+      "sel": "D123",
+      "nilai": 2,
+      "tipe": "n"
+    },
+    {
+      "sel": "A124",
+      "nilai": 6,
+      "tipe": "n"
+    },
+    {
+      "sel": "B124",
+      "nilai": "Jam operasional",
+      "tipe": "s"
+    },
+    {
+      "sel": "C124",
+      "nilai": ":          < 12 jam per hari",
+      "tipe": "s"
+    },
+    {
+      "sel": "D124",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "C125",
+      "nilai": ":          12 - 24 jam per hari",
+      "tipe": "s"
+    },
+    {
+      "sel": "D125",
+      "nilai": 2,
+      "tipe": "n"
+    },
+    {
+      "sel": "A126",
+      "nilai": "Nilai Aspek (c)",
+      "tipe": "s"
+    },
+    {
+      "sel": "A128",
+      "nilai": "No",
+      "tipe": "s"
+    },
+    {
+      "sel": "B128",
+      "nilai": "Nilai Aspek",
+      "tipe": "s"
+    },
+    {
+      "sel": "C128",
+      "nilai": "Total Nilai",
+      "tipe": "s"
+    },
+    {
+      "sel": "D128",
+      "nilai": "Bobot",
+      "tipe": "s"
+    },
+    {
+      "sel": "E128",
+      "nilai": "Nilai Akhir",
+      "tipe": "s"
+    },
+    {
+      "sel": "A129",
+      "nilai": "(p)",
+      "tipe": "s"
+    },
+    {
+      "sel": "B129",
+      "nilai": "(q)",
+      "tipe": "s"
+    },
+    {
+      "sel": "C129",
+      "nilai": "(r)",
+      "tipe": "s"
+    },
+    {
+      "sel": "D129",
+      "nilai": "(s)",
+      "tipe": "s"
+    },
+    {
+      "sel": "E129",
+      "nilai": "(t) = (r) x (s)",
+      "tipe": "s"
+    },
+    {
+      "sel": "A130",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "B130",
+      "nilai": "a",
+      "tipe": "s"
+    },
+    {
+      "sel": "D130",
+      "nilai": 4,
+      "tipe": "n"
+    },
+    {
+      "sel": "A131",
+      "nilai": 2,
+      "tipe": "n"
+    },
+    {
+      "sel": "B131",
+      "nilai": "b",
+      "tipe": "s"
+    },
+    {
+      "sel": "D131",
+      "nilai": 3,
+      "tipe": "n"
+    },
+    {
+      "sel": "A132",
+      "nilai": 3,
+      "tipe": "n"
+    },
+    {
+      "sel": "B132",
+      "nilai": "c",
+      "tipe": "s"
+    },
+    {
+      "sel": "D132",
+      "nilai": 2,
+      "tipe": "n"
+    },
+    {
+      "sel": "A133",
+      "nilai": "Total Nilai Akhir",
+      "tipe": "s"
+    },
+    {
+      "sel": "A135",
+      "nilai": "Nilai Kredensial = (Total Nilai Akhir/140) * 100%",
+      "tipe": "s"
+    },
+    {
+      "sel": "A137",
+      "nilai": "No",
+      "tipe": "s"
+    },
+    {
+      "sel": "B137",
+      "nilai": "NILAI KREDENSIALING",
+      "tipe": "s"
+    },
+    {
+      "sel": "C137",
+      "nilai": "KRITERIA",
+      "tipe": "s"
+    },
+    {
+      "sel": "A138",
+      "nilai": 1,
+      "tipe": "n"
+    },
+    {
+      "sel": "B138",
+      "nilai": "> 75%",
+      "tipe": "s"
+    },
+    {
+      "sel": "C138",
+      "nilai": "A",
+      "tipe": "s"
+    },
+    {
+      "sel": "A139",
+      "nilai": 2,
+      "tipe": "n"
+    },
+    {
+      "sel": "B139",
+      "nilai": "50% - 75%",
+      "tipe": "s"
+    },
+    {
+      "sel": "C139",
+      "nilai": "B",
+      "tipe": "s"
+    },
+    {
+      "sel": "A140",
+      "nilai": 3,
+      "tipe": "n"
+    },
+    {
+      "sel": "B140",
+      "nilai": "< 50%",
+      "tipe": "s"
+    },
+    {
+      "sel": "C140",
+      "nilai": "C",
+      "tipe": "s"
+    },
+    {
+      "sel": "B142",
+      "nilai": "(Nama Kab/Kota, tanggal)",
+      "tipe": "s"
+    },
+    {
+      "sel": "B143",
+      "nilai": "Tim Penilai",
+      "tipe": "s"
+    },
+    {
+      "sel": "D143",
+      "nilai": "Menyetujui,",
+      "tipe": "s"
+    },
+    {
+      "sel": "B148",
+      "nilai": "(Nama Tim Penilai)",
+      "tipe": "s"
+    },
+    {
+      "sel": "D148",
+      "nilai": "(Nama Kepala Kantor Cabang)",
+      "tipe": "s"
+    },
+    {
+      "sel": "B149",
+      "nilai": "Jabatan",
+      "tipe": "s"
+    },
+    {
+      "sel": "D149",
+      "nilai": "Kepala",
+      "tipe": "s"
+    }
+  ],
+  "formulas": [],
+  "validasi_excel": 0
+}

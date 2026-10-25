@@ -1,0 +1,57 @@
+from django import forms
+from . import katalog
+
+
+class FormulirPratamaForm(forms.Form):
+    """Draft boleh parsial; lengkap adalah kebijakan aplikasi, bukan validasi Excel."""
+    revisi = forms.IntegerField(min_value=0, widget=forms.HiddenInput)
+
+    def __init__(self, *args, kredensial, lengkap=False, **kwargs):
+        self.kredensial = kredensial
+        super().__init__(*args, **kwargs)
+        self.fields["nama"] = forms.CharField(label="1. Nama", disabled=True,
+                                               initial=kredensial.nama_faskes_snapshot)
+        self.fields["jenis"] = forms.ChoiceField(label="7. Jenis", disabled=True,
+            choices=list(katalog.JENIS.items()), initial=kredensial.jenis_faskes_snapshot)
+        for item in (*katalog.IDENTITAS, *katalog.PENGESAHAN):
+            options = dict(label=item["label"], required=lengkap and item in katalog.IDENTITAS)
+            tipe = item["tipe"]
+            if tipe == "email":
+                field = forms.EmailField(max_length=254, **options)
+            elif tipe == "date":
+                field = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}), **options)
+            elif tipe == "kepemilikan":
+                field = forms.ChoiceField(choices=[("", "— Pilih —")] + [(p, p) for p in katalog.SUMBER["kepemilikan"]], **options)
+            else:
+                field = forms.CharField(max_length=2000 if tipe == "text" else 255,
+                    widget=forms.Textarea(attrs={"rows": 3}) if tipe == "text" else forms.TextInput, **options)
+            self.fields[item["kode"]] = field
+        for item in (*katalog.LEGALITAS, *katalog.ITEM_SKOR):
+            self.fields[item["kode"]] = forms.ChoiceField(label=item["label"], required=lengkap,
+                choices=[("", "— Belum dijawab —")] + [
+                    (p["kode"], katalog.label_pilihan(p) + (f" (skor {p['skor']})" if "skor" in p else ""))
+                    for p in item["pilihan"]], help_text=item.get("kelompok", ""))
+        self.bagian = [
+            ("Identitas PLKK", [self["nama"], *[self[i["kode"]] for i in katalog.IDENTITAS[:5]],
+                                 self["jenis"], *[self[i["kode"]] for i in katalog.IDENTITAS[5:8]]]),
+            ("Identitas Pemilik", [self[i["kode"]] for i in katalog.IDENTITAS[8:]]),
+            ("A. Aspek Legalitas", [self[i["kode"]] for i in katalog.LEGALITAS]),
+            *[(a["label"] + f" (maks. {a['maksimum']}, bobot {a['bobot']})", [self[i["kode"]] for i in a["items"]]) for a in katalog.ASPEK],
+            ("Pengesahan — isian administratif opsional", [self[i["kode"]] for i in katalog.PENGESAHAN]),
+        ]
+
+    def clean(self):
+        data = super().clean()
+        for key, expected in (("jenis", self.kredensial.jenis_faskes_snapshot),
+                              ("nama", self.kredensial.nama_faskes_snapshot)):
+            if key in self.data and self.data.get(key) != expected:
+                self.add_error(key, "Identitas ini mengikuti master terverifikasi; koreksi melalui petugas berwenang.")
+        return data
+
+    def data_simpan(self):
+        identitas = {}
+        for i in (*katalog.IDENTITAS, *katalog.PENGESAHAN):
+            v = self.cleaned_data.get(i["kode"]) or ""
+            identitas[i["kode"]] = v.isoformat() if hasattr(v, "isoformat") else v
+        jawaban = {i["kode"]: self.cleaned_data.get(i["kode"], "") for i in (*katalog.LEGALITAS, *katalog.ITEM_SKOR)}
+        return identitas, jawaban

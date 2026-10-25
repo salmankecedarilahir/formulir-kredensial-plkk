@@ -43,8 +43,10 @@ from apps.sarpras.models import AspekSarpras, LogSarpras
 from apps.sarpras.tests.base import jawaban_min as sarpras_min
 from apps.sdm.models import AspekSDM, DokterTerverifikasi, KandidatDokter, LogDaftarDokter, VerifikasiDaftarDokter
 from apps.sdm.tests.base import SDMTestMixin, daftar_dokter_umum
+from apps.pratama.models import FormulirPratama
 
 MODEL_PENDUKUNG = (
+    FormulirPratama,  # Deletion policy explicitly rejects Pratama before touching any related data.
     IdentitasPLKK,
     IdentitasPemilik,
     AspekLegalitas,

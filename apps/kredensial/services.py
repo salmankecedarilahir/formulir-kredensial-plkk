@@ -59,9 +59,9 @@ def buat_kredensial(*, faskes, periode, dibuat_oleh=None):
     objek basi tidak dapat melewati guard.
     """
     faskes = Faskes.objects.select_for_update().get(pk=faskes.pk)
-    alasan = klasifikasi.alasan_tidak_bisa_dibuat(faskes)
-    if alasan:
-        raise FaskesTidakEligible(alasan)
+    routing = klasifikasi.tentukan_routing(faskes)  # satu keputusan: formulir + dasar (nama tidak mengubah master)
+    if routing.alasan:
+        raise FaskesTidakEligible(routing.alasan)
     ada = _kredensial_terakhir(faskes, periode)
     if ada is not None:
         raise KredensialSudahAda(ada)
@@ -69,7 +69,9 @@ def buat_kredensial(*, faskes, periode, dibuat_oleh=None):
     try:
         with transaction.atomic():  # savepoint: gagal unik tidak membatalkan transaksi luar
             kredensial = Kredensial.objects.create(
-                faskes=faskes, periode=periode, status=StatusKredensial.DRAFT, dibuat_oleh=dibuat_oleh
+                faskes=faskes, periode=periode, status=StatusKredensial.DRAFT, dibuat_oleh=dibuat_oleh,
+                jenis_formulir=routing.formulir, jenis_faskes_snapshot=routing.jenis_snapshot,
+                dasar_formulir=routing.dasar,
             )
     except IntegrityError:
         # Admin lain membuat kredensial yang sama pada saat bersamaan.
@@ -78,6 +80,10 @@ def buat_kredensial(*, faskes, periode, dibuat_oleh=None):
             raise
         raise KredensialSudahAda(ada) from None
 
+    if kredensial.jenis_formulir == klasifikasi.FORMULIR_PRATAMA:
+        from apps.pratama.models import FormulirPratama
+        FormulirPratama.objects.create(kredensial=kredensial)
+        return kredensial
     IdentitasPLKK.objects.create(kredensial=kredensial)
     IdentitasPemilik.objects.create(kredensial=kredensial)
     AspekLegalitas.objects.create(kredensial=kredensial)
@@ -206,6 +212,8 @@ def boleh_menghapus(user):
 
 def alasan_tidak_bisa_dihapus(kredensial):
     """Alasan (teks untuk admin) kredensial tidak boleh dihapus, atau None bila boleh."""
+    if kredensial.jenis_formulir != klasifikasi.FORMULIR_RS:
+        return "Penghapusan kredensial Pratama belum tersedia; isian dan hasil historis dipertahankan."
     if kredensial.status not in STATUS_BISA_DIHAPUS:
         return (
             f"Kredensial berstatus {kredensial.get_status_display()} sehingga tidak dapat dihapus. "

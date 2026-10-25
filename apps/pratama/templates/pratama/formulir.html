@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Formulir Pratama{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Formulir Kredensialing PLKK Pratama</h1>
+<p>{{ kredensial.nama_faskes_snapshot }} · {{ kredensial.kode_faskes_snapshot }} · {{ kredensial.wilayah_snapshot }} · {{ kredensial.periode }}</p><p><strong>{% if dasar_nama %}Jenis dari nama faskes (bukan klasifikasi resmi): {% else %}Jenis terverifikasi: {% endif %}{{ jenis }}</strong></p></div>
+<a class="btn btn--ghost" href="{% url 'pratama:hasil' kredensial.pk %}">Lihat hasil tersimpan</a></div>
+<p class="note">{% if dasar_nama %}Jenis diarahkan dari penanda pada nama faskes karena jenis belum diverifikasi; ini bukan klasifikasi resmi dan tidak mengubah master faskes. Klasifikasi resmi hanya melalui petugas berwenang.{% else %}Jenis mengikuti klasifikasi terverifikasi, bukan nama faskes. Koreksi jenis hanya melalui petugas berwenang.{% endif %}
+Formulir ini digunakan bersama untuk Klinik, Pusat kesehatan masyarakat, Balai pengobatan, dan Praktik dokter bersama.</p>
+<div class="alert alert--warning">Sumber C91 tidak memiliki label untuk pilihan skor 0 pada Pendingin ruangan.
+Pilihan tersebut ditandai apa adanya. Tidak ada asumsi label tambahan.</div>
+<form method="post" data-sekali novalidate>
+{% csrf_token %}{{ form.revisi }}
+{% if form.non_field_errors or form.revisi.errors %}<div class="alert alert--error" role="alert">{{ form.non_field_errors }}{{ form.revisi.errors }}</div>{% endif %}
+{% for judul, fields in form.bagian %}
+<section class="card form-card"><h2>{{ judul }}</h2>
+{% for field in fields %}<div class="field"><label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required and not field.field.disabled %} *{% endif %}</label>
+{{ field }}{% if field.help_text %}<p class="field__help">{{ field.help_text }}</p>{% endif %}
+{% for error in field.errors %}<p class="field__error" role="alert">{{ error }}</p>{% endfor %}</div>{% endfor %}
+{% if forloop.last %}<p class="note">Menyetujui: Kepala Kantor Cabang (jabatan: Kepala). Isian ini belum merupakan tanda tangan atau persetujuan resmi.</p>{% endif %}
+</section>{% endfor %}
+<section class="card"><p>Draft boleh belum lengkap. “Simpan isian lengkap” mewajibkan identitas, lima jawaban legalitas, dan seluruh 38 butir penilaian.
+Ketentuan kelengkapan ini adalah validasi aplikasi; workbook tidak memiliki validasi Excel. Legalitas tidak menambah skor dan tidak diberi aturan kelulusan buatan.</p>
+<div class="form-actions"><button type="submit" class="btn btn--ghost" name="aksi" value="draft">Simpan draft</button>
+<button type="submit" class="btn btn--primary" name="aksi" value="selesai">Simpan isian lengkap &amp; lihat hasil</button></div></section>
+</form>
+{% endblock %}

@@ -7,3 +7,6 @@ class FaskesConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
     name = "apps.faskes"
     verbose_name = "Master Faskes"
+
+    def ready(self):
+        from . import checks  # noqa: F401  (mendaftarkan system check)

@@ -1,7 +1,7 @@
 from django.contrib import admin, messages
 from django.db.models import Count
 
-from .models import Faskes, KantorCabang, LogKlasifikasiFaskes, ScopeRumahSakit, Wilayah
+from .models import Faskes, KantorCabang, LogIzinKlasifikasi, LogKlasifikasiFaskes, ScopeRumahSakit, Wilayah
 
 
 @admin.register(Wilayah)
@@ -77,6 +77,24 @@ class LogKlasifikasiFaskesAdmin(admin.ModelAdmin):
     list_display = ["waktu", "kode_faskes", "nama_faskes", "jenis_sebelum", "jenis_sesudah", "aktor_username", "asal"]
     list_filter = ["jenis_sesudah", "asal"]
     search_fields = ["kode_faskes", "nama_faskes", "aktor_username"]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(LogIzinKlasifikasi)
+class LogIzinKlasifikasiAdmin(admin.ModelAdmin):
+    """Hanya-baca: log append-only pemberian/pencabutan izin klasifikasi."""
+
+    list_display = ["waktu", "aksi", "petugas_username", "persetujuan", "operator"]
+    list_filter = ["aksi"]
+    search_fields = ["petugas_username", "persetujuan", "operator"]
 
     def has_add_permission(self, request):
         return False

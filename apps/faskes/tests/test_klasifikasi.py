@@ -27,8 +27,10 @@ from apps.kredensial.models import Kredensial
 
 from .test_import_faskes import ImportFaskesTestBase
 
-# Kondisi perubahan klasifikasi AKTIF: saklar + login wajib. Pengguna tetap butuh izin eksplisit (`petugas`).
-KLASIFIKASI_AKTIF = override_settings(KLASIFIKASI_FASKES_AKTIF=True, AUTH_WAJIB=True)
+# Pengelolaan klasifikasi aktif (saklar pengelolaan + login wajib) DAN routing berdasarkan jenis aktif. Pengguna tetap
+# butuh izin eksplisit (`petugas`). Kombinasi pengelolaan aktif + routing mati diuji di test_pengelolaan_klasifikasi.py.
+PENGELOLAAN_AKTIF = override_settings(KLASIFIKASI_FASKES_PENGELOLAAN_AKTIF=True, AUTH_WAJIB=True)
+KLASIFIKASI_AKTIF = override_settings(KLASIFIKASI_FASKES_AKTIF=True, KLASIFIKASI_FASKES_PENGELOLAAN_AKTIF=True, AUTH_WAJIB=True)
 
 
 def izin_klasifikasi():
@@ -128,8 +130,8 @@ class KategoriJenisFaskesTests(KlasifikasiBase):
             JenisFaskes.RUMAH_SAKIT: klasifikasi.FORMULIR_RS,
             JenisFaskes.KLINIK: klasifikasi.FORMULIR_PRATAMA,
             JenisFaskes.PUSKESMAS: klasifikasi.FORMULIR_PRATAMA,
-            JenisFaskes.BALAI_PENGOBATAN: None,
-            JenisFaskes.PRAKTIK_DOKTER_BERSAMA: None,
+            JenisFaskes.BALAI_PENGOBATAN: klasifikasi.FORMULIR_PRATAMA,
+            JenisFaskes.PRAKTIK_DOKTER_BERSAMA: klasifikasi.FORMULIR_PRATAMA,
             JenisFaskes.LAINNYA: None,
             JenisFaskes.BELUM_DIVERIFIKASI: None,
         }
@@ -197,16 +199,16 @@ class ImportTidakMengubahJenisTests(ImportFaskesTestBase):
 
 
 class OtorisasiServiceTests(KlasifikasiBase):
-    def test_saklar_mati_selalu_ditolak_walau_superuser(self):
+    def test_saklar_pengelolaan_mati_selalu_ditolak_walau_superuser(self):
         root = get_user_model().objects.create_superuser("root", password="x")
         with override_settings(AUTH_WAJIB=True):
             self.assertFalse(klasifikasi.boleh_mengklasifikasi(root))
             self.assertFalse(klasifikasi.boleh_mengklasifikasi(petugas()))
 
-    @override_settings(KLASIFIKASI_FASKES_AKTIF=True, AUTH_WAJIB=False)
+    @override_settings(KLASIFIKASI_FASKES_AKTIF=True, KLASIFIKASI_FASKES_PENGELOLAAN_AKTIF=True, AUTH_WAJIB=False)
     def test_mode_demo_tanpa_login_selalu_ditolak(self):
         user = petugas()
-        self.assertFalse(klasifikasi.perubahan_aktif())
+        self.assertFalse(klasifikasi.pengelolaan_aktif())
         self.assertFalse(klasifikasi.boleh_mengklasifikasi(user))
         with self.assertRaises(klasifikasi.KlasifikasiDitolak):
             self.klasifikasikan(user)
@@ -228,6 +230,8 @@ class OtorisasiServiceTests(KlasifikasiBase):
         sistem = get_system_actor()
         sistem.user_permissions.add(izin_klasifikasi())  # bahkan bila diberi izin, aktor sistem bukan petugas
         root = User.objects.create_superuser("root", password="x")
+        root_berizin = User.objects.create_superuser("root2", password="x")
+        root_berizin.user_permissions.add(izin_klasifikasi())
 
         harapan = {
             "anonim": (AnonymousUser(), False),
@@ -238,7 +242,9 @@ class OtorisasiServiceTests(KlasifikasiBase):
             "aktor sistem": (User.objects.get(pk=sistem.pk), False),
             "izin langsung": (petugas(), True),
             "izin lewat grup": (lewat_grup, True),
-            "superuser": (root, True),
+            # Izin harus diberikan EKSPLISIT: status superuser saja tidak cukup.
+            "superuser tanpa izin eksplisit": (root, False),
+            "superuser dengan izin eksplisit": (root_berizin, True),
         }
         for nama, (user, boleh) in harapan.items():
             with self.subTest(pengguna=nama):
@@ -251,9 +257,9 @@ class OtorisasiServiceTests(KlasifikasiBase):
 
 @KLASIFIKASI_AKTIF
 class HalamanKlasifikasiAksesTests(KlasifikasiBase):
-    def test_saklar_mati_404_untuk_get_dan_post_walau_berizin(self):
+    def test_saklar_pengelolaan_mati_404_untuk_get_dan_post_walau_berizin_dan_routing_hidup(self):
         self.client.force_login(petugas())
-        with override_settings(KLASIFIKASI_FASKES_AKTIF=False):
+        with override_settings(KLASIFIKASI_FASKES_PENGELOLAAN_AKTIF=False):
             self.assertEqual(self.client.get(self.url()).status_code, 404)
             self.assertEqual(self.client.post(self.url(), self.data()).status_code, 404)
         self.assertEqual(self.segar().jenis_faskes, JenisFaskes.BELUM_DIVERIFIKASI)
@@ -544,7 +550,7 @@ class BuatKredensialSaklarHidupTests(BuatKredensialBase):
         self.assertFalse(hasil["UJI-001"]["bisa_dibuat"])
         self.assertTrue(all("url_klasifikasi" not in r for r in hasil.values()))
 
-    @override_settings(AUTH_WAJIB=True)
+    @PENGELOLAAN_AKTIF
     def test_api_tautan_klasifikasi_hanya_untuk_petugas_berwenang(self):
         self.client.force_login(get_user_model().objects.create_user("biasa", password="x"))
         self.assertTrue(all("url_klasifikasi" not in r for r in self.api()))
@@ -597,6 +603,9 @@ class BuatKredensialSaklarHidupTests(BuatKredensialBase):
         self.assertContains(response, 'data-jenis-label="Belum diverifikasi"')
         self.assertNotContains(response, "data-url-klasifikasi")
         with override_settings(AUTH_WAJIB=True):
+            self.client.force_login(petugas("tanpa-pengelolaan"))
+            self.assertNotContains(self.kirim(self.faskes), "data-url-klasifikasi")  # pengelolaan mati: tanpa tautan
+        with PENGELOLAAN_AKTIF:
             self.client.force_login(petugas())
             response = self.kirim(self.faskes)
             self.assertContains(response, f'data-url-klasifikasi="{reverse("faskes:klasifikasi", args=[self.faskes.pk])}"')
@@ -632,7 +641,7 @@ class KredensialHistorisTests(BuatKredensialBase):
         kredensial = kredensial_services.buat_kredensial(faskes=self.faskes, periode=2025)
         sebelum = Kredensial.objects.filter(pk=kredensial.pk).values().get()
 
-        with override_settings(KLASIFIKASI_FASKES_AKTIF=True, AUTH_WAJIB=True):
+        with PENGELOLAAN_AKTIF:
             self.klasifikasikan(petugas(), JenisFaskes.KLINIK)
 
         self.assertEqual(Kredensial.objects.filter(pk=kredensial.pk).values().get(), sebelum)
@@ -800,7 +809,7 @@ class KredensialHistorisTidakBerubahTests(BuatKredensialBase):
         kredensial = kredensial_services.buat_kredensial(faskes=self.faskes, periode=2025)  # alur lama
         sebelum = Kredensial.objects.filter(pk=kredensial.pk).values().get()
 
-        with override_settings(KLASIFIKASI_FASKES_AKTIF=True, AUTH_WAJIB=True):
+        with PENGELOLAAN_AKTIF:
             self.klasifikasikan(petugas(), JenisFaskes.KLINIK)
         Faskes.objects.filter(pk=self.faskes.pk).update(scope_rumah_sakit=ScopeRumahSakit.BELUM_DIVERIFIKASI)
 

@@ -1,0 +1,338 @@
+{
+  "branch": "feat/formulir-pratama-terintegrasi",
+  "pr24_ref": "cf7fc3686cbfb8eced5d218ea783de5dcc9299db",
+  "production_changes": false,
+  "full_suite": {
+    "total": 1438,
+    "passed": 1419,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 19,
+    "seconds": 548.251
+  },
+  "focused_pratama": {
+    "total": 34,
+    "passed": 34,
+    "failures": 0,
+    "skipped": 0
+  },
+  "http_smoke": {
+    "rs": "PASS",
+    "pratama_types": 4,
+    "pratama_maximum": 140,
+    "unverified_rejected": true
+  },
+  "browser": {
+    "cascade": "PASS",
+    "readonly_kind": "PASS",
+    "native_submit_totals": [
+      136,
+      140
+    ],
+    "viewport_overflow": false
+  },
+  "files": [
+    {
+      "path": ".gitattributes",
+      "sha256": "c9a5ff29b9edab9546742a2f9e831fb8dc33a88c177416bbdc9df68e57d53a86"
+    },
+    {
+      "path": ".env.example",
+      "sha256": "a889dc5f0858b6ca1e536c8a4a0a132b99b2378eb04813f42ab7b6a3f42b7cb9"
+    },
+    {
+      "path": "README.md",
+      "sha256": "3261bce3d5c4caea4464d9ea1a299b6931cf7304eaece33b2d948de5451e15ee"
+    },
+    {
+      "path": "apps/faskes/klasifikasi.py",
+      "sha256": "f1c242ac8a5c1c74520daf26f93442eda50b0af2f277e903a4dd9073c8df3a01"
+    },
+    {
+      "path": "apps/faskes/tests/test_klasifikasi.py",
+      "sha256": "7a0cd43b690202a7a530403e172b82e89e0fd408df8173c47afe4e82068edabf"
+    },
+    {
+      "path": "apps/kredensial/migrations/0005_kredensial_jenis_faskes_snapshot_and_more.py",
+      "sha256": "a4eaa81c8739177336672aeebbdb67b972c9381ecfd177505563e757cc65f9c4"
+    },
+    {
+      "path": "apps/kredensial/models.py",
+      "sha256": "3ccf14eafe860ba0514860b346ebc5574f83a9b41dfe5e20c9f1e7b9b852dd72"
+    },
+    {
+      "path": "apps/kredensial/services.py",
+      "sha256": "95dda004b352357adb282cf073a81e28396386ce462b999c4c7af0d5f4b68b83"
+    },
+    {
+      "path": "apps/kredensial/templates/kredensial/dashboard.html",
+      "sha256": "3f260dacc8c813bef10605a60f89f6d4ebae76d0a9c203687900e4d57929b4c5"
+    },
+    {
+      "path": "apps/kredensial/templates/kredensial/kredensial_baru.html",
+      "sha256": "03ab6c6f0fbc58c75ff9e74f8e7f38a11ed88c768a2d0dd06594d2ef9b8fd5d5"
+    },
+    {
+      "path": "apps/kredensial/tests/test_hapus_draft.py",
+      "sha256": "fb6071e33d438187653cc2d69bf2b351923fe0423e146427cfbd4315e7e00240"
+    },
+    {
+      "path": "apps/kredensial/views.py",
+      "sha256": "a2c5bae00544fb6aac4425b80dbfe925a013979117b0a75cdb86ad1d51530e01"
+    },
+    {
+      "path": "apps/pratama/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "apps/pratama/apps.py",
+      "sha256": "a56b15537ea6c49052a1afcd086d1c7be806412f96e9857320ea30b5ca5e9a9f"
+    },
+    {
+      "path": "apps/pratama/context.py",
+      "sha256": "d880b59286aa74dd67a746ac2c12aa9087fdd98691117ec87452be5c392dd073"
+    },
+    {
+      "path": "apps/pratama/forms.py",
+      "sha256": "dda4a153791ddc2d4de5f64572a4976c48b19ee38d2e16d89aa55983bb70ec9d"
+    },
+    {
+      "path": "apps/pratama/katalog.py",
+      "sha256": "6ec993a96cc1e382bf64e25554cdf72ec5f4a480957cbbba14f0f2f64edc272f"
+    },
+    {
+      "path": "apps/pratama/management/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "apps/pratama/management/commands/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "apps/pratama/management/commands/seed_pratama_demo.py",
+      "sha256": "95d373f9d2d50dd2d28f6d76eb4f93d3ebb72c128e7b8c4525eaf4bf52cf73e8"
+    },
+    {
+      "path": "apps/pratama/migrations/0001_initial.py",
+      "sha256": "d63947d48039af2b32c6a169a146f324b769f7d41cd9062bac8ba28e9fb65985"
+    },
+    {
+      "path": "apps/pratama/migrations/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "apps/pratama/models.py",
+      "sha256": "bb638e9294b1324f259d0da58b9d3cd234013bb6aa53a5865e07380fb723163d"
+    },
+    {
+      "path": "apps/pratama/scoring.py",
+      "sha256": "12213c9a15661fb5106853074776d69202f478fe1288acbe0f695c33295b440e"
+    },
+    {
+      "path": "apps/pratama/services.py",
+      "sha256": "ea7285364f79e47292fb47485fa41eb6889290c0bab0b8f5a8251c86d220d823"
+    },
+    {
+      "path": "apps/pratama/templates/pratama/formulir.html",
+      "sha256": "a05cbc333f01314feda731d87778e82539c7d985f56d4a8698aef7bdb89b0008"
+    },
+    {
+      "path": "apps/pratama/templates/pratama/hasil.html",
+      "sha256": "666beca44350e7bfaa5786999d9398219d552b877a93010d040ac75030ffe6b2"
+    },
+    {
+      "path": "apps/pratama/testing.py",
+      "sha256": "989fe8002e02bf9dc45e0c5519d714551a18e8bf5464e896744546a30db9887f"
+    },
+    {
+      "path": "apps/pratama/tests/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "apps/pratama/tests/test_isolation.py",
+      "sha256": "d0f868de2c22f384a68ac3464551173b41363bc7e91a4f03627949d94e445ce4"
+    },
+    {
+      "path": "apps/pratama/tests/test_migration.py",
+      "sha256": "5342ef64890306b81dc07d08761faa640938c7927a8d40f02c9de8c35fe402d4"
+    },
+    {
+      "path": "apps/pratama/tests/test_pratama.py",
+      "sha256": "547fd373aae6d90d3bc0f76003dff9453e37ee4720728618be06c63297287dc6"
+    },
+    {
+      "path": "apps/pratama/urls.py",
+      "sha256": "6f8ad2b7ed892c971b85deacbcb52140a9479cb6a111bfded4c3336983d4afad"
+    },
+    {
+      "path": "apps/pratama/views.py",
+      "sha256": "9f2b8d8de72ba6ac14e4320d6c6303f36ef8d8eb63049b5badf2f123ec3bdd6c"
+    },
+    {
+      "path": "apps/pratama/workbook.json",
+      "sha256": "9683744e648b91ecf2fa09ef9af899b67613b3caf3f2a211e527a6ae50b81ca8"
+    },
+    {
+      "path": "config/settings.py",
+      "sha256": "d3a80a3b424286ced53658521ffb4d07f54ac5b761faf6d0bdd2176d5b847196"
+    },
+    {
+      "path": "config/settings_pratama_local.py",
+      "sha256": "e2224da680421dd9f103fbaae1eead33c93ab4aaab9409d194483729ee5fea55"
+    },
+    {
+      "path": "config/urls.py",
+      "sha256": "e6478bd1dd14b94b07df93101bfb2d2227cff750e406f454bd6763ebfd769dd4"
+    },
+    {
+      "path": "docs/PR25-DEMO-PRATAMA.md",
+      "sha256": "0c9adb8b1239071b00b428454d754fb03a83f7458b2cc71fb15cbf4a03ef6dc2"
+    },
+    {
+      "path": "docs/PR25-MAPPING-PRATAMA.md",
+      "sha256": "64f595e6c4abf83a3d3be93b89f1f5d02733a12dbc09bd91a5edb18435937fca"
+    },
+    {
+      "path": "docs/PR25-PR.md",
+      "sha256": "4f4c1ebf866ec50a92dd3dae986b90b4edaae8fec6849ba7f50129316e0e3168"
+    },
+    {
+      "path": "docs/PR25-VALIDATION.md",
+      "sha256": "fd5e85440495959b4e5b123afc137840d71e4f2c0076df210769a65059981326"
+    },
+    {
+      "path": "scripts/pratama_http_smoke.py",
+      "sha256": "e5fb770a9301bc53e9fe151c5a01048d4244fbcaa01cb9244f388334573e2003"
+    },
+    {
+      "path": "scripts/pratama_local.py",
+      "sha256": "a3fb069c1b5874e30211d74901ad949a5a113c3507e45779b12d139ce7d8c0f3"
+    },
+    {
+      "path": "templates/base.html",
+      "sha256": "39d5b092ffb7ad47d6b457a412e6d64b9354852d0f0dd7b16b2fe9b7422fcd3f"
+    },
+    {
+      "path": "vercel.json",
+      "sha256": "2cfb4e87ac840adef3efbb901dfb234a5efab7cc6ae99df00e933045cf2c4f6c"
+    }
+  ],
+  "initial_implementation_observed_at_utc": "2026-10-23T03:51:17.322557+00:00",
+  "implementation_base_head": "cf7fc3686cbfb8eced5d218ea783de5dcc9299db",
+  "committed_at_initial_capture": false,
+  "finalization": {
+    "observed_at_utc": "2026-10-23T06:10:50.449530+00:00",
+    "head_before_authorized_source_commit": "cf7fc3686cbfb8eced5d218ea783de5dcc9299db",
+    "branch": "feat/formulir-pratama-terintegrasi",
+    "quick_suite": {
+      "total": 151,
+      "passed": 151,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 71.328
+    },
+    "system_check": "PASS",
+    "migration_check": "PASS",
+    "pins_matched": 50,
+    "pins_total": 50,
+    "pip_check": "PASS",
+    "browser": {
+      "observed_at_utc": "2026-10-23T04:24:44.924473+00:00",
+      "synthetic_only": true,
+      "local_target": "http://127.0.0.1:8025",
+      "checks": [
+        {
+          "check": "selection_DEMO25-02",
+          "result": "PASS"
+        },
+        {
+          "check": "selection_DEMO25-03",
+          "result": "PASS"
+        },
+        {
+          "check": "KLINIK_native_save_reopen",
+          "score": 136,
+          "choice": "r37",
+          "identities_unchanged": true,
+          "result": "PASS"
+        },
+        {
+          "check": "KLINIK_native_save_reopen",
+          "score": 140,
+          "choice": "r38",
+          "identities_unchanged": true,
+          "result": "PASS"
+        },
+        {
+          "check": "PUSKESMAS_native_save_reopen",
+          "score": 136,
+          "choice": "r37",
+          "identities_unchanged": true,
+          "result": "PASS"
+        },
+        {
+          "check": "PUSKESMAS_native_save_reopen",
+          "score": 140,
+          "choice": "r38",
+          "identities_unchanged": true,
+          "result": "PASS"
+        },
+        {
+          "check": "legacy_rs_accessible",
+          "result": "PASS"
+        },
+        {
+          "check": "cross_form_denied",
+          "path": "/kredensial/9/identitas/",
+          "result": "PASS"
+        },
+        {
+          "check": "cross_form_denied",
+          "path": "/kredensial/10/sdm/",
+          "result": "PASS"
+        },
+        {
+          "check": "cross_form_denied",
+          "path": "/kredensial/8/pratama/",
+          "result": "PASS"
+        }
+      ],
+      "before": {
+        "faskes": 6,
+        "credentials": 12,
+        "histories": 7,
+        "history_digest": "6937868416e8a1209d1ae92672b3495964db083084fc5feb27661013184fc804",
+        "scope_digest": "e240f055e3194492792f519d1d920e8838146a4a09d9aefe97ead2d0093d00ea",
+        "migrations": 44
+      },
+      "after": {
+        "faskes": 6,
+        "credentials": 12,
+        "histories": 7,
+        "history_digest": "6937868416e8a1209d1ae92672b3495964db083084fc5feb27661013184fc804",
+        "scope_digest": "e240f055e3194492792f519d1d920e8838146a4a09d9aefe97ead2d0093d00ea",
+        "migrations": 44
+      },
+      "changes_restored_to_maximum": true
+    },
+    "source_secret_scan": "PASS - explicit sample placeholders excluded",
+    "commit_scope": "47 reviewed source, migration, test, documentation and Git attributes files; no database, uploads, secrets or disposable artifacts",
+    "hash_kind": "SHA-256 of worktree bytes at capture; manifest excludes itself",
+    "remote_actions": false,
+    "catalog_byte_integrity": {
+      "sha256": "9683744e648b91ecf2fa09ef9af899b67613b3caf3f2a211e527a6ae50b81ca8",
+      "git_blob_matches_worktree": true,
+      "checkout_autocrlf_true_and_false_match": true
+    },
+    "pratama_recheck_after_git_attributes": {
+      "total": 34,
+      "passed": 34,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 7.0
+    },
+    "concurrent_css_note": "Latest on-disk CSS equals approved base; preserved without overwriting and excluded from source commit."
+  }
+}

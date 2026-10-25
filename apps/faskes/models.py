@@ -339,3 +339,53 @@ class LogKlasifikasiFaskes(models.Model):
 
     def delete(self, *args, **kwargs):
         _tolak_ubah_log("hapus")
+
+
+class AksiIzinKlasifikasi(models.TextChoices):
+    BERI = "BERI", "Beri izin"
+    CABUT = "CABUT", "Cabut izin"
+
+
+class LogIzinKlasifikasi(models.Model):
+    """Jejak audit pemberian/pencabutan izin `faskes.klasifikasi_jenis_faskes` lewat `manage.py kelola_izin_klasifikasi`.
+
+    APPEND-ONLY (pola sama dengan LogKlasifikasiFaskes). /admin tidak dipasang, jadi command adalah satu-satunya jalur
+    aplikasi untuk mengubah izin ini. Username/email petugas disalin saat perubahan; operator dan referensi persetujuan
+    diisi pelaksana command (bukan bukti identitas kriptografis: persetujuan sendiri tercatat di luar aplikasi).
+    """
+
+    objects = LogKlasifikasiQuerySet.as_manager()
+
+    aksi = models.CharField("aksi", max_length=10, choices=AksiIzinKlasifikasi.choices)
+    petugas = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="petugas", on_delete=models.PROTECT, related_name="+"
+    )
+    petugas_username = models.CharField("username petugas (saat perubahan)", max_length=150)
+    petugas_email = models.CharField("email petugas (saat perubahan)", max_length=254)
+    alasan = models.TextField("alasan")
+    persetujuan = models.CharField("referensi persetujuan", max_length=255)
+    operator = models.CharField("operator pelaksana", max_length=150)
+    waktu = models.DateTimeField("waktu perubahan", default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ["-waktu", "-pk"]
+        verbose_name = "log izin klasifikasi"
+        verbose_name_plural = "log izin klasifikasi"
+        constraints = [
+            models.CheckConstraint(condition=models.Q(aksi__in=AksiIzinKlasifikasi.values), name="logizin_aksi_valid"),
+            models.CheckConstraint(condition=~models.Q(alasan=""), name="logizin_alasan_wajib"),
+            models.CheckConstraint(condition=~models.Q(persetujuan=""), name="logizin_persetujuan_wajib"),
+            models.CheckConstraint(condition=~models.Q(operator=""), name="logizin_operator_wajib"),
+            models.CheckConstraint(condition=~models.Q(petugas_username=""), name="logizin_petugas_wajib"),
+        ]
+
+    def __str__(self):
+        return f"{self.get_aksi_display()}: {self.petugas_username}"
+
+    def save(self, *args, force_insert=False, **kwargs):
+        if not self._state.adding:
+            _tolak_ubah_log("ubah")
+        super().save(*args, force_insert=True, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        _tolak_ubah_log("hapus")

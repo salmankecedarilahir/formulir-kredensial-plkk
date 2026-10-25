@@ -23,6 +23,7 @@
     {% csrf_token %}
     {{ form.jenis_diharapkan }}
     {{ form.log_diharapkan }}
+    {{ form.asal }}
     {% for error in form.non_field_errors %}<div class="alert alert--error" role="alert">{{ error }}</div>{% endfor %}
     {% for field in form.hidden_fields %}{% for error in field.errors %}<div class="alert alert--error" role="alert">Data halaman tidak valid. Muat ulang halaman.</div>{% endfor %}{% endfor %}
 
@@ -47,7 +48,8 @@
 
     <div class="form-actions form-actions--kiri">
       <button type="submit" class="btn btn--primary">Simpan Klasifikasi</button>
-      <a class="btn btn--ghost" href="{% url 'kredensial:baru' %}">Kembali ke Buat Kredensial</a>
+      {% if dari_pengelolaan %}<a class="btn btn--ghost" href="{% url 'faskes:daftar_klasifikasi' %}">Kembali ke Klasifikasi Faskes</a>
+      {% else %}<a class="btn btn--ghost" href="{% url 'kredensial:baru' %}">Kembali ke Buat Kredensial</a>{% endif %}
     </div>
   </form>
 </section>

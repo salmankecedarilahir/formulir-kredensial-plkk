@@ -498,7 +498,8 @@ kredensial tidak diubah. Default pada database memungkinkan kode lama melakukan 
 7. Jalankan smoke test non-destructive: buka Dashboard, halaman kredensial historis, halaman Buat Kredensial,
    dan API dropdown; pastikan tidak ada error 500 tanpa membuat/mengubah/menghapus data atau mengunggah dokumen.
 8. Pastikan `KLASIFIKASI_FASKES_AKTIF=False` tetap berlaku pada konfigurasi Production dan perilaku runtime:
-   alur legacy dipakai dan halaman klasifikasi tidak tersedia (404).
+   alur legacy dipakai dan halaman klasifikasi tidak tersedia (404). Sejak kode bagian 13, halaman klasifikasi
+   dikendalikan saklar terpisah `KLASIFIKASI_FASKES_PENGELOLAAN_AKTIF` (juga harus tetap mati/kosong).
 
 ### C. Feature flag
 
@@ -527,3 +528,111 @@ proses restore yang telah direncanakan dan diverifikasi, sesuai persetujuan dan 
 - Faskes existing dimulai sebagai `BELUM_DIVERIFIKASI`; scope lama tidak dikonversi menjadi klasifikasi definitif.
 - Menurut laporan pengujian sebelumnya, full PostgreSQL suite masih memiliki 37 error test harness lama,
   identik dengan baseline. Ini bukan hasil pengujian ulang dalam cleanup dokumentasi ini.
+
+## 13. Pengelolaan klasifikasi bertahap, izin petugas, dan login wajib (BELUM diaktifkan)
+
+Bagian ini menjelaskan kode; bukan catatan bahwa sesuatu sudah dijalankan di Production. Setiap langkah aktivasi di
+bawah memerlukan persetujuan terpisah pemilik project.
+
+### A. Saklar
+
+| Saklar | Default | Fungsi |
+|---|---|---|
+| `KLASIFIKASI_FASKES_PENGELOLAAN_AKTIF` | mati | Halaman `/faskes/klasifikasi/` (daftar) dan `/faskes/<id>/klasifikasi/` untuk petugas berizin. Efektif hanya bila `AUTH_WAJIB=True`; bila tidak, 404 + system check `faskes.W001`. Tidak mengubah routing. |
+| `KLASIFIKASI_FASKES_AKTIF` | mati | Routing formulir berdasarkan jenis terverifikasi. Tidak membuka halaman klasifikasi. |
+| `FORMULIR_PRATAMA_AKTIF` | mati | Formulir Pratama; hanya bersama routing. |
+
+Kombinasi yang dimaksud untuk masa transisi: **pengelolaan hidup, routing mati**. Alur Buat Kredensial lama tetap
+berjalan untuk faskes yang belum diklasifikasikan; faskes yang ditetapkan non-RS langsung keluar dari alur RS (scope
+diselaraskan); faskes RS yang ditetapkan RS tetap memakai formulir RS.
+
+### B. Login wajib (`AUTH_WAJIB=True`) — prasyarat
+
+- Konfigurasi tidak lengkap gagal TERTUTUP: `AUTH_WAJIB=True` tanpa `GOOGLE_OAUTH_CLIENT_ID`,
+  `GOOGLE_OAUTH_CLIENT_SECRET`, atau `AUTH_DOMAIN_DIIZINKAN` membuat aplikasi menolak start (`ImproperlyConfigured`),
+  bukan berjalan tanpa autentikasi. Artinya kesalahan env = seluruh situs tidak tersedia sampai env diperbaiki atau
+  Instant Rollback; isi kedua nilai Google **lebih dulu**, `AUTH_WAJIB=True` **terakhir** (bagian 9).
+- Saklar pengelolaan hidup dengan `AUTH_WAJIB=False` tidak membuka apa pun (404).
+- Dampak ke seluruh aplikasi: semua halaman (termasuk unduhan) hanya untuk akun Google domain yang diizinkan; aktor audit
+  menjadi pengguna login, bukan `system-demo`; semua akun domain berhak penuh atas alur kredensial (belum ada peran).
+- **Hapus Draft berubah dari PIN ke izin**: dengan `AUTH_WAJIB=True`, `HAPUS_DRAFT_SECRET` tidak dipakai lagi. Tombol dan
+  halaman hapus hanya untuk pengguna dengan izin `kredensial.delete_kredensial` (default: tidak ada; superuser lolos `has_perm`), sehingga setelah
+  login diaktifkan, Hapus Draft praktis MATI sampai izin itu diberikan. Izin klasifikasi tidak memberi hak hapus.
+  Kredensial Pratama tidak dapat dihapus di mode mana pun. Belum ada command untuk memberi izin hapus; pemberiannya
+  memerlukan keputusan dan mekanisme terpisah.
+
+### C. Pemberian izin klasifikasi (`manage.py kelola_izin_klasifikasi`)
+
+`/admin` tidak dipasang; izin `faskes.klasifikasi_jenis_faskes` diberikan per akun lewat command ini (default dry-run):
+
+```powershell
+python manage.py kelola_izin_klasifikasi daftar
+python manage.py kelola_izin_klasifikasi beri --email nama@bpjsketenagakerjaan.go.id --alasan "..." --persetujuan "<ref>" --operator "<nama>"
+# Menulis hanya setelah dry-run diperiksa dan disetujui:
+python manage.py kelola_izin_klasifikasi beri ... --terapkan --konfirmasi-database <nama database yang dicetak>
+python manage.py kelola_izin_klasifikasi cabut --email ... --alasan "..." --persetujuan "<ref>" --operator "<nama>" [--terapkan ...]
+```
+
+- Tidak membuat akun; email bukan bukti. Akun harus sudah dibuat oleh Login Google aplikasi (email terverifikasi,
+  domain persis, klaim `hd`): username = email domain yang diizinkan, tanpa password lokal, aktif, pernah login.
+  Akun admin demo berpassword dan aktor `system-demo` ditolak. Superuser tidak otomatis berwenang.
+- Satu akun per perintah; tidak ada pemberian massal. Alasan, referensi persetujuan, dan operator wajib dan tercatat
+  append-only di `LogIzinKlasifikasi` bersama snapshot username/email petugas. Pencabutan selalu boleh dan dicatat.
+- Hanya vendor + nama database yang dicetak; host/kredensial tidak pernah dicetak.
+- Terhadap Production: perubahan izin = perubahan Production. Wajib persetujuan terpisah dan prosedur koneksi yang
+  disetujui (runner terkontrol, bukan `manage.py` biasa dengan `.env` developer). Migrasi `faskes.0006` harus sudah ada.
+
+### D. Urutan aktivasi yang direncanakan (masing-masing persetujuan terpisah)
+
+1. Migrasi `faskes.0005`, lalu `faskes.0006` + migrasi PR25, dengan prosedur rilis terkontrol; semua saklar mati.
+2. Rilis login: env Google → `AUTH_WAJIB=True` → redeploy → uji masuk/tolak. Putuskan kebijakan Hapus Draft.
+3. Petugas yang disetujui login sekali; operator memberi izin lewat command (dry-run → terapkan).
+4. `KLASIFIKASI_FASKES_PENGELOLAAN_AKTIF=True` → petugas mengklasifikasikan bertahap berdasarkan dokumen resmi.
+   Pantau dengan `laporan_klasifikasi_faskes` dan halaman daftar.
+5. Setelah faskes RS yang aktif dikredensial sudah berjenis RS: `KLASIFIKASI_FASKES_AKTIF=True`, lalu setelah E2E
+   `FORMULIR_PRATAMA_AKTIF=True`.
+
+Mundur: matikan saklar terbaru (bukan rollback kode bila sudah ada record Pratama; bukan reverse migration).
+
+### E. Routing dari nama faskes (`ROUTING_NAMA_FASKES_AKTIF`, default mati, BELUM diaktifkan)
+
+Keputusan formulir saat "Buat Draft Kredensial" untuk faskes yang jenisnya BELUM diverifikasi, tanpa mengubah UI maupun
+master. Hanya berlaku bila `KLASIFIKASI_FASKES_AKTIF` hidup; Pratama butuh `FORMULIR_PRATAMA_AKTIF`. Aturan lengkap: ARSITEKTUR
+10a. Bukan klasifikasi resmi: `jenis_faskes` tidak ditulis; dasar tercatat di `Kredensial.dasar_formulir`.
+
+- Sebelum menyalakan apa pun: jalankan `manage.py laporan_routing_nama --daftar` (read-only) terhadap database yang sudah
+  dimigrasi, tinjau kasus ambigu, konflik dengan klasifikasi resmi, dan nama bertanda kata kunci jenis lain yang jatuh
+  ke default RS (mis. "Klinik Utama", "Balai Pengobatan", dan "Praktik Dokter Bersama" dirutekan Pratama menurut aturan;
+  "Praktik Dokter" tanpa "Bersama" dan "Poliklinik" tidak dikenali dan jatuh ke RS).
+- Migrasi tambahan: `kredensial.0006_dasar_formulir` (kolom `dasar_formulir` db_default `""` + 2 CHECK). Kode lama tetap
+  kompatibel (default di database).
+- Konsekuensi yang harus diterima pemilik: nama tanpa penanda jenis lain masuk RS; kesalahan routing dari nama hanya
+  dapat dikoreksi dengan klasifikasi resmi (yang mengunci Pratama yang bertentangan) atau draft baru.
+
+## 14. PDF Formulir Pratama dan prosedur rilis (BELUM dijalankan di Production)
+
+Bagian ini menjelaskan kode dan prosedur; bukan catatan bahwa rilis sudah terjadi.
+
+### A. PDF hasil Pratama
+
+- Endpoint `GET /kredensial/<id>/pratama/pdf/` (nama URL `pratama:pdf`), tombol "Unduh / lihat PDF" pada halaman hasil
+  hanya untuk isian LENGKAP. Isian belum lengkap -> dialihkan ke halaman hasil dengan pesan; tidak ada PDF tanpa nilai
+  akhir. Mengikuti kebijakan akses aplikasi (login bila `AUTH_WAJIB=True`), kepemilikan dari ID di URL (kredensial RS -> 404).
+- Dibangun ulang dari data tersimpan setiap kali diminta (`apps/pratama/pdf.py`, reportlab + font Vera yang ikut paket
+  `reportlab`): tanpa tabel/berkas baru, tanpa migrasi, tanpa Blob, tanpa file Excel. Skor dihitung ulang di server oleh
+  `scoring.hitung`. Isian pengesahan yang kosong tetap kosong; tidak ada tanda tangan atau pejabat yang dikarang.
+- Baca-saja: tidak mengubah isian maupun status kredensial. Tidak ada riwayat versi PDF atau upload PDF bertanda tangan
+  untuk Pratama (hanya RS yang memilikinya).
+- Karakter di luar font (mis. aksara non-Latin) dicetak sebagai `?`.
+- Ukuran PDF sekitar 50 KB (batas body respons Vercel 4,5 MB tidak relevan).
+
+### B. Prosedur rilis terkontrol (urutan WAJIB)
+
+Runner migrasi terpisah dari runner PR24 (`pr25-release-runner-*`, di luar repo; berisi `rilis_runner.py`, `policy.json`,
+`RUNBOOK.md`, tes). Urutan: (1) migrasi database, (2) merge/deploy kode, (3) saklar. Kode lama kompatibel dengan skema
+baru (kolom baru punya default di database; terbukti terhadap PostgreSQL 18.6), sebaliknya kode baru TIDAK boleh berjalan
+pada skema lama, karena itu migrasi selalu lebih dulu.
+
+Migrasi yang diterapkan (urut graf): `faskes.0005`, `faskes.0006`, `kredensial.0005`, `kredensial.0006`, `pratama.0001`.
+PDF tidak menambah migrasi. Mundur: jangan membalik migrasi; matikan saklar. Rollback kode ke pra-PR25 hanya aman selama
+belum ada record Pratama.

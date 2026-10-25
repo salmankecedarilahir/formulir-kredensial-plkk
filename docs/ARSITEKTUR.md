@@ -390,9 +390,38 @@ berstatus `BELUM_DIVERIFIKASI`** (termasuk 39 yang namanya bukan rumah sakit); k
 tidak punya bukti verifikasi yang dapat ditelusuri (`manage.py laporan_klasifikasi_faskes`, read-only). Tidak ada
 klasifikasi dari nama/kode.
 
-- **Pemetaan formulir** (`apps/faskes/klasifikasi.py`): RUMAH_SAKIT → RS; KLINIK/PUSKESMAS → PRATAMA (belum tersedia);
-  jenis lain belum memiliki formulir; saat saklar hidup, BELUM_DIVERIFIKASI wajib diklasifikasikan dulu.
-- **Saklar `KLASIFIKASI_FASKES_AKTIF`** (default mati): saat mati, jenis BELUM_DIVERIFIKASI dan RUMAH_SAKIT
+- **Pemetaan formulir** (`apps/faskes/klasifikasi.py`): RUMAH_SAKIT → RS; KLINIK/PUSKESMAS/BALAI_PENGOBATAN/
+  PRAKTIK_DOKTER_BERSAMA → PRATAMA (butuh `FORMULIR_PRATAMA_AKTIF`); LAINNYA belum memiliki formulir; saat saklar
+  routing hidup, BELUM_DIVERIFIKASI wajib diklasifikasikan dulu.
+- **Tiga saklar terpisah, semua default mati**:
+
+  | Saklar | Mengendalikan |
+  |---|---|
+  | `KLASIFIKASI_FASKES_AKTIF` | Routing formulir berdasarkan jenis (tidak lagi membuka halaman klasifikasi) |
+  | `KLASIFIKASI_FASKES_PENGELOLAAN_AKTIF` | Halaman pengelolaan `/faskes/klasifikasi/` + `/faskes/<id>/klasifikasi/`; efektif hanya bila `AUTH_WAJIB=True` |
+  | `FORMULIR_PRATAMA_AKTIF` | Formulir Pratama; berlaku hanya bersama saklar routing |
+  | `ROUTING_NAMA_FASKES_AKTIF` | Routing bawaan dari NAMA faskes untuk jenis BELUM_DIVERIFIKASI; berlaku hanya bersama saklar routing |
+
+  Perubahan semantik yang disengaja (belum pernah aktif di Production): sebelumnya saklar routing juga membuka
+  halaman klasifikasi. Kini pengelolaan dapat hidup sementara routing mati, sehingga petugas mengklasifikasikan
+  bertahap tanpa memutus alur lama (lihat "Selaras scope"). Pengelolaan hidup + `AUTH_WAJIB=False` tetap 404 dan
+  system check `faskes.W001` memperingatkan.
+- **Routing dari nama faskes** (`apps/faskes/routing_nama.py` + `klasifikasi.tentukan_routing`, satu-satunya tempat keputusan,
+  dipanggil `buat_kredensial` dengan baris faskes terkunci; UI Buat Draft tidak berubah). Prioritas: (1) klasifikasi
+  TERVERIFIKASI selalu menang walau nama bertentangan; (2) jenis BELUM_DIVERIFIKASI + `ROUTING_NAMA_FASKES_AKTIF` +
+  routing hidup: penanda per kata utuh (bukan potongan teks): `RS`/`RSUD`/"Rumah Sakit" → RS; `Klinik` → Pratama (jenis
+  KLINIK, termasuk "Klinik Utama"); `Puskesmas`/"Pusat Kesehatan Masyarakat" → Pratama (jenis PUSKESMAS); "Balai Pengobatan"
+  → Pratama (BALAI_PENGOBATAN); "Praktik Dokter Bersama" → Pratama (PRAKTIK_DOKTER_BERSAMA); tanpa penanda → RS sebagai DEFAULT
+  routing; penanda bertentangan, penanda didahului NON/BUKAN ("Non RS"), atau bertentangan dengan `scope_rumah_sakit`
+  yang tercatat → DITOLAK dan dilaporkan (tidak diputuskan diam-diam); cakupan lama bukan-RS atau mode ketat tidak
+  pernah ditembus oleh default RS; Jenis Pratama (Klinik/Puskesmas/Balai pengobatan/Praktik dokter bersama) tidak pernah dialihkan ke RS bila Pratama mati. Hasilnya TIDAK
+  pernah menulis `Faskes.jenis_faskes`/`scope`/log klasifikasi. Dasar dicatat di `Kredensial.dasar_formulir`
+  (`TERVERIFIKASI` / `NAMA` / `DEFAULT_RS`; `""` = histori / alur lama, tidak direkonstruksi) dan snapshot jenis untuk
+  Pratama = jenis dari nama. Pratama dari nama tetap terbuka selama master belum diklasifikasikan; begitu diklasifikasikan
+  resmi dan bertentangan, pengisian terkunci (hasil tetap terbaca). Kata kunci lain ("Praktik dokter" tanpa "Bersama",
+  Poliklinik, RSU/RSIA) tidak dikenali dan jatuh ke default RS: pantau dengan `manage.py laporan_routing_nama [--daftar]`
+  (read-only, tidak bergantung saklar).
+- **Saklar routing `KLASIFIKASI_FASKES_AKTIF`** (default mati): saat mati, jenis BELUM_DIVERIFIKASI dan RUMAH_SAKIT
   mengikuti aturan legacy `scope_eligible`: scope RUMAH_SAKIT diizinkan, NON_RUMAH_SAKIT ditolak, dan scope
   BELUM_DIVERIFIKASI mengikuti `KREDENSIAL_IZINKAN_BELUM_DIVERIFIKASI`. Saat hidup, `jenis_faskes` menjadi penentu,
   bukan scope: jenis RUMAH_SAKIT memakai formulir RS meskipun scope NON_RUMAH_SAKIT; jenis BELUM_DIVERIFIKASI ditolak.
@@ -405,13 +434,24 @@ klasifikasi dari nama/kode.
   melewati guard.
 - **Batas guard**: `Kredensial.objects.create(...)` langsung (tanpa service) tidak melewati guard, sama seperti
   aturan scope sebelumnya; seluruh jalur aplikasi (view, `seed_demo`) memakai `buat_kredensial` (dijaga test).
-- **Otorisasi perubahan (default deny)**: saklar hidup **dan** `AUTH_WAJIB=True` **dan** pengguna login aktif **dan**
-  izin `faskes.klasifikasi_jenis_faskes` (superuser aktif lolos `has_perm`). Mode demo tanpa login: selalu ditolak
-  (halaman 404). Diperiksa di view (GET/POST) dan ulang di dalam transaksi.
-- **Halaman** `/faskes/<id>/klasifikasi/`: alasan wajib, dasar verifikasi opsional, penanda versi (jenis + id log
-  terakhir) untuk menolak form basi (409). Baris faskes dikunci `SELECT ... FOR UPDATE`.
+- **Otorisasi perubahan (default deny)**: saklar pengelolaan hidup **dan** `AUTH_WAJIB=True` **dan** pengguna login
+  aktif **dan** izin `faskes.klasifikasi_jenis_faskes` yang diberikan **eksplisit** (langsung atau lewat grup; status
+  superuser saja tidak cukup). Mode demo tanpa login: selalu ditolak (halaman 404). Anonim dialihkan ke halaman masuk
+  oleh middleware; view sendiri juga menolak (403). Diperiksa di view (setiap metode) dan ulang di dalam transaksi.
+- **Halaman** `/faskes/klasifikasi/` (GET saja): daftar faskes master aktif dengan filter Kanwil → Kantor Cabang, jenis
+  (default Belum diverifikasi), dan pencarian kode/nama hanya untuk menemukan baris; ringkasan jumlah per jenis.
+  `/faskes/<id>/klasifikasi/`: alasan wajib, dasar verifikasi opsional, penanda versi (jenis + id log terakhir) untuk
+  menolak form basi (409). Baris faskes dikunci `SELECT ... FOR UPDATE`. Asal (`buat_kredensial` /
+  `pengelolaan_klasifikasi`) tercatat di log dari daftar nilai tetap.
+- **Pemberian izin** (`/admin` tidak dipasang): `manage.py kelola_izin_klasifikasi daftar|beri|cabut`
+  (`apps/faskes/izin.py`). Default dry-run; menulis hanya dengan `--terapkan` + `--konfirmasi-database <nama>`. Tidak
+  membuat akun dan tidak menerima email sebagai bukti: akun harus hasil Login Google aplikasi (username = email domain
+  yang diizinkan, tanpa password lokal, aktif, pernah login). Satu akun per perintah; alasan, referensi persetujuan, dan
+  operator wajib. Dicatat append-only di `LogIzinKlasifikasi` (migrasi `faskes.0006`).
 - **Selaras scope**: RUMAH_SAKIT → scope RUMAH_SAKIT; jenis pasti lain → NON_RUMAH_SAKIT, agar klinik/puskesmas yang
-  sudah diverifikasi tidak dapat memakai form RS lewat alur lama bila saklar dimatikan.
+  sudah diverifikasi tidak dapat memakai form RS lewat alur lama saat routing mati. Akibat yang disengaja selama
+  klasifikasi bertahap: faskes yang ditetapkan non-RS langsung keluar dari dropdown RS; faskes yang belum
+  diklasifikasikan tetap mengikuti aturan lama.
 - **Audit** `LogKlasifikasiFaskes` (append-only): faskes + snapshot kode/nama, jenis & scope sebelum/sesudah, alasan,
   dasar verifikasi, petugas (`request.user`, FK PROTECT + snapshot username/email), asal, waktu. CHECK constraint
   menolak jenis sesudah = belum diverifikasi / tidak berubah, alasan atau aktor kosong.

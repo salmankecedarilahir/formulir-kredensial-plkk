@@ -26,6 +26,15 @@ class KlasifikasiFaskesForm(forms.Form):
     )
     jenis_diharapkan = forms.ChoiceField(choices=JenisFaskes.choices, widget=forms.HiddenInput)
     log_diharapkan = forms.IntegerField(min_value=0, widget=forms.HiddenInput)
+    # Konteks audit (halaman asal), hanya dari daftar nilai tetap; tidak memengaruhi otorisasi.
+    # Kosong = halaman Buat Kredensial (bentuk POST lama tetap sah).
+    asal = forms.ChoiceField(
+        choices=[(a, a) for a in klasifikasi.ASAL_HALAMAN], required=False, initial=klasifikasi.ASAL_BUAT_KREDENSIAL,
+        widget=forms.HiddenInput,
+    )
+
+    def clean_asal(self):
+        return self.cleaned_data["asal"] or klasifikasi.ASAL_BUAT_KREDENSIAL
 
     def clean_alasan(self):
         alasan = self.cleaned_data["alasan"].strip()

@@ -14,6 +14,7 @@ from django.urls import include, path
 urlpatterns = [
     path("akun/", include("apps.accounts.urls")),
     path("faskes/", include("apps.faskes.urls")),
+    path("kredensial/<int:pk>/pratama/", include("apps.pratama.urls")),
     path("kredensial/<int:pk>/legalitas/dokumen/", include("apps.documents.urls")),
     path("kredensial/<int:pk>/sdm/", include("apps.sdm.urls")),
     path("kredensial/<int:pk>/sarana-prasarana/", include("apps.sarpras.urls")),

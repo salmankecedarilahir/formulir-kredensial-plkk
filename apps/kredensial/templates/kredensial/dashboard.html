@@ -6,7 +6,7 @@
 <div class="page-head">
   <div>
     <h1>Dashboard</h1>
-    <p class="muted">Digitalisasi Formulir Kredensial PLKK Rumah Sakit</p>
+    <p class="muted">Digitalisasi Formulir Kredensial PLKK Rumah Sakit dan Pratama</p>
   </div>
   <a class="btn btn--primary" href="{% url 'kredensial:baru' %}">Buat Kredensial Baru</a>
 </div>
@@ -44,7 +44,7 @@
         <tbody>
           {% for k in kredensial_terbaru %}
             <tr>
-              <td data-label="Faskes"><a href="{% url 'kredensial:detail' k.pk %}">{{ k.nama_faskes_snapshot }}</a></td>
+              <td data-label="Faskes"><a href="{% url 'kredensial:detail' k.pk %}">{{ k.nama_faskes_snapshot }}</a> <span class="badge">{{ k.get_jenis_formulir_display }}</span></td>
               <td data-label="Kode">{{ k.kode_faskes_snapshot }}</td>
               <td data-label="Wilayah">{{ k.wilayah_snapshot }}</td>
               <td data-label="Periode">{{ k.periode }}{% if k.versi > 1 %} <span class="muted">v{{ k.versi }}</span>{% endif %}</td>
