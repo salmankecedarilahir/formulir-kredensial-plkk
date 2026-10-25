@@ -2,6 +2,11 @@ from django import forms
 from . import katalog
 
 
+def label_jawaban(pilihan):
+    """Label pilihan untuk formulir isian (tanpa skor). Pilihan tanpa label di workbook (C91) tidak diberi label karangan."""
+    return pilihan["label"] or "(tanpa label pada formulir sumber)"
+
+
 class FormulirPratamaForm(forms.Form):
     """Draft boleh parsial; lengkap adalah kebijakan aplikasi, bukan validasi Excel."""
     revisi = forms.IntegerField(min_value=0, widget=forms.HiddenInput)
@@ -26,19 +31,29 @@ class FormulirPratamaForm(forms.Form):
                 field = forms.CharField(max_length=2000 if tipe == "text" else 255,
                     widget=forms.Textarea(attrs={"rows": 3}) if tipe == "text" else forms.TextInput, **options)
             self.fields[item["kode"]] = field
+        # Seperti formulir RS: satu radio per butir, hanya label jawaban. Skor/bobot tidak pernah ditampilkan saat
+        # mengisi; nilai yang dikirim tetap kode pilihan katalog dan skor dihitung di server (scoring.hitung).
         for item in (*katalog.LEGALITAS, *katalog.ITEM_SKOR):
             self.fields[item["kode"]] = forms.ChoiceField(label=item["label"], required=lengkap,
-                choices=[("", "— Belum dijawab —")] + [
-                    (p["kode"], katalog.label_pilihan(p) + (f" (skor {p['skor']})" if "skor" in p else ""))
-                    for p in item["pilihan"]], help_text=item.get("kelompok", ""))
+                choices=[(p["kode"], label_jawaban(p)) for p in item["pilihan"]], widget=forms.RadioSelect)
         self.bagian = [
             ("Identitas PLKK", [self["nama"], *[self[i["kode"]] for i in katalog.IDENTITAS[:5]],
-                                 self["jenis"], *[self[i["kode"]] for i in katalog.IDENTITAS[5:8]]]),
-            ("Identitas Pemilik", [self[i["kode"]] for i in katalog.IDENTITAS[8:]]),
-            ("A. Aspek Legalitas", [self[i["kode"]] for i in katalog.LEGALITAS]),
-            *[(a["label"] + f" (maks. {a['maksimum']}, bobot {a['bobot']})", [self[i["kode"]] for i in a["items"]]) for a in katalog.ASPEK],
-            ("Pengesahan — isian administratif opsional", [self[i["kode"]] for i in katalog.PENGESAHAN]),
+                                 self["jenis"], *[self[i["kode"]] for i in katalog.IDENTITAS[5:8]]], None),
+            ("Identitas Pemilik", [self[i["kode"]] for i in katalog.IDENTITAS[8:]], None),
+            ("A. Aspek Legalitas", None, self._kelompok(katalog.LEGALITAS)),
+            *[(a["label"], None, self._kelompok(a["items"])) for a in katalog.ASPEK],
+            ("Pengesahan — isian administratif opsional", [self[i["kode"]] for i in katalog.PENGESAHAN], None),
         ]
+
+    def _kelompok(self, items):
+        """[(kelompok, [(nomor, field), ...]), ...] urut sesuai worksheet; nomor berurutan per bagian."""
+        hasil = []
+        for nomor, item in enumerate(items, 1):
+            kelompok = item.get("kelompok", "")
+            if not hasil or hasil[-1][0] != kelompok:
+                hasil.append((kelompok, []))
+            hasil[-1][1].append((nomor, self[item["kode"]]))
+        return hasil
 
     def clean(self):
         data = super().clean()

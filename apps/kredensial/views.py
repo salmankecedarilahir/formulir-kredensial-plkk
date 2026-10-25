@@ -154,6 +154,7 @@ class KredensialBaruView(FormView):
                 kantor__isnull=False, jenis_faskes=JenisFaskes.BELUM_DIVERIFIKASI
             ).count()
             context["boleh_klasifikasi"] = klasifikasi.boleh_mengklasifikasi(self.request.user)
+            context["routing_nama_aktif"] = klasifikasi.nama_routing_aktif()
         return context
 
     def form_valid(self, form):
