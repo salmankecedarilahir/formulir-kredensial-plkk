@@ -1,11 +1,13 @@
 from django.contrib import messages
 from django.core.exceptions import ValidationError
-from django.http import Http404
+import re
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
 from apps.accounts.aktor import aktor_untuk
+from apps.faskes import klasifikasi
 from apps.kredensial.models import Kredensial
-from . import katalog, services
+from . import katalog, pdf, services
 from .forms import FormulirPratamaForm
 from .scoring import hitung
 
@@ -24,7 +26,8 @@ class FormulirView(View):
 
     def halaman(self, request, form):
         return render(request, "pratama/formulir.html", dict(kredensial=self.kredensial, form=form,
-            jenis=katalog.JENIS[self.kredensial.jenis_faskes_snapshot]))
+            jenis=katalog.JENIS[self.kredensial.jenis_faskes_snapshot],
+            dasar_nama=self.kredensial.dasar_formulir == klasifikasi.DASAR_NAMA))
 
     def get(self, request, pk):
         record = self.kredensial.pratama
@@ -63,5 +66,28 @@ class HasilView(View):
         return render(request, "pratama/hasil.html", dict(kredensial=k, record=record,
             jenis=katalog.JENIS.get(k.jenis_faskes_snapshot), hasil=hitung(record.jawaban), bagian=bagian,
             identitas=[(i["label"], record.identitas.get(i["kode"], "")) for i in (*katalog.IDENTITAS, *katalog.PENGESAHAN)],
-            bisa_edit=services.boleh_edit(k), klasifikasi_berubah=k.faskes.jenis_faskes != k.jenis_faskes_snapshot,
+            bisa_edit=services.boleh_edit(k), klasifikasi_berubah=not services.klasifikasi_konsisten(k),
+            dasar_nama=k.dasar_formulir == klasifikasi.DASAR_NAMA,
             workbook_sha256=katalog.SUMBER["workbook_sha256"]))
+
+
+class PdfView(View):
+    """PDF hasil dari data tersimpan. Hanya isian lengkap; baca-saja (tidak mengubah data maupun status)."""
+    http_method_names = ["get"]
+
+    def get(self, request, pk):
+        k = ambil(pk)
+        record = k.pratama
+        if record.versi_katalog != katalog.VERSI:
+            raise Http404("Versi katalog berbeda; hasil tidak dinilai ulang otomatis.")
+        try:
+            isi = pdf.bangun_pdf(k)
+        except pdf.PdfTidakBisaDibuat as exc:
+            messages.error(request, f"PDF belum dapat dibuat. {exc} Lengkapi isian lalu pilih “Simpan isian lengkap”.")
+            return redirect("pratama:hasil", pk=pk)
+        kode = re.sub(r"[^A-Za-z0-9._-]+", "-", k.kode_faskes_snapshot).strip("-") or "faskes"
+        response = HttpResponse(isi, content_type="application/pdf")
+        response["Content-Disposition"] = f'inline; filename="kredensialing-pratama-{kode}-{k.periode}.pdf"'
+        response["Cache-Control"] = "no-store, private"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response

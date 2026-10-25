@@ -1,7 +1,8 @@
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from apps.faskes.models import Faskes
+from apps.faskes import klasifikasi
+from apps.faskes.models import Faskes, JenisFaskes
 from apps.kredensial.models import Kredensial, StatusKredensial
 from . import katalog
 from .forms import FormulirPratamaForm
@@ -12,10 +13,22 @@ def aktif():
     return bool(settings.KLASIFIKASI_FASKES_AKTIF and settings.FORMULIR_PRATAMA_AKTIF)
 
 
+def klasifikasi_konsisten(kredensial):
+    """Klasifikasi master tidak bertentangan dengan jenis yang dipakai draft ini.
+
+    Draft dari klasifikasi resmi: master harus tetap sama dengan snapshot. Draft dari nama faskes (dasar NAMA): master
+    boleh masih BELUM_DIVERIFIKASI; begitu diklasifikasikan resmi, harus sama dengan jenis snapshot, bila tidak form dikunci.
+    """
+    master = kredensial.faskes.jenis_faskes
+    if kredensial.dasar_formulir == klasifikasi.DASAR_NAMA:
+        return master in (JenisFaskes.BELUM_DIVERIFIKASI, kredensial.jenis_faskes_snapshot)
+    return master == kredensial.jenis_faskes_snapshot
+
+
 def boleh_edit(kredensial):
     return (aktif() and kredensial.jenis_formulir == "PRATAMA"
             and kredensial.jenis_faskes_snapshot in katalog.JENIS
-            and kredensial.faskes.jenis_faskes == kredensial.jenis_faskes_snapshot
+            and klasifikasi_konsisten(kredensial)
             and kredensial.formulir_bisa_diedit)
 
 

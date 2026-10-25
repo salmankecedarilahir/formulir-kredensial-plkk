@@ -119,6 +119,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "apps.pratama.context.demo_lokal",
+                "apps.faskes.context.pengelolaan_klasifikasi",
             ],
         },
     },
@@ -209,15 +210,27 @@ KREDENSIAL_IZINKAN_BELUM_DIVERIFIKASI = env_bool("KREDENSIAL_IZINKAN_BELUM_DIVER
 #              sudah ditetapkan berjenis non-RS (Klinik, Puskesmas, dst.): itu tidak pernah memakai formulir RS,
 #              walau scope_rumah_sakit-nya diubah. Halaman klasifikasi menjawab 404.
 #   - Hidup -> jenis faskes ditampilkan, dan kredensial hanya dapat dibuat bila jenis faskes sudah diverifikasi
-#              DAN formulirnya tersedia (saat ini hanya Rumah sakit). Faskes belum diverifikasi tidak pernah
-#              dianggap rumah sakit.
-# MENGUBAH klasifikasi selalu mensyaratkan AUTH_WAJIB=True + pengguna login + izin `faskes.klasifikasi_jenis_faskes`
-# (default: tidak ada yang punya). Pada mode demo tanpa login (AUTH_WAJIB=False) perubahan SELALU ditolak.
+#              DAN formulirnya tersedia (Rumah sakit; Pratama butuh FORMULIR_PRATAMA_AKTIF). Faskes belum
+#              diverifikasi tidak pernah dianggap rumah sakit.
+# Saklar ini HANYA routing. Ia tidak membuka halaman pengelolaan klasifikasi (lihat saklar berikut).
 # Lihat apps.faskes.klasifikasi.
 KLASIFIKASI_FASKES_AKTIF = env_bool("KLASIFIKASI_FASKES_AKTIF", default=False)
 
+# Pengelolaan klasifikasi (halaman /faskes/klasifikasi/ + /faskes/<id>/klasifikasi/), terpisah dari routing di atas agar
+# petugas dapat mengklasifikasikan bertahap selama routing lama tetap berjalan. DEFAULT MATI. Efektif hanya bila
+# AUTH_WAJIB=True; mengubah klasifikasi tetap butuh pengguna login aktif + izin EKSPLISIT `faskes.klasifikasi_jenis_faskes`
+# (langsung atau lewat grup; superuser tidak otomatis lolos). Pemberian izin: manage.py kelola_izin_klasifikasi.
+# Hidup + AUTH_WAJIB=False -> tetap ditolak (404) dan system check faskes.W001 memperingatkan.
+KLASIFIKASI_FASKES_PENGELOLAAN_AKTIF = env_bool("KLASIFIKASI_FASKES_PENGELOLAAN_AKTIF", default=False)
+
 # PR25: pengisian Pratama memerlukan KEDUA saklar. Tidak mengaktifkan perubahan klasifikasi/login.
 FORMULIR_PRATAMA_AKTIF = env_bool("FORMULIR_PRATAMA_AKTIF", default=False)
+
+# Routing bawaan dari NAMA faskes untuk jenis yang BELUM diverifikasi (RS/RSUD/Rumah Sakit -> RS; Klinik, Puskesmas/Pusat
+# Kesehatan Masyarakat -> Pratama; tanpa penanda -> RS sebagai default routing; penanda bertentangan -> ditolak untuk ditinjau).
+# DEFAULT MATI dan hanya berlaku bila KLASIFIKASI_FASKES_AKTIF juga hidup. BUKAN klasifikasi resmi: Faskes.jenis_faskes tidak
+# pernah diubah; klasifikasi terverifikasi selalu didahulukan; dasar keputusan dicatat di Kredensial.dasar_formulir.
+ROUTING_NAMA_FASKES_AKTIF = env_bool("ROUTING_NAMA_FASKES_AKTIF", default=False)
 
 # Hapus permanen kredensial (Draft / Sedang diisi tanpa PDF resmi). Tidak dapat dibatalkan dan ikut menghapus file di storage,
 # jadi DEFAULT MATI: hanya aktif bila HAPUS_KREDENSIAL_AKTIF diisi 1/true/yes/on secara eksplisit, DAN:

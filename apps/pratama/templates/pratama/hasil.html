@@ -3,8 +3,9 @@
 {% block content %}
 <div class="page-head"><div><h1>Hasil Kredensialing Pratama</h1>
 <p>{{ kredensial.nama_faskes_snapshot }} · {{ kredensial.kode_faskes_snapshot }} · {{ kredensial.wilayah_snapshot }} · {{ kredensial.periode }}</p>
-<p><strong>Jenis: {{ jenis }}</strong> — snapshot klasifikasi saat dibuat.</p></div>
-{% if bisa_edit %}<a class="btn btn--primary" href="{% url 'pratama:formulir' kredensial.pk %}">Buka / lanjutkan pengisian</a>{% endif %}</div>
+<p><strong>Jenis: {{ jenis }}</strong> — {% if dasar_nama %}dari nama faskes saat dibuat (bukan klasifikasi resmi){% else %}snapshot klasifikasi saat dibuat{% endif %}.</p></div>
+<div>{% if record.selesai %}<a class="btn btn--primary" href="{% url 'pratama:pdf' kredensial.pk %}" target="_blank" rel="noopener">Unduh / lihat PDF</a>{% endif %}
+{% if bisa_edit %}<a class="btn btn--primary" href="{% url 'pratama:formulir' kredensial.pk %}">Buka / lanjutkan pengisian</a>{% endif %}</div></div>
 {% if klasifikasi_berubah %}<div class="alert alert--warning">Klasifikasi master telah berubah. Hasil historis dipertahankan; pengisian dikunci sampai ditinjau petugas berwenang.</div>{% endif %}
 {% if not bisa_edit %}<p class="note">Hasil tersimpan dapat dibaca. Pengisian saat ini tidak aktif atau terkunci.</p>{% endif %}
 <section class="card"><h2>{% if record.selesai %}Isian lengkap{% else %}Draft — hasil sementara{% endif %}</h2>

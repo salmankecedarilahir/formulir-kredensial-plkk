@@ -169,9 +169,20 @@ class KredensialBaruView(FormView):
             form.add_error(None, str(exc))
             return self.form_invalid(form)
         if kredensial.jenis_formulir == klasifikasi.FORMULIR_PRATAMA:
-            messages.success(self.request, "Draft Pratama berhasil dibuat berdasarkan klasifikasi faskes terverifikasi.")
+            if kredensial.dasar_formulir == klasifikasi.DASAR_NAMA:
+                messages.success(
+                    self.request,
+                    "Draft Pratama berhasil dibuat. Formulir diarahkan dari penanda pada nama faskes (bukan klasifikasi resmi).",
+                )
+            else:
+                messages.success(self.request, "Draft Pratama berhasil dibuat berdasarkan klasifikasi faskes terverifikasi.")
             return redirect("pratama:formulir", pk=kredensial.pk)
         messages.success(self.request, "Draft kredensial berhasil dibuat. Lengkapi Identitas PLKK.")
+        if kredensial.dasar_formulir == klasifikasi.DASAR_DEFAULT_RS:
+            messages.warning(
+                self.request,
+                "Nama faskes tanpa penanda jenis: formulir rumah sakit dipakai sebagai routing bawaan; jenis faskes belum diverifikasi.",
+            )
         return redirect("kredensial:identitas", pk=kredensial.pk)
 
 

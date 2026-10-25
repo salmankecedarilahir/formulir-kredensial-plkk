@@ -26,7 +26,7 @@ POSTGRESQL = connection.vendor == "postgresql"
 
 
 @skipUnless(POSTGRESQL, "race condition hanya bermakna pada PostgreSQL (penguncian baris)")
-@override_settings(KLASIFIKASI_FASKES_AKTIF=True, AUTH_WAJIB=True)
+@override_settings(KLASIFIKASI_FASKES_AKTIF=True, KLASIFIKASI_FASKES_PENGELOLAAN_AKTIF=True, AUTH_WAJIB=True)
 class KlasifikasiBersamaanTests(TransactionTestCase):
     # Alat thread/HTTP dipakai ulang dari test race hapus kredensial (tanpa mewarisi fixture SDM-nya).
     jalankan = _RaceBase.jalankan

@@ -36,7 +36,7 @@ class Command(BaseCommand):
                                       nama_faskes=f"DEMO SINTETIS — {label}")
             if jenis != JenisFaskes.BELUM_DIVERIFIKASI:
                 # Use PR24's authorized audited service; never mutate real master records.
-                with override_settings(AUTH_WAJIB=True, KLASIFIKASI_FASKES_AKTIF=True):
+                with override_settings(AUTH_WAJIB=True, KLASIFIKASI_FASKES_PENGELOLAAN_AKTIF=True):
                     klasifikasi.klasifikasikan(faskes_id=f.pk, jenis_baru=jenis,
                         alasan="Fixture sintetis presentasi PR25; bukan klasifikasi faskes nyata.",
                         dasar_verifikasi="Data uji buatan", user=petugas, jenis_diharapkan=f.jenis_faskes,

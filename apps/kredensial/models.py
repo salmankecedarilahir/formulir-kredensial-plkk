@@ -87,6 +87,13 @@ class Kredensial(TimeStampedModel):
     jenis_formulir = models.CharField(max_length=10, choices=[("RS", "Rumah Sakit"), ("PRATAMA", "Pratama")],
                                      default="RS", db_default="RS", editable=False)
     jenis_faskes_snapshot = models.CharField(max_length=30, blank=True, default="", db_default="", editable=False)
+    # Dasar keputusan formulir saat draft dibuat (apps.faskes.klasifikasi.DASAR_*). "" = histori / alur lama.
+    # NAMA dan DEFAULT_RS adalah routing dari nama faskes, BUKAN klasifikasi resmi.
+    dasar_formulir = models.CharField(
+        max_length=20, blank=True, default="", db_default="", editable=False,
+        choices=[("", "Alur lama"), ("TERVERIFIKASI", "Klasifikasi terverifikasi"), ("NAMA", "Penanda pada nama"),
+                 ("DEFAULT_RS", "Default routing RS")],
+    )
 
     periode = models.PositiveSmallIntegerField(
         "periode (tahun)",
@@ -116,6 +123,10 @@ class Kredensial(TimeStampedModel):
         constraints = [
             models.CheckConstraint(condition=models.Q(jenis_formulir__in=["RS", "PRATAMA"]),
                                    name="kredensial_formulir_valid"),
+            models.CheckConstraint(condition=models.Q(dasar_formulir__in=["", "TERVERIFIKASI", "NAMA", "DEFAULT_RS"]),
+                                   name="kredensial_dasar_valid"),
+            models.CheckConstraint(condition=~models.Q(dasar_formulir="DEFAULT_RS") | models.Q(jenis_formulir="RS"),
+                                   name="kredensial_default_rs_hanya_rs"),
             models.CheckConstraint(condition=models.Q(jenis_formulir="RS") | models.Q(
                 jenis_faskes_snapshot__in=["KLINIK", "PUSKESMAS", "BALAI_PENGOBATAN", "PRAKTIK_DOKTER_BERSAMA"]),
                 name="kredensial_pratama_jenis_valid"),

@@ -1,5 +1,9 @@
+from urllib.parse import urlencode
+
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
+from django.db.models import Count, Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -8,7 +12,7 @@ from django.views.decorators.http import require_GET
 
 from . import klasifikasi
 from .forms import KlasifikasiFaskesForm
-from .models import Faskes, KantorCabang, nama_faskes_ganda
+from .models import Faskes, JenisFaskes, KantorCabang, Wilayah, nama_faskes_ganda
 
 
 def _id_param(request, nama):
@@ -79,22 +83,80 @@ def api_faskes(request):
     return JsonResponse({"results": results})
 
 
-class KlasifikasiFaskesView(View):
-    """Klasifikasi jenis satu faskes oleh petugas berwenang: GET = halaman + riwayat, POST = simpan.
+class PengelolaanKlasifikasiMixin:
+    """Penjaga SEMUA halaman pengelolaan klasifikasi, untuk setiap metode HTTP (bukan sekadar menyembunyikan tautan).
 
-    Diperiksa di server untuk GET dan POST (bukan sekadar menyembunyikan tautan): saklar mati atau mode tanpa login
-    -> 404; selain petugas login dengan izin `faskes.klasifikasi_jenis_faskes` -> 403. Faskes legacy (tanpa kantor
-    cabang) tidak dapat diklasifikasikan di sini (404). Form basi / perubahan bersamaan -> 409, data tidak berubah.
+    Saklar pengelolaan mati atau mode tanpa login -> 404. Pengguna anonim sudah dialihkan ke halaman masuk oleh
+    LoginDiperlukanMiddleware (AUTH_WAJIB=True); bila tetap sampai di sini -> 403. Selain petugas login aktif dengan
+    izin eksplisit `faskes.klasifikasi_jenis_faskes` -> 403. Saklar routing tidak berpengaruh di sini.
     """
 
-    template_name = "faskes/klasifikasi.html"
-
     def dispatch(self, request, *args, **kwargs):
-        if not klasifikasi.perubahan_aktif():
-            raise Http404("Fitur klasifikasi jenis faskes tidak aktif.")
+        if not klasifikasi.pengelolaan_aktif():
+            raise Http404("Pengelolaan klasifikasi jenis faskes tidak aktif.")
         if not klasifikasi.boleh_mengklasifikasi(request.user):
             raise PermissionDenied("Tidak memiliki izin mengklasifikasikan jenis faskes.")
         return super().dispatch(request, *args, **kwargs)
+
+
+class DaftarKlasifikasiView(PengelolaanKlasifikasiMixin, View):
+    """Daftar faskes master aktif untuk diklasifikasikan bertahap (Kanwil -> Kantor Cabang -> faskes). Hanya GET, baca saja.
+
+    Filter: wilayah, kantor, jenis (default: Belum diverifikasi), dan pencarian kode (persis) atau nama (memuat). Pencarian
+    hanya untuk menemukan baris; tidak ada saran atau penetapan jenis dari nama. Faskes legacy (tanpa kantor) tidak tampil.
+    """
+
+    template_name = "faskes/daftar_klasifikasi.html"
+    http_method_names = ["get", "head", "options"]
+    PER_HALAMAN = 50
+
+    def get(self, request):
+        master = Faskes.objects.filter(kantor__isnull=False)
+        wilayah_id, kantor_id = _id_param(request, "wilayah"), _id_param(request, "kantor")
+        jenis = request.GET.get("jenis", JenisFaskes.BELUM_DIVERIFIKASI)
+        if jenis not in JenisFaskes.values and jenis != "SEMUA":
+            jenis = JenisFaskes.BELUM_DIVERIFIKASI
+        cari = request.GET.get("q", "").strip()[:100]
+
+        daftar = master
+        if wilayah_id:
+            daftar = daftar.filter(wilayah_id=wilayah_id)
+        if kantor_id:
+            daftar = daftar.filter(kantor_id=kantor_id)
+        if jenis != "SEMUA":
+            daftar = daftar.filter(jenis_faskes=jenis)
+        if cari:
+            daftar = daftar.filter(Q(kode_faskes=cari) | Q(nama_faskes__icontains=cari))
+        halaman = Paginator(
+            daftar.select_related("wilayah", "kantor").order_by("wilayah__nama", "kantor__nama", "nama_faskes", "kode_faskes"),
+            self.PER_HALAMAN,
+        ).get_page(request.GET.get("hal"))
+
+        per_jenis = dict(master.values_list("jenis_faskes").annotate(n=Count("pk")).order_by())
+        filter_aktif = {"wilayah": wilayah_id or "", "kantor": kantor_id or "", "jenis": jenis, "q": cari}
+        konteks = {
+            "halaman": halaman,
+            "ringkasan": [(nilai, label, per_jenis.get(nilai, 0)) for nilai, label in JenisFaskes.choices],
+            "total_master": sum(per_jenis.values()),
+            "daftar_wilayah": Wilayah.objects.order_by("nama"),
+            "daftar_kantor": KantorCabang.objects.filter(wilayah_id=wilayah_id).order_by("nama") if wilayah_id else [],
+            "pilihan_jenis": [("SEMUA", "Semua jenis"), *JenisFaskes.choices],
+            "filter": filter_aktif,
+            "query_filter": urlencode({k: v for k, v in filter_aktif.items() if v}),
+            "routing_aktif": klasifikasi.fitur_aktif(),
+            "asal": klasifikasi.ASAL_PENGELOLAAN,
+        }
+        return render(request, self.template_name, konteks)
+
+
+class KlasifikasiFaskesView(PengelolaanKlasifikasiMixin, View):
+    """Klasifikasi jenis satu faskes oleh petugas berwenang: GET = halaman + riwayat, POST = simpan.
+
+    Akses: lihat PengelolaanKlasifikasiMixin. Faskes legacy (tanpa kantor cabang) tidak dapat diklasifikasikan di sini
+    (404). Form basi / perubahan bersamaan -> 409, data tidak berubah.
+    """
+
+    template_name = "faskes/klasifikasi.html"
 
     @staticmethod
     def _faskes(pk):
@@ -102,8 +164,13 @@ class KlasifikasiFaskesView(View):
 
     def _halaman(self, request, faskes, form=None, *, status=200, galat=""):
         if form is None:
+            asal = request.GET.get("asal")
             form = KlasifikasiFaskesForm(
-                initial={"jenis_diharapkan": faskes.jenis_faskes, "log_diharapkan": klasifikasi.log_terakhir_id(faskes)}
+                initial={
+                    "jenis_diharapkan": faskes.jenis_faskes,
+                    "log_diharapkan": klasifikasi.log_terakhir_id(faskes),
+                    "asal": asal if asal in klasifikasi.ASAL_HALAMAN else klasifikasi.ASAL_BUAT_KREDENSIAL,
+                }
             )
         konteks = {
             "faskes": faskes,
@@ -111,6 +178,7 @@ class KlasifikasiFaskesView(View):
             "form": form,
             "galat": galat,
             "riwayat": faskes.log_klasifikasi.all()[:20],
+            "dari_pengelolaan": (form["asal"].value() == klasifikasi.ASAL_PENGELOLAAN),
         }
         return render(request, self.template_name, konteks, status=status)
 
@@ -132,7 +200,7 @@ class KlasifikasiFaskesView(View):
                 user=request.user,
                 jenis_diharapkan=data["jenis_diharapkan"],
                 log_diharapkan=data["log_diharapkan"],
-                asal=klasifikasi.ASAL_BUAT_KREDENSIAL,
+                asal=data["asal"],
             )
         except klasifikasi.KlasifikasiDitolak as exc:
             raise PermissionDenied(str(exc)) from None
@@ -143,4 +211,7 @@ class KlasifikasiFaskesView(View):
             return self._halaman(request, faskes, form, status=400, galat=str(exc))
         faskes.refresh_from_db()
         messages.success(request, f"Jenis faskes {faskes.nama_faskes} ditetapkan: {faskes.get_jenis_faskes_display()}.")
-        return redirect("faskes:klasifikasi", pk=faskes.pk)
+        url = reverse("faskes:klasifikasi", args=[faskes.pk])
+        if data["asal"] == klasifikasi.ASAL_PENGELOLAAN:
+            url += "?" + urlencode({"asal": data["asal"]})
+        return redirect(url)

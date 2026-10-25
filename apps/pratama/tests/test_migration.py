@@ -38,6 +38,10 @@ class PreservasiMigrationTests(TransactionTestCase):
             self.assertEqual((Faskes.objects.count(), Kredensial.objects.count()), (4401, 7))
             self.assertEqual((digest(Faskes, f_fields), digest(Kredensial, c_fields)), before)
             self.assertEqual(Kredensial.objects.filter(jenis_formulir="RS", jenis_faskes_snapshot="").count(), 7)
+            # Histori tidak mendapat dasar routing apa pun: nama/klasifikasi tidak dipakai merekonstruksi masa lalu.
+            self.assertEqual(Kredensial.objects.filter(dasar_formulir="").count(), 7)
             self.assertFalse(FormulirPratama.objects.exists())
+            from apps.faskes.models import LogIzinKlasifikasi
+            self.assertFalse(LogIzinKlasifikasi.objects.exists())
         finally:
             MigrationExecutor(connection).migrate(latest)

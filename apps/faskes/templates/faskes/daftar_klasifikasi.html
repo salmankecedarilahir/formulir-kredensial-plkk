@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+
+{% block title %}Klasifikasi Faskes{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Klasifikasi Faskes</h1>
+    <p class="muted">Pengelolaan bertahap jenis faskes oleh petugas berwenang. {{ total_master }} faskes master aktif.</p>
+  </div>
+</div>
+
+<section class="card" id="ringkasan-jenis">
+  <h2>Ringkasan jenis</h2>
+  <ul class="status-list">
+    {% for nilai, label, jumlah in ringkasan %}<li><span>{{ label }}</span><strong>{{ jumlah }}</strong></li>{% endfor %}
+  </ul>
+  <p class="note">Tetapkan jenis hanya berdasarkan dokumen resmi faskes (mis. izin operasional), bukan dari nama faskes.
+    Pencarian di bawah hanya untuk menemukan faskes. Setiap perubahan dicatat beserta petugas, waktu, alasan, dan dasar verifikasi.
+    {% if routing_aktif %}Routing formulir berdasarkan jenis sedang <strong>aktif</strong>.{% else %}Routing formulir berdasarkan jenis
+    <strong>belum aktif</strong>: Buat Kredensial memakai aturan lama, tetapi faskes yang ditetapkan bukan rumah sakit langsung tidak
+    dapat memakai formulir RS.{% endif %}</p>
+</section>
+
+<section class="card form-card">
+  <form method="get" id="filter-klasifikasi">
+    <div class="form-grid">
+      <div class="field">
+        <label for="f-wilayah">Wilayah / Kanwil</label>
+        <select id="f-wilayah" name="wilayah">
+          <option value="">Semua wilayah</option>
+          {% for w in daftar_wilayah %}<option value="{{ w.pk }}"{% if filter.wilayah == w.pk %} selected{% endif %}>{{ w.nama }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="f-kantor">Kantor Cabang</label>
+        <select id="f-kantor" name="kantor"{% if not daftar_kantor %} disabled{% endif %}>
+          <option value="">{% if daftar_kantor %}Semua kantor cabang{% else %}Pilih wilayah lalu tampilkan{% endif %}</option>
+          {% for k in daftar_kantor %}<option value="{{ k.pk }}"{% if filter.kantor == k.pk %} selected{% endif %}>{{ k.nama }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="f-jenis">Jenis</label>
+        <select id="f-jenis" name="jenis">
+          {% for nilai, label in pilihan_jenis %}<option value="{{ nilai }}"{% if filter.jenis == nilai %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="f-q">Kode (persis) atau nama</label>
+        <input id="f-q" type="search" name="q" value="{{ filter.q }}" maxlength="100">
+      </div>
+    </div>
+    <div class="form-actions form-actions--kiri">
+      <button type="submit" class="btn btn--primary">Tampilkan</button>
+      <a class="btn btn--ghost" href="{% url 'faskes:daftar_klasifikasi' %}">Atur ulang</a>
+    </div>
+  </form>
+</section>
+
+<section class="card" id="daftar-faskes-klasifikasi">
+  <h2>Faskes <span class="muted">({{ halaman.paginator.count }})</span></h2>
+  {% if halaman.object_list %}
+    <div class="table-wrap">
+      <table class="table table--stack">
+        <thead><tr><th>Faskes</th><th>Kode</th><th>Wilayah</th><th>Kantor Cabang</th><th>Jenis</th><th>Aksi</th></tr></thead>
+        <tbody>
+          {% for f in halaman.object_list %}
+            <tr>
+              <td data-label="Faskes">{{ f.nama_faskes }}</td>
+              <td data-label="Kode">{{ f.kode_faskes }}</td>
+              <td data-label="Wilayah">{{ f.wilayah.nama }}</td>
+              <td data-label="Kantor Cabang">{{ f.kantor.nama }}</td>
+              <td data-label="Jenis"><span class="badge">{{ f.get_jenis_faskes_display }}</span></td>
+              <td data-label="Aksi"><a class="btn btn--ghost btn--sm" href="{% url 'faskes:klasifikasi' f.pk %}?asal={{ asal }}">Periksa &amp; klasifikasikan</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if halaman.paginator.num_pages > 1 %}
+      <nav class="form-actions form-actions--kiri" aria-label="Halaman daftar faskes">
+        {% if halaman.has_previous %}<a class="btn btn--ghost btn--sm" href="?{{ query_filter }}&amp;hal={{ halaman.previous_page_number }}">&laquo; Sebelumnya</a>{% endif %}
+        <span class="muted">Halaman {{ halaman.number }} dari {{ halaman.paginator.num_pages }}</span>
+        {% if halaman.has_next %}<a class="btn btn--ghost btn--sm" href="?{{ query_filter }}&amp;hal={{ halaman.next_page_number }}">Berikutnya &raquo;</a>{% endif %}
+      </nav>
+    {% endif %}
+  {% else %}
+    <p class="muted">Tidak ada faskes yang cocok dengan filter.</p>
+  {% endif %}
+</section>
+{% endblock %}

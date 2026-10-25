@@ -59,9 +59,9 @@ def buat_kredensial(*, faskes, periode, dibuat_oleh=None):
     objek basi tidak dapat melewati guard.
     """
     faskes = Faskes.objects.select_for_update().get(pk=faskes.pk)
-    alasan = klasifikasi.alasan_tidak_bisa_dibuat(faskes)
-    if alasan:
-        raise FaskesTidakEligible(alasan)
+    routing = klasifikasi.tentukan_routing(faskes)  # satu keputusan: formulir + dasar (nama tidak mengubah master)
+    if routing.alasan:
+        raise FaskesTidakEligible(routing.alasan)
     ada = _kredensial_terakhir(faskes, periode)
     if ada is not None:
         raise KredensialSudahAda(ada)
@@ -70,9 +70,8 @@ def buat_kredensial(*, faskes, periode, dibuat_oleh=None):
         with transaction.atomic():  # savepoint: gagal unik tidak membatalkan transaksi luar
             kredensial = Kredensial.objects.create(
                 faskes=faskes, periode=periode, status=StatusKredensial.DRAFT, dibuat_oleh=dibuat_oleh,
-                jenis_formulir=(klasifikasi.formulir_untuk(faskes.jenis_faskes)
-                                if klasifikasi.fitur_aktif() else klasifikasi.FORMULIR_RS),
-                jenis_faskes_snapshot=faskes.jenis_faskes,
+                jenis_formulir=routing.formulir, jenis_faskes_snapshot=routing.jenis_snapshot,
+                dasar_formulir=routing.dasar,
             )
     except IntegrityError:
         # Admin lain membuat kredensial yang sama pada saat bersamaan.
