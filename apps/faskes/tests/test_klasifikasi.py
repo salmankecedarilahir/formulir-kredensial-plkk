@@ -597,6 +597,14 @@ class BuatKredensialSaklarHidupTests(BuatKredensialBase):
         with self.assertRaises(kredensial_services.FaskesTidakEligible):
             kredensial_services.buat_kredensial(faskes=basi, periode=2026)
 
+    def test_banner_belum_diverifikasi_mengikuti_routing_nama(self):
+        url = reverse("kredensial:baru")
+        self.assertContains(self.client.get(url), "perlu diklasifikasikan petugas berwenang")
+        with override_settings(ROUTING_NAMA_FASKES_AKTIF=True):
+            response = self.client.get(url)
+        self.assertContains(response, "diarahkan ke formulir berdasarkan penanda pada nama faskes")
+        self.assertNotContains(response, "perlu diklasifikasikan petugas berwenang")
+
     def test_halaman_menampilkan_info_jenis_dan_tautan_hanya_untuk_berwenang(self):
         response = self.kirim(self.faskes)  # galat -> opsi dirender server
         self.assertContains(response, 'id="info-jenis-faskes"')

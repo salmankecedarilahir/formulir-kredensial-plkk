@@ -1,4 +1,5 @@
 import hashlib
+import re
 from pathlib import Path
 from unittest import mock
 from django.conf import settings
@@ -189,6 +190,34 @@ class AlurTests(TestCase):
         r = self.client.get(reverse("pratama:formulir", args=[k.pk]))
         self.assertEqual(r.context["form"]["email"].value(), "klinik@example.test")
         self.assertRedirects(self.client.get(reverse("kredensial:detail", args=[k.pk])), reverse("pratama:hasil", args=[k.pk]))
+
+    def test_formulir_tanpa_dropdown_skor_seperti_formulir_rs(self):
+        k = self.buat()
+        html = self.client.get(reverse("pratama:formulir", args=[k.pk])).content.decode()
+        for item in (*katalog.LEGALITAS, *katalog.ITEM_SKOR):
+            with self.subTest(item=item["kode"]):
+                self.assertNotIn(f'<select name="{item["kode"]}"', html)
+                for p in item["pilihan"]:
+                    self.assertIn(f'type="radio" name="{item["kode"]}" value="{p["kode"]}"', html)
+        self.assertNotRegex(html.lower(), r"skor|bobot|maks\.")
+        self.assertIn("Dokter spesialis", html)
+        self.assertIn("(tanpa label pada formulir sumber)", html)
+        # dropdown hanya untuk identitas (jenis terkunci, status kepemilikan), bukan butir penilaian
+        self.assertEqual(sorted(re.findall(r'<select name="([^"]+)"', html)), ["jenis", "status_kepemilikan"])
+
+    def test_jawaban_radio_tersimpan_dihitung_server_dan_terpilih_saat_dibuka_kembali(self):
+        k = self.buat()
+        jawaban = {i["kode"]: min(i["pilihan"], key=lambda p: p["skor"])["kode"] for i in katalog.ITEM_SKOR}
+        dokter_spesialis = next(i for i in katalog.ITEM_SKOR if i["kode"] == "sdm_39")
+        jawaban["sdm_39"] = max(dokter_spesialis["pilihan"], key=lambda p: p["skor"])["kode"]  # campuran nilai min/maks
+        self.client.post(reverse("pratama:formulir", args=[k.pk]), self.payload(**jawaban))
+        harapan = hitung({**{i["kode"]: "YA" for i in katalog.LEGALITAS}, **jawaban})
+        self.assertEqual(self.client.get(reverse("pratama:hasil", args=[k.pk])).context["hasil"]["total"], harapan["total"])
+        self.assertEqual(harapan["maksimum"], 140)
+        html = self.client.get(reverse("pratama:formulir", args=[k.pk])).content.decode()
+        for kode, nilai in jawaban.items():
+            with self.subTest(kode=kode):
+                self.assertRegex(html, rf'type="radio" name="{kode}" value="{nilai}"[^>]*checked')
 
     def test_draft_parsial_dan_validasi_kelengkapan(self):
         k = self.buat()
