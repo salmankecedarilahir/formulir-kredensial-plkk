@@ -6,6 +6,8 @@
  * - Mengganti tingkat atas mereset semua tingkat di bawahnya (pilihan lama tidak bisa tertinggal).
  * - Pencarian faskes berdasarkan nama/kode hanya menyaring faskes pada kantor cabang terpilih.
  * - Kode faskes readonly, terisi dari faskes terpilih.
+ * - Bila klasifikasi jenis faskes aktif (elemen #jenis-faskes ada): jenis faskes terpilih ditampilkan, beserta tautan
+ *   klasifikasi HANYA bila server menyertakannya (petugas berwenang). Tampilan saja; izin selalu diperiksa server.
  * Server tetap memvalidasi seluruh rantai (wilayah, kantor, faskes, kode); halaman ini hanya kemudahan.
  */
 (function () {
@@ -21,13 +23,22 @@
   const kodeInput = document.getElementById("kode-faskes");
   const infoKantor = document.getElementById("info-kantor");
   const infoFaskes = document.getElementById("info-faskes");
+  const infoJenis = document.getElementById("jenis-faskes");
   const urlKantor = form.dataset.kantorUrl;
   const urlFaskes = form.dataset.faskesUrl;
 
-  // Daftar lengkap per tingkat: kantor [{id, nama}], faskes [{id, label, kode}].
+  // Daftar lengkap per tingkat: kantor [{id, nama}], faskes [{id, label, kode, jenis...}].
   // Diawali dari opsi yang dirender server (halaman dikirim ulang karena galat validasi).
   let daftarKantor = opsi(kantorSelect).map((o) => ({ id: o.value, nama: o.textContent.trim() }));
-  let daftarFaskes = opsi(faskesSelect).map((o) => ({ id: o.value, label: o.textContent.trim(), kode: o.dataset.kode || "" }));
+  let daftarFaskes = opsi(faskesSelect).map((o) => ({
+    id: o.value,
+    label: o.textContent.trim(),
+    kode: o.dataset.kode || "",
+    jenisLabel: o.dataset.jenisLabel || "",
+    terverifikasi: o.dataset.terverifikasi === "1",
+    keterangan: o.dataset.keterangan || "",
+    urlKlasifikasi: o.dataset.urlKlasifikasi || "",
+  }));
   let idKantor = kantorSelect.value;
   let idFaskes = faskesSelect.value;
   // Penanda permintaan terbaru per tingkat: respons yang terlambat dari pilihan lama diabaikan.
@@ -41,6 +52,25 @@
   function perbaruiKode() {
     const o = faskesSelect.selectedOptions[0];
     kodeInput.value = o && o.value ? o.dataset.kode || "" : "";
+    perbaruiJenis();
+  }
+
+  function perbaruiJenis() {
+    if (!infoJenis) return;
+    const f = daftarFaskes.find((x) => x.id === faskesSelect.value);
+    infoJenis.replaceChildren();
+    infoJenis.hidden = !f;
+    if (!f) return;
+    const jenis = document.createElement("strong");
+    jenis.textContent = f.jenisLabel;
+    infoJenis.append("Jenis faskes: ", jenis);
+    if (f.keterangan) infoJenis.append(` — ${f.keterangan}`);
+    if (f.urlKlasifikasi) {
+      const a = document.createElement("a");
+      a.href = f.urlKlasifikasi;
+      a.textContent = f.terverifikasi ? "Ubah klasifikasi" : "Klasifikasikan jenis faskes";
+      infoJenis.append(" ", a);
+    }
   }
 
   function renderKantor() {
@@ -73,6 +103,7 @@
     for (const f of cocok) {
       const o = new Option(f.label, f.id, false, f.id === idFaskes);
       o.dataset.kode = f.kode;
+      if (f.jenisLabel) o.textContent = `${f.label} — ${f.jenisLabel}`;
       faskesSelect.add(o);
     }
 
@@ -151,7 +182,15 @@
         `${urlFaskes}?wilayah=${encodeURIComponent(wilayahId)}&kantor=${encodeURIComponent(kantorId)}`
       );
       if (nomor !== nomorFaskes) return; // kantor berubah lagi saat menunggu
-      daftarFaskes = hasil.map((f) => ({ id: String(f.id), label: f.label, kode: f.kode }));
+      daftarFaskes = hasil.map((f) => ({
+        id: String(f.id),
+        label: f.label,
+        kode: f.kode,
+        jenisLabel: f.jenis_label || "",
+        terverifikasi: Boolean(f.terverifikasi),
+        keterangan: f.keterangan || "",
+        urlKlasifikasi: f.url_klasifikasi || "",
+      }));
     } catch (err) {
       if (nomor !== nomorFaskes) return;
       delete infoFaskes.dataset.memuat;

@@ -17,7 +17,8 @@ from apps.accounts.aktor import aktor_untuk
 from apps.documents.forms import KonfirmasiDokumenForm, UploadDokumenForm
 from apps.documents.models import Dokumen, JenisDokumen, StatusEkstraksi, VerifikasiDokumen
 from apps.documents.services import PESAN_OCR_GAGAL, info_durasi_ekstraksi, nilai_awal_koreksi
-from apps.faskes.models import Faskes, ScopeRumahSakit, Wilayah
+from apps.faskes import klasifikasi
+from apps.faskes.models import Faskes, JenisFaskes, ScopeRumahSakit, Wilayah
 from apps.ocr.parsers import LABEL_DASAR
 from apps.aspek_lainnya import services as aspek_lainnya_services
 from apps.aspek_lainnya.models import AspekLainnya
@@ -131,6 +132,12 @@ class KredensialBaruView(FormView):
     template_name = "kredensial/kredensial_baru.html"
     form_class = KredensialBaruForm
 
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        # Hanya menentukan tautan "Klasifikasikan" yang DITAMPILKAN; halaman klasifikasi memeriksa izin sendiri.
+        kwargs["boleh_klasifikasi"] = klasifikasi.boleh_mengklasifikasi(self.request.user)
+        return kwargs
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         # Hanya master aktif (punya kantor cabang): faskes legacy tidak dapat dipilih sehingga tidak dihitung.
@@ -139,7 +146,13 @@ class KredensialBaruView(FormView):
             master_faskes_kosong=not per_scope,
             jumlah_belum_diverifikasi=per_scope.get(ScopeRumahSakit.BELUM_DIVERIFIKASI, 0),
             jumlah_bukan_rs=per_scope.get(ScopeRumahSakit.NON_RUMAH_SAKIT, 0),
+            klasifikasi_aktif=klasifikasi.fitur_aktif(),
         )
+        if context["klasifikasi_aktif"]:
+            context["jumlah_jenis_belum_diverifikasi"] = Faskes.objects.filter(
+                kantor__isnull=False, jenis_faskes=JenisFaskes.BELUM_DIVERIFIKASI
+            ).count()
+            context["boleh_klasifikasi"] = klasifikasi.boleh_mengklasifikasi(self.request.user)
         return context
 
     def form_valid(self, form):

@@ -4,6 +4,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from apps.core.models import TimeStampedModel
+from apps.faskes.klasifikasi import alasan_tidak_bisa_dibuat
 from apps.faskes.models import Faskes
 
 PERIODE_MIN = 2000
@@ -136,11 +137,11 @@ class Kredensial(TimeStampedModel):
 
     def clean(self):
         super().clean()
-        if self._state.adding and self.faskes_id and not self.faskes.eligible_kredensial_rs:
-            raise ValidationError(
-                f"{self.faskes.nama_faskes} ({self.faskes.kode_faskes}) ditandai bukan rumah sakit "
-                "sehingga tidak dapat dipakai untuk Kredensial PLKK Rumah Sakit."
-            )
+        if self._state.adding and self.faskes_id:
+            # Saklar klasifikasi mati: aturan cakupan rumah sakit lama (pesan sama). Hidup: berdasarkan jenis faskes.
+            alasan = alasan_tidak_bisa_dibuat(self.faskes)
+            if alasan:
+                raise ValidationError(alasan)
 
     @property
     def master_faskes_berubah(self):

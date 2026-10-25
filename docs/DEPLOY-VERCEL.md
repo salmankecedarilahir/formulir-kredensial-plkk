@@ -456,3 +456,74 @@ penghapusan ditolak (gagal tertutup, HTTP 503).
 
 Mematikan kembali: hapus/ubah `HAPUS_KREDENSIAL_AKTIF` menjadi `False` lalu redeploy (saklar darurat). PIN yang tidak
 tepat 10 digit atau kosong = fitur mati dan tercatat sebagai ERROR konfigurasi di log (nilainya tidak pernah dicatat).
+
+## 12. Runbook migration 0005: klasifikasi jenis faskes (Phase 2A)
+
+Runbook ini adalah prosedur untuk pelaksanaan setelah persetujuan; bukan catatan bahwa migrasi atau deployment
+sudah dijalankan. Bagian ini berlaku khusus untuk `apps/faskes/migrations/0005_jenis_faskes_log_klasifikasi.py`.
+
+### A. Pre-deployment
+
+- Verifikasi branch `feat/klasifikasi-jenis-faskes`, commit yang disetujui, dan baseline `6c205f0`.
+  Periksa working tree serta migration state target: dependensi `faskes.0004_kantor_cabang_kode_unik_nasional`
+  dan custom user harus tersedia. Review rencana migrasi agar tidak menerapkan migration lain tanpa persetujuan.
+- Pastikan identitas database Production benar (project, branch database, host, dan nama database), menggunakan
+  prosedur koneksi yang disetujui tanpa mencetak kredensial. Jangan memakai Preview untuk migrasi apabila Preview
+  dan Production berbagi database.
+- Siapkan backup atau recovery point yang sudah diverifikasi. Catat identitas titik pemulihan, cakupan data,
+  serta prosedur restore yang telah diverifikasi sebelum migrasi. Keberadaan backup untuk 0005 belum dibuktikan
+  dalam dokumen ini; recovery point pada runbook lama bukan bukti backup yang sesuai untuk perubahan ini.
+- Pastikan rencana pemulihan dan penanggung jawab tersedia sebelum menjalankan migrasi.
+
+Migration 0005 menambah `Faskes.jenis_faskes` (default aplikasi dan `db_default` = `BELUM_DIVERIFIKASI`, index,
+CHECK constraint), permission klasifikasi, serta tabel `LogKlasifikasiFaskes` dengan constraint dan FK PROTECT
+ke faskes/petugas. Tidak ada data migration yang menebak jenis dari scope, nama, atau kode. Scope lama dan
+kredensial tidak diubah. Default pada database memungkinkan kode lama melakukan INSERT tanpa kolom baru.
+
+### B. Deployment sequence (setelah disetujui)
+
+1. Review PR, commit, dan migration 0005 beserta rencana migrasinya.
+2. Pastikan backup/recovery point serta rencana pemulihan terverifikasi dan tersedia.
+3. Jalankan migration `faskes.0005_jenis_faskes_log_klasifikasi` melalui prosedur yang sudah disetujui,
+   dari kode yang telah direview, sebelum merge/deploy kode baru. Targetkan migrasi ini; periksa dependensi
+   pending sebelum eksekusi. Migrasi tidak dijalankan otomatis melalui build atau Preview.
+4. Verifikasi migration tercatat berhasil pada `django_migrations`/`showmigrations`, kolom, default database,
+   tabel audit, index, dan constraint tersedia. Bandingkan jumlah faskes/kredensial serta scope dengan catatan
+   sebelum migrasi; faskes existing harus berjenis `BELUM_DIVERIFIKASI`.
+5. Verifikasi kode Production lama tetap kompatibel dengan schema baru melalui pemeriksaan baca-saja pada
+   Dashboard, halaman kredensial historis, dan API faskes. Kompatibilitas INSERT kode lama telah dilaporkan
+   diuji pada lingkungan pengujian sebelumnya; jangan membuat data Production untuk membuktikannya.
+   Jika verifikasi gagal, hentikan proses sebelum merge/deploy dan ikuti rencana pemulihan.
+6. Baru lakukan merge/deploy kode baru setelah hasil verifikasi diterima dan ada persetujuan.
+7. Jalankan smoke test non-destructive: buka Dashboard, halaman kredensial historis, halaman Buat Kredensial,
+   dan API dropdown; pastikan tidak ada error 500 tanpa membuat/mengubah/menghapus data atau mengunggah dokumen.
+8. Pastikan `KLASIFIKASI_FASKES_AKTIF=False` tetap berlaku pada konfigurasi Production dan perilaku runtime:
+   alur legacy dipakai dan halaman klasifikasi tidak tersedia (404).
+
+### C. Feature flag
+
+`KLASIFIKASI_FASKES_AKTIF=False` harus tetap OFF di Production. Jangan mengaktifkannya sebelum semua syarat berikut
+terpenuhi: autentikasi wajib (`AUTH_WAJIB=True`) tersedia, petugas berwenang memiliki permission
+`faskes.klasifikasi_jenis_faskes`, formulir Klinik/Puskesmas selesai, pengujian E2E selesai, dan ada persetujuan
+eksplisit pemilik project. Runbook ini tidak memberikan persetujuan aktivasi.
+
+### D. Rollback warning
+
+Rollback kode berbeda dengan rollback schema database. Kode lama dapat berjalan pada schema baru; rollback kode
+tidak memerlukan reverse migration 0005. Reverse 0005 bersifat destructive: menghapus kolom `jenis_faskes`,
+constraint/index terkait, dan tabel `LogKlasifikasiFaskes`, sehingga data klasifikasi serta audit hilang.
+Setelah klasifikasi dipakai, reverse tersebut dapat menghilangkan seluruh riwayat audit klasifikasi.
+Jangan melakukan rollback migration ini sembarangan di Production. Untuk pemulihan, gunakan forward fix atau
+proses restore yang telah direncanakan dan diverifikasi, sesuai persetujuan dan titik pemulihan yang tersedia.
+
+### E. Known limitations
+
+- Audit log append-only melalui jalur aplikasi yang dijaga (model/queryset dan admin), bukan immutable terhadap
+  SQL langsung; tidak ada jaminan immutable pada tingkat database.
+- Perubahan `Faskes.jenis_faskes` melalui ORM/shell atau operasi database tertentu masih dapat melewati service
+  `klasifikasikan` dan tidak menghasilkan audit log.
+- Flag ON ketika `AUTH_WAJIB=False` dapat mengunci seluruh pembuatan kredensial baru: faskes yang belum
+  diverifikasi ditolak, sementara klasifikasi tidak diizinkan tanpa autentikasi wajib.
+- Faskes existing dimulai sebagai `BELUM_DIVERIFIKASI`; scope lama tidak dikonversi menjadi klasifikasi definitif.
+- Menurut laporan pengujian sebelumnya, full PostgreSQL suite masih memiliki 37 error test harness lama,
+  identik dengan baseline. Ini bukan hasil pengujian ulang dalam cleanup dokumentasi ini.

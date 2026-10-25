@@ -2,6 +2,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Lower
+from django.utils import timezone
 
 from apps.core.models import TimeStampedModel
 
@@ -17,6 +18,30 @@ class ScopeRumahSakit(models.TextChoices):
     RUMAH_SAKIT = "RUMAH_SAKIT", "Rumah sakit"
     NON_RUMAH_SAKIT = "NON_RUMAH_SAKIT", "Bukan rumah sakit"
     BELUM_DIVERIFIKASI = "BELUM_DIVERIFIKASI", "Belum diverifikasi"
+
+
+class JenisFaskes(models.TextChoices):
+    """Jenis faskes yang menentukan formulir kredensial (lihat apps/faskes/klasifikasi.py).
+
+    Sama seperti `ScopeRumahSakit`, master sumber tidak memiliki kolom jenis faskes, sehingga semua faskes
+    diawali BELUM_DIVERIFIKASI. Nilai lain HANYA ditetapkan petugas berwenang (login + izin eksplisit) dan setiap
+    perubahan tercatat di LogKlasifikasiFaskes. Tidak pernah ditebak dari nama faskes maupun pola kode.
+    """
+
+    RUMAH_SAKIT = "RUMAH_SAKIT", "Rumah sakit"
+    KLINIK = "KLINIK", "Klinik"
+    PUSKESMAS = "PUSKESMAS", "Puskesmas"
+    BALAI_PENGOBATAN = "BALAI_PENGOBATAN", "Balai pengobatan"
+    PRAKTIK_DOKTER_BERSAMA = "PRAKTIK_DOKTER_BERSAMA", "Praktik dokter bersama"
+    LAINNYA = "LAINNYA", "Lainnya"
+    BELUM_DIVERIFIKASI = "BELUM_DIVERIFIKASI", "Belum diverifikasi"
+
+
+# Jenis yang sudah ditetapkan petugas dan BUKAN rumah sakit. Tidak pernah boleh memakai formulir RS, apa pun nilai
+# `scope_rumah_sakit` (yang bisa saja diubah terpisah dari klasifikasi) dan apa pun saklar klasifikasi.
+JENIS_BUKAN_RS = frozenset(
+    jenis for jenis in JenisFaskes.values if jenis not in (JenisFaskes.RUMAH_SAKIT, JenisFaskes.BELUM_DIVERIFIKASI)
+)
 
 
 def scope_eligible(scope):
@@ -85,6 +110,19 @@ class FaskesQuerySet(models.QuerySet):
             scope_rumah_sakit__in=[scope for scope in ScopeRumahSakit.values if scope_eligible(scope)]
         )
 
+    def pilihan_kredensial(self):
+        """Faskes yang ditampilkan di dropdown "Buat Kredensial Baru".
+
+        Saklar KLASIFIKASI_FASKES_AKTIF mati (default): sama seperti sebelumnya (`eligible_kredensial_rs`), kecuali
+        faskes yang sudah ditetapkan berjenis non-RS (JENIS_BUKAN_RS) yang tidak pernah ditampilkan.
+        Saklar hidup: SEMUA faskes ditampilkan beserta jenisnya, agar faskes yang belum diverifikasi terlihat dan
+        dapat diklasifikasikan petugas berwenang; boleh/tidaknya dibuat kredensial diputuskan server
+        (apps.faskes.klasifikasi.alasan_tidak_bisa_dibuat), bukan oleh isi dropdown.
+        """
+        if settings.KLASIFIKASI_FASKES_AKTIF:
+            return self.all()
+        return self.eligible_kredensial_rs().exclude(jenis_faskes__in=JENIS_BUKAN_RS)
+
 
 class Faskes(TimeStampedModel):
     """Master fasilitas kesehatan.
@@ -130,16 +168,35 @@ class Faskes(TimeStampedModel):
         db_index=True,
         help_text="Ditetapkan admin. Import ulang tidak mengubah nilai ini.",
     )
+    jenis_faskes = models.CharField(
+        "jenis faskes",
+        max_length=30,
+        choices=JenisFaskes.choices,
+        default=JenisFaskes.BELUM_DIVERIFIKASI,
+        # Default juga di DATABASE: insert yang tidak menyebut kolom ini (kode versi lama yang masih berjalan setelah
+        # migrate, sebelum deploy; model historis migrasi) tetap menghasilkan BELUM_DIVERIFIKASI, bukan galat NOT NULL.
+        db_default=JenisFaskes.BELUM_DIVERIFIKASI,
+        db_index=True,
+        help_text=(
+            "Hanya diubah lewat klasifikasi oleh petugas berwenang (tercatat di log klasifikasi). "
+            "Import ulang tidak mengubah nilai ini."
+        ),
+    )
 
     class Meta:
         ordering = ["nama_faskes"]
         verbose_name = "faskes"
         verbose_name_plural = "faskes"
+        permissions = [("klasifikasi_jenis_faskes", "Dapat mengklasifikasikan jenis faskes")]
         constraints = [
             models.UniqueConstraint(fields=["kode_faskes"], name="faskes_kode_unik_nasional"),
             models.CheckConstraint(
                 condition=models.Q(scope_rumah_sakit__in=ScopeRumahSakit.values),
                 name="faskes_scope_rumah_sakit_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(jenis_faskes__in=JenisFaskes.values),
+                name="faskes_jenis_faskes_valid",
             ),
         ]
         indexes = [
@@ -180,3 +237,105 @@ def nama_faskes_ganda(queryset):
         .filter(_jumlah__gt=1)
         .values_list("_nama", flat=True)
     )
+
+
+class LogKlasifikasiAppendOnlyError(Exception):
+    """Log klasifikasi bersifat append-only: baris tidak pernah diubah atau dihapus lewat aplikasi."""
+
+
+def _tolak_ubah_log(aksi):
+    raise LogKlasifikasiAppendOnlyError(
+        f"Log klasifikasi faskes bersifat append-only: {aksi} tidak diizinkan. Perubahan baru dicatat sebagai baris baru."
+    )
+
+
+class LogKlasifikasiQuerySet(models.QuerySet):
+    """Hanya membaca dan membuat baris baru; jalur ubah/hapus massal ditolak (pola sama dengan apps.documents)."""
+
+    def update(self, **kwargs):
+        _tolak_ubah_log("update massal")
+
+    def bulk_update(self, objs, fields, batch_size=None):
+        _tolak_ubah_log("bulk_update")
+
+    def update_or_create(self, defaults=None, create_defaults=None, **kwargs):
+        _tolak_ubah_log("update_or_create")
+
+    def delete(self):
+        _tolak_ubah_log("hapus")
+
+    def bulk_create(self, objs, *args, update_conflicts=False, **kwargs):
+        if update_conflicts:
+            _tolak_ubah_log("bulk_create dengan update_conflicts (upsert)")
+        return super().bulk_create(objs, *args, update_conflicts=False, **kwargs)
+
+
+class LogKlasifikasiFaskes(models.Model):
+    """Jejak audit setiap perubahan `Faskes.jenis_faskes` (dan `scope_rumah_sakit` yang ikut diselaraskan).
+
+    APPEND-ONLY: satu baris per perubahan, tidak pernah diubah/dihapus, sehingga riwayat tetap utuh walau master
+    diklasifikasikan ulang. Kode/nama faskes dan username/email petugas DISALIN saat perubahan (snapshot) agar
+    catatan tetap bermakna bila master atau akun berubah. Faskes dan petugas memakai PROTECT: keduanya tidak dapat
+    dihapus selama memiliki log.
+
+    `aktor` selalu pengguna yang login pada sesi server (request.user), tidak pernah dari isian form; perubahan
+    tanpa aktor yang pasti ditolak (apps.faskes.klasifikasi).
+    """
+
+    objects = LogKlasifikasiQuerySet.as_manager()
+
+    faskes = models.ForeignKey(
+        Faskes, verbose_name="faskes", on_delete=models.PROTECT, related_name="log_klasifikasi"
+    )
+    kode_faskes = models.CharField("kode faskes (saat perubahan)", max_length=30)
+    nama_faskes = models.CharField("nama faskes (saat perubahan)", max_length=255)
+    jenis_sebelum = models.CharField("jenis sebelum", max_length=30, choices=JenisFaskes.choices)
+    jenis_sesudah = models.CharField("jenis sesudah", max_length=30, choices=JenisFaskes.choices)
+    scope_sebelum = models.CharField("cakupan rumah sakit sebelum", max_length=20, choices=ScopeRumahSakit.choices)
+    scope_sesudah = models.CharField("cakupan rumah sakit sesudah", max_length=20, choices=ScopeRumahSakit.choices)
+    alasan = models.TextField("alasan perubahan")
+    dasar_verifikasi = models.CharField(
+        "sumber/dasar verifikasi", max_length=255, blank=True, help_text="Mis. nomor izin operasional, surat, atau dokumen."
+    )
+    aktor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="petugas", on_delete=models.PROTECT, related_name="+"
+    )
+    aktor_username = models.CharField("username petugas (saat perubahan)", max_length=150)
+    aktor_email = models.CharField("email petugas (saat perubahan)", max_length=254, blank=True)
+    asal = models.CharField("asal perubahan", max_length=50, help_text="Halaman/alur tempat klasifikasi dilakukan.")
+    waktu = models.DateTimeField("waktu perubahan", default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ["-waktu", "-pk"]
+        verbose_name = "log klasifikasi faskes"
+        verbose_name_plural = "log klasifikasi faskes"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(jenis_sebelum__in=JenisFaskes.values), name="logklasifikasi_jenis_sebelum_valid"
+            ),
+            # Klasifikasi selalu menetapkan jenis yang pasti (tidak pernah kembali ke "belum diverifikasi").
+            models.CheckConstraint(
+                condition=models.Q(jenis_sesudah__in=JenisFaskes.values) & ~models.Q(jenis_sesudah=JenisFaskes.BELUM_DIVERIFIKASI),
+                name="logklasifikasi_jenis_sesudah_valid",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(jenis_sesudah=models.F("jenis_sebelum")), name="logklasifikasi_jenis_berubah"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(scope_sebelum__in=ScopeRumahSakit.values, scope_sesudah__in=ScopeRumahSakit.values),
+                name="logklasifikasi_scope_valid",
+            ),
+            models.CheckConstraint(condition=~models.Q(alasan=""), name="logklasifikasi_alasan_wajib"),
+            models.CheckConstraint(condition=~models.Q(aktor_username=""), name="logklasifikasi_aktor_wajib"),
+        ]
+
+    def __str__(self):
+        return f"{self.kode_faskes}: {self.get_jenis_sebelum_display()} -> {self.get_jenis_sesudah_display()}"
+
+    def save(self, *args, force_insert=False, **kwargs):
+        if not self._state.adding:
+            _tolak_ubah_log("ubah")
+        super().save(*args, force_insert=True, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        _tolak_ubah_log("hapus")
