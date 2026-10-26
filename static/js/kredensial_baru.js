@@ -5,12 +5,13 @@
  * - Kantor Cabang dimuat setelah Wilayah dipilih; Faskes dimuat setelah Kantor Cabang dipilih.
  * - Mengganti tingkat atas mereset semua tingkat di bawahnya (pilihan lama tidak bisa tertinggal).
  * - Pencarian faskes berdasarkan nama/kode hanya menyaring faskes pada kantor cabang terpilih.
- * - Kode faskes readonly, terisi dari faskes terpilih.
+ * - Kode faskes readonly, terisi dari faskes terpilih. Untuk faskes baru kode diketik pengguna (input dapat diedit).
  * - Bila klasifikasi jenis faskes aktif (elemen #jenis-faskes ada): jenis faskes terpilih ditampilkan, beserta tautan
  *   klasifikasi HANYA bila server menyertakannya (petugas berwenang). Tampilan saja; izin selalu diperiksa server.
  * - Bila faskes baru aktif (form[data-faskes-baru]): opsi "+ Faskes Baru / Tidak Ada di Daftar" selalu ada setelah
  *   kantor cabang dipilih (juga saat pencarian / kantor tanpa faskes). Memilihnya menampilkan isian nama, jenis faskes,
- *   dan jenis formulir; kembali ke faskes dari daftar mengosongkan isian itu dan peringatan yang sudah tampil.
+ *   dan jenis formulir serta membuka kolom Kode Faskes untuk diketik; kembali ke faskes dari daftar mengosongkan isian itu,
+ *   mengembalikan kode master yang readonly, dan menghapus peringatan yang sudah tampil.
  *   Rekomendasi formulir dan peringatan kombinasi tidak lazim hanya bantuan; pilihan dan konfirmasi diperiksa server.
  * Server tetap memvalidasi seluruh rantai (wilayah, kantor, faskes, kode); halaman ini hanya kemudahan.
  */
@@ -26,6 +27,8 @@
   const cariInput = document.getElementById("cari-faskes");
   const kodeInput = document.getElementById("kode-faskes");
   const bantuanKode = document.getElementById("bantuan-kode");
+  const kodeWajib = document.getElementById("kode-wajib");
+  const TEKS_KODE_MASTER = "Terisi otomatis berdasarkan faskes yang dipilih dan tidak dapat diedit.";
   const infoKantor = document.getElementById("info-kantor");
   const infoFaskes = document.getElementById("info-faskes");
   const infoJenis = document.getElementById("jenis-faskes");
@@ -35,6 +38,7 @@
   // Faskes baru (kosong = fitur mati).
   const nilaiBaru = form.dataset.faskesBaru || "";
   const labelBaru = form.dataset.labelFaskesBaru || "";
+  const pesanKodeBaru = form.dataset.pesanKodeBaru || "";
   const bagianBaru = document.getElementById("faskes-baru");
   const namaBaru = form.querySelector("input[name=nama_faskes_baru]");
   const radioJenis = Array.from(form.querySelectorAll("input[name=jenis_faskes_baru]"));
@@ -44,7 +48,6 @@
   const dataUi = document.getElementById("faskes-baru-ui");
   const ui = dataUi ? JSON.parse(dataUi.textContent) : { rekomendasi: {}, label_formulir: {}, label_jenis: {} };
   const teksRekomendasiAwal = infoRekomendasi ? infoRekomendasi.textContent : "";
-  const teksBantuanKode = bantuanKode ? bantuanKode.textContent : "";
 
   // Daftar lengkap per tingkat: kantor [{id, nama}], faskes [{id, label, kode, jenis...}].
   // Diawali dari opsi yang dirender server (halaman dikirim ulang karena galat validasi).
@@ -74,13 +77,16 @@
   function perbaruiKode() {
     const o = faskesSelect.selectedOptions[0];
     const baru = Boolean(nilaiBaru) && faskesSelect.value === nilaiBaru;
-    kodeInput.value = o && o.value && !baru ? o.dataset.kode || "" : "";
-    kodeInput.placeholder = baru ? "Dibuat otomatis (kode sementara)" : "Otomatis";
-    if (bantuanKode) {
-      bantuanKode.textContent = baru
-        ? "Faskes baru memakai kode sementara yang dibuat sistem saat draft dibuat; bukan kode faskes resmi."
-        : teksBantuanKode;
+    if (baru) {
+      if (!alurBaru) kodeInput.value = ""; // baru beralih ke faskes baru: kode master tidak boleh ikut terkirim
+    } else {
+      kodeInput.value = o && o.value ? o.dataset.kode || "" : "";
     }
+    kodeInput.readOnly = !baru;
+    kodeInput.classList.toggle("field__readonly", !baru);
+    kodeInput.placeholder = baru ? "Ketik kode faskes" : "Otomatis";
+    if (kodeWajib) kodeWajib.hidden = !baru;
+    if (bantuanKode) bantuanKode.textContent = baru ? pesanKodeBaru : TEKS_KODE_MASTER;
     perbaruiJenis();
     perbaruiAlur(baru);
   }

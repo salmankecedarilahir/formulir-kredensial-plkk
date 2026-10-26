@@ -48,16 +48,18 @@ class SumberFaskes(models.TextChoices):
     """Asal baris Faskes.
 
     MASTER = master resmi (import file master / data demo). FASKES_BARU = faskes yang tidak ada di daftar master dan
-    diketik pengguna saat membuat kredensial (apps.faskes.faskes_baru): kode sementara "BARU-...", tidak pernah tampil
-    di dropdown master, tidak pernah dianggap terverifikasi, dan tidak menjadi master resmi.
+    diketik pengguna saat membuat kredensial (apps.faskes.faskes_baru): nama dan kode faskes diisi pengguna (entri lama
+    mungkin berkode sementara "BARU-..."), tidak pernah tampil di dropdown master, tidak pernah dianggap terverifikasi,
+    dan tidak menjadi master resmi.
     """
 
     MASTER = "MASTER", "Master faskes"
     FASKES_BARU = "FASKES_BARU", "Faskes Baru / Belum Diverifikasi"
 
 
-# Awalan kode sementara faskes baru. Dicadangkan: kode master resmi tidak pernah boleh memakainya (CHECK constraint di
-# bawah + validasi import), sehingga kode sementara tidak dapat bertabrakan dengan kode resmi.
+# Awalan kode sementara faskes baru versi awal (sebelum kode diisi pengguna). Tetap dicadangkan: kode master resmi tidak
+# pernah boleh memakainya (CHECK constraint di bawah + validasi import) dan kode baru dari pengguna juga tidak, sehingga
+# kode sementara entri lama tidak dapat bertabrakan dengan kode lain.
 AWALAN_KODE_FASKES_BARU = "BARU-"
 
 
@@ -238,14 +240,13 @@ class Faskes(TimeStampedModel):
                 name="faskes_jenis_faskes_valid",
             ),
             models.CheckConstraint(condition=models.Q(sumber__in=SumberFaskes.values), name="faskes_sumber_valid"),
-            # Kode sementara "BARU-..." HANYA untuk faskes baru, dan faskes baru SELALU berkode sementara: kode resmi dan
-            # kode sementara tidak pernah bertabrakan.
+            # Kode master resmi tidak pernah berawalan kode sementara "BARU-" (milik entri faskes baru lama). Kode faskes
+            # baru diisi pengguna; keunikannya dijaga constraint kode nasional di atas + validasi aplikasi (tanpa beda
+            # huruf besar/kecil).
             models.CheckConstraint(
-                condition=(
-                    models.Q(sumber=SumberFaskes.MASTER) & ~models.Q(kode_faskes__istartswith=AWALAN_KODE_FASKES_BARU)
-                )
-                | (models.Q(sumber=SumberFaskes.FASKES_BARU) & models.Q(kode_faskes__startswith=AWALAN_KODE_FASKES_BARU)),
-                name="faskes_kode_sementara_hanya_faskes_baru",
+                condition=models.Q(sumber=SumberFaskes.FASKES_BARU)
+                | ~models.Q(kode_faskes__istartswith=AWALAN_KODE_FASKES_BARU),
+                name="faskes_master_bukan_kode_sementara",
             ),
             # Faskes baru tidak pernah terverifikasi/terklasifikasi dan selalu terikat ke satu Kantor Cabang.
             models.CheckConstraint(

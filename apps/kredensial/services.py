@@ -83,57 +83,60 @@ def buat_kredensial(*, faskes, periode, dibuat_oleh=None):
 
 
 @transaction.atomic
-def buat_kredensial_faskes_baru(*, kantor, nama, jenis, formulir, periode, dibuat_oleh=None):
+def buat_kredensial_faskes_baru(*, kantor, nama, kode, jenis, formulir, periode, dibuat_oleh=None):
     """Buat draft kredensial untuk faskes yang TIDAK ADA di daftar master (ALUR B), dengan formulir pilihan pengguna.
 
-    Semua isian diperiksa ulang di sini (bukan hanya di form): saklar FASKES_BARU_AKTIF, nama (dirapikan), jenis faskes,
-    jenis formulir dan ketersediaannya. Kantor Cabang dikunci (SELECT ... FOR UPDATE) agar pengiriman bersamaan untuk
-    kantor yang sama diproses berurutan.
+    Semua isian diperiksa ulang di sini (bukan hanya di form): saklar FASKES_BARU_AKTIF, nama (dirapikan), kode faskes
+    (diketik pengguna; hanya spasi di awal/akhir dibuang, nol di depan dipertahankan), jenis faskes, jenis formulir dan
+    ketersediaannya. Kantor Cabang dikunci (SELECT ... FOR UPDATE) agar pengiriman bersamaan untuk kantor yang sama
+    diproses berurutan; bentrok kode dengan pengiriman bersamaan di kantor lain menjadi FaskesBaruTidakValid, bukan 500.
 
-    Entri faskes baru (Faskes bersumber FASKES_BARU, kode sementara "BARU-...", jenis master tetap belum diverifikasi)
-    dipakai ulang bila kantor + nama (tanpa beda huruf besar/kecil) sudah tercatat, sehingga faskes baru + periode yang
-    sudah memiliki kredensial ditolak seperti faskes master (KredensialSudahAda). Master tidak pernah diubah. Jenis
-    pilihan pengguna disimpan di `jenis_faskes_snapshot`, formulir di `jenis_formulir`, dasar FASKES_BARU.
+    Entri faskes baru (Faskes bersumber FASKES_BARU, jenis master tetap belum diverifikasi) dipakai ulang bila kantor +
+    nama (tanpa beda huruf besar/kecil) sudah tercatat DAN kodenya sama, sehingga faskes baru + periode yang sudah memiliki
+    kredensial ditolak seperti faskes master (KredensialSudahAda). Kode yang sudah dipakai faskes lain (master resmi atau
+    faskes baru lain) ditolak (`faskes_baru.periksa_identitas`). Master tidak pernah diubah. Jenis pilihan pengguna
+    disimpan di `jenis_faskes_snapshot`, formulir di `jenis_formulir`, dasar FASKES_BARU.
     Peringatan (kombinasi tidak lazim, nama mirip) adalah urusan form: konfirmasinya tidak mengubah aturan di sini.
     """
     if not faskes_baru.fitur_aktif():
         raise FaskesBaruTidakValid("Pembuatan kredensial untuk faskes baru tidak aktif.")
     nama = faskes_baru.rapikan_nama(nama)
-    galat = faskes_baru.galat_nama(nama)
-    if galat:
-        raise FaskesBaruTidakValid(galat)
+    kode = faskes_baru.rapikan_kode(kode)
+    for galat in (faskes_baru.galat_nama(nama), faskes_baru.galat_kode(kode)):
+        if galat:
+            raise FaskesBaruTidakValid(galat)
     galat = faskes_baru.galat_pilihan(jenis, formulir)
     if galat:
         raise FaskesBaruTidakValid(" ".join(galat.values()))
 
     kantor = KantorCabang.objects.select_for_update().select_related("wilayah").get(pk=kantor.pk)
-    faskes = _entri_faskes_baru(kantor, nama)
-    if faskes is None:
-        faskes = _buat_entri_faskes_baru(kantor, nama, faskes_baru.kode_sementara)
+    faskes = _entri_faskes_baru(kantor, nama, kode)
     return _buat_draft(
         faskes, periode, dibuat_oleh,
         jenis_formulir=formulir, jenis_faskes_snapshot=jenis, dasar_formulir=klasifikasi.DASAR_FASKES_BARU,
     )
 
 
-def _entri_faskes_baru(kantor, nama):
-    ada = faskes_baru.entri_untuk(kantor, nama)
-    return Faskes.objects.select_for_update().get(pk=ada.pk) if ada else None
-
-
-def _buat_entri_faskes_baru(kantor, nama, buat_kode, percobaan=5):
-    for _ in range(percobaan):
-        try:
-            with transaction.atomic():  # savepoint: kode/nama bentrok tidak membatalkan transaksi luar
-                return Faskes.objects.create(
-                    wilayah=kantor.wilayah, kantor=kantor, kode_faskes=buat_kode(), nama_faskes=nama,
-                    sumber=SumberFaskes.FASKES_BARU,
-                )
-        except IntegrityError:
-            ada = _entri_faskes_baru(kantor, nama)  # dibuat bersamaan oleh pengiriman lain: pakai entri itu
-            if ada is not None:
-                return ada
-    raise FaskesBaruTidakValid("Kode sementara faskes baru tidak dapat dibuat. Coba lagi.")
+def _entri_faskes_baru(kantor, nama, kode):
+    """Entri faskes baru terkunci untuk kantor + nama + kode: dipakai ulang, atau dibuat. Bentrok -> FaskesBaruTidakValid."""
+    entri, pesan = faskes_baru.periksa_identitas(kantor, nama, kode)
+    if pesan:
+        raise FaskesBaruTidakValid(pesan)
+    if entri is not None:
+        return Faskes.objects.select_for_update().get(pk=entri.pk)
+    try:
+        with transaction.atomic():  # savepoint: kode/nama bentrok tidak membatalkan transaksi luar
+            return Faskes.objects.create(
+                wilayah=kantor.wilayah, kantor=kantor, kode_faskes=kode, nama_faskes=nama, sumber=SumberFaskes.FASKES_BARU,
+            )
+    except IntegrityError:
+        # Kode/nama yang sama disimpan pengiriman lain pada saat bersamaan (di luar kunci kantor ini).
+        entri, pesan = faskes_baru.periksa_identitas(kantor, nama, kode)
+        if pesan:
+            raise FaskesBaruTidakValid(pesan) from None
+        if entri is not None:
+            return Faskes.objects.select_for_update().get(pk=entri.pk)
+        raise FaskesBaruTidakValid("Kode atau nama faskes baru baru saja dipakai data lain. Periksa kembali isian.") from None
 
 
 def _buat_draft(faskes, periode, dibuat_oleh, *, jenis_formulir, jenis_faskes_snapshot, dasar_formulir):

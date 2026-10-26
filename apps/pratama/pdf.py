@@ -130,13 +130,14 @@ def bangun_pdf(kredensial):
         raise PdfTidakBisaDibuat("Jenis faskes kredensial ini tidak sesuai formulir Pratama.")
     jenis_label = label_jenis(kredensial)
     faskes_baru = kredensial.is_faskes_baru
+    keterangan_kode = " (kode sementara)" if kredensial.kode_sementara else " (diisi pengguna)"
     isi = [P("Formulir Kredensialing PLKK Pratama", "judul"),
            P(f"Periode {kredensial.periode}", "sub"), Spacer(1, 6)]
 
     # ----- Identitas faskes (nomor mengikuti sheet: 1-10) dan pemilik (1-3)
     meta = [[P("Kanwil", "tebal"), P(_aman(kredensial.wilayah_snapshot)),
              P("Kantor Cabang", "tebal"), P(_aman(kantor) or "—")],
-            [P("Kode Faskes", "tebal"), P(_aman(kredensial.kode_faskes_snapshot) + (" (kode sementara)" if faskes_baru else "")),
+            [P("Kode Faskes", "tebal"), P(_aman(kredensial.kode_faskes_snapshot) + (keterangan_kode if faskes_baru else "")),
              P("Periode (tahun)", "tebal"), P(str(kredensial.periode))]]
     isi += [_tabel(meta, [28 * mm, 55 * mm, 30 * mm, 67 * mm], header=0), P("Identitas PLKK", "h")]
     nilai = lambda kode: _aman(ident.get(kode, "")) or "—"
@@ -155,9 +156,11 @@ def bangun_pdf(kredensial):
         jenis_luar = "" if kredensial.jenis_faskes_snapshot in katalog.JENIS else (
             f" Jenis yang dipilih ({_aman(jenis_label)}) tidak tercantum pada pilihan Jenis formulir Pratama; kombinasi ini "
             "dikonfirmasi pengguna saat draft dibuat.")
-        isi.append(P("<b>Faskes Baru / Belum Diverifikasi.</b> Faskes ini tidak ada di daftar master saat draft dibuat: nama "
-                     "dan jenis diisi pengguna, belum diverifikasi, dan kode di atas adalah kode sementara internal, bukan "
-                     "kode faskes resmi." + jenis_luar, "kecil"))
+        kode_teks = ("nama dan jenis diisi pengguna, belum diverifikasi, dan kode di atas adalah kode sementara internal, "
+                     "bukan kode faskes resmi." if kredensial.kode_sementara else
+                     "nama, kode faskes, dan jenis diisi pengguna dan belum diverifikasi.")
+        isi.append(P("<b>Faskes Baru / Belum Diverifikasi.</b> Faskes ini tidak ada di daftar master saat draft dibuat: "
+                     + kode_teks + jenis_luar, "kecil"))
     isi.append(P("Identitas Pemilik", "h"))
     pemilik = [("1", "Nama Pemilik/Pimpinan", "nama_pemilik"), ("2", "Nomor Telepon/Handphone", "telepon_pemilik"),
                ("3", "Alamat e-mail", "email_pemilik")]

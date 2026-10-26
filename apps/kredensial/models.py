@@ -6,7 +6,7 @@ from django.db import models
 from apps.core.models import TimeStampedModel
 from apps.faskes.faskes_baru import LABEL_JENIS as LABEL_JENIS_FASKES_BARU
 from apps.faskes.klasifikasi import alasan_tidak_bisa_dibuat
-from apps.faskes.models import Faskes
+from apps.faskes.models import AWALAN_KODE_FASKES_BARU, Faskes
 
 PERIODE_MIN = 2000
 PERIODE_MAX = 2100
@@ -183,6 +183,11 @@ class Kredensial(TimeStampedModel):
     def is_faskes_baru(self):
         """Dibuat untuk faskes yang tidak ada di daftar master (nama/jenis/formulir dari pengguna, belum diverifikasi)."""
         return self.dasar_formulir == "FASKES_BARU"
+
+    @property
+    def kode_sementara(self):
+        """Kode "BARU-..." yang dibuat sistem pada versi awal fitur faskes baru (kini kode diisi pengguna)."""
+        return self.is_faskes_baru and self.kode_faskes_snapshot.upper().startswith(AWALAN_KODE_FASKES_BARU)
 
     @property
     def label_jenis_faskes_baru(self):

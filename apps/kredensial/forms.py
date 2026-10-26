@@ -93,8 +93,8 @@ class KredensialBaruForm(forms.Form):
 
     FASKES_BARU_AKTIF hidup: opsi "+ Faskes Baru / Tidak Ada di Daftar" (ALUR B) membuka nama, jenis faskes, dan jenis
     formulir. Ketiganya HANYA dibaca pada ALUR B; pada faskes master nilainya diabaikan (formulir tetap dari routing).
-    Kombinasi jenis/formulir tidak lazim dan nama yang mirip faskes lain wajib dikonfirmasi (`peringatan`). Kode faskes
-    pada ALUR B tidak dipakai: kode sementara dibuat server.
+    Kombinasi jenis/formulir tidak lazim dan nama yang mirip faskes lain wajib dikonfirmasi (`peringatan`). Pada ALUR B
+    `kode_faskes` diketik pengguna (wajib, nol di depan dipertahankan) dan tidak boleh dipakai faskes lain.
     """
 
     wilayah = forms.ModelChoiceField(
@@ -237,18 +237,24 @@ class KredensialBaruForm(forms.Form):
         """
         wilayah, kantor, periode = cleaned.get("wilayah"), cleaned.get("kantor"), cleaned.get("periode")
         nama = faskes_baru.rapikan_nama(cleaned.get("nama_faskes_baru"))
+        kode = faskes_baru.rapikan_kode(self.data.get(self.add_prefix("kode_faskes")))
         jenis, formulir = cleaned.get("jenis_faskes_baru") or "", cleaned.get("formulir_faskes_baru") or ""
-        cleaned["nama_faskes_baru"] = nama
+        cleaned["nama_faskes_baru"], cleaned["kode_faskes"] = nama, kode
+        self.errors.pop("kode_faskes", None)  # aturan kode ALUR B di bawah (pesan max_length bawaan diganti)
         galat = faskes_baru.galat_pilihan(jenis, formulir)
-        pesan_nama = faskes_baru.galat_nama(nama)
-        if pesan_nama:
-            galat["nama_faskes_baru"] = pesan_nama
+        for field, pesan in (("nama_faskes_baru", faskes_baru.galat_nama(nama)), ("kode_faskes", faskes_baru.galat_kode(kode))):
+            if pesan:
+                galat[field] = pesan
         for field, pesan in galat.items():
             self.add_error(field, pesan)
         if galat or not (wilayah and kantor and periode):
             return cleaned
 
-        entri = self.entri_faskes_baru = faskes_baru.entri_untuk(kantor, nama)
+        entri, pesan_kode = faskes_baru.periksa_identitas(kantor, nama, kode)
+        if pesan_kode:
+            self.add_error("kode_faskes", pesan_kode)
+            return cleaned
+        self.entri_faskes_baru = entri
         if entri is not None:
             ada = Kredensial.objects.filter(faskes=entri, periode=periode).order_by("-versi").first()
             if ada is not None:
