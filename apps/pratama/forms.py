@@ -16,8 +16,12 @@ class FormulirPratamaForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.fields["nama"] = forms.CharField(label="1. Nama", disabled=True,
                                                initial=kredensial.nama_faskes_snapshot)
+        pilihan_jenis = list(katalog.JENIS.items())
+        if kredensial.jenis_faskes_snapshot not in katalog.JENIS:  # faskes baru berjenis Rumah Sakit (dikonfirmasi)
+            pilihan_jenis.append((kredensial.jenis_faskes_snapshot,
+                                  "Rumah sakit (faskes baru; tidak ada pada pilihan formulir Pratama)"))
         self.fields["jenis"] = forms.ChoiceField(label="7. Jenis", disabled=True,
-            choices=list(katalog.JENIS.items()), initial=kredensial.jenis_faskes_snapshot)
+            choices=pilihan_jenis, initial=kredensial.jenis_faskes_snapshot)
         for item in (*katalog.IDENTITAS, *katalog.PENGESAHAN):
             options = dict(label=item["label"], required=lengkap and item in katalog.IDENTITAS)
             tipe = item["tipe"]

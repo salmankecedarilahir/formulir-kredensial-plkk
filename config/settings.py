@@ -232,6 +232,13 @@ FORMULIR_PRATAMA_AKTIF = env_bool("FORMULIR_PRATAMA_AKTIF", default=False)
 # pernah diubah; klasifikasi terverifikasi selalu didahulukan; dasar keputusan dicatat di Kredensial.dasar_formulir.
 ROUTING_NAMA_FASKES_AKTIF = env_bool("ROUTING_NAMA_FASKES_AKTIF", default=False)
 
+# Faskes baru / tidak ada di daftar master: opsi "+ Faskes Baru / Tidak Ada di Daftar" pada "Buat Kredensial Baru". Pengguna
+# mengetik nama, memilih jenis faskes, dan memilih formulir (RS; Pratama hanya bila Formulir Pratama aktif). Entri disimpan
+# sebagai Faskes bersumber FASKES_BARU dengan kode sementara "BARU-...": bukan master resmi, tidak pernah tampil di dropdown
+# master, tidak dapat diklasifikasikan. Routing otomatis faskes master tidak berubah. DEFAULT MATI. Tanpa login
+# (AUTH_WAJIB=False) siapa pun yang membuka situs dapat membuat entri ini. Lihat apps.faskes.faskes_baru.
+FASKES_BARU_AKTIF = env_bool("FASKES_BARU_AKTIF", default=False)
+
 # Hapus permanen kredensial (Draft / Sedang diisi tanpa PDF resmi). Tidak dapat dibatalkan dan ikut menghapus file di storage,
 # jadi DEFAULT MATI: hanya aktif bila HAPUS_KREDENSIAL_AKTIF diisi 1/true/yes/on secara eksplisit, DAN:
 #   - AUTH_WAJIB=True  -> hanya pengguna login dengan izin `kredensial.delete_kredensial` (default: tidak ada);

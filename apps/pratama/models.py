@@ -17,7 +17,8 @@ class FormulirPratama(TimeStampedModel):
 
     def clean(self):
         super().clean()
-        if self.kredensial.jenis_formulir != "PRATAMA" or self.kredensial.jenis_faskes_snapshot not in katalog.JENIS:
+        from .services import jenis_sah
+        if self.kredensial.jenis_formulir != "PRATAMA" or not jenis_sah(self.kredensial):
             raise ValidationError("Formulir Pratama hanya untuk kredensial Pratama yang terverifikasi.")
         if self.versi_katalog != katalog.VERSI:
             raise ValidationError("Versi katalog berbeda; jangan menilai ulang dengan katalog lain.")

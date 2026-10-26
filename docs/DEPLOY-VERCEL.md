@@ -636,3 +636,39 @@ pada skema lama, karena itu migrasi selalu lebih dulu.
 Migrasi yang diterapkan (urut graf): `faskes.0005`, `faskes.0006`, `kredensial.0005`, `kredensial.0006`, `pratama.0001`.
 PDF tidak menambah migrasi. Mundur: jangan membalik migrasi; matikan saklar. Rollback kode ke pra-PR25 hanya aman selama
 belum ada record Pratama.
+
+## 15. Faskes baru / tidak ada di daftar (`FASKES_BARU_AKTIF`, default mati, BELUM diaktifkan)
+
+Rancangan lengkap: ARSITEKTUR 10b. Kode dapat di-deploy dengan saklar mati: perilaku Production tidak berubah (opsi
+"+ Faskes Baru" tidak tampil; POST `faskes=baru` ditolak sebagai pilihan tidak valid).
+
+### A. Migrasi (urutan WAJIB: migrasi → deploy kode → saklar)
+
+- `faskes.0007_faskes_sumber_faskes_baru`: kolom `sumber` (db_default `MASTER`, ber-index) + 3 CHECK + 1 UNIQUE parsial.
+- `kredensial.0007_dasar_faskes_baru`: pilihan `dasar_formulir` `FASKES_BARU`; CHECK `kredensial_dasar_valid` dan
+  `kredensial_pratama_jenis_valid` diganti (diperlonggar HANYA untuk dasar `FASKES_BARU`) + CHECK baru
+  `kredensial_faskes_baru_jenis_valid`. Satu transaksi PostgreSQL per migrasi.
+- Pemeriksaan read-only SEBELUM migrasi (harus 0, bila tidak migrasi `faskes.0007` gagal dan di-rollback utuh):
+  `SELECT count(*) FROM faskes_faskes WHERE upper(kode_faskes) LIKE 'BARU-%';`
+- Kode lama (Production saat ini) kompatibel dengan skema baru: kolom baru punya default di database dan constraint
+  kredensial hanya diperlonggar untuk nilai yang tidak pernah ditulis kode lama. Kode baru TIDAK boleh berjalan pada skema
+  lama (kolom `sumber` belum ada).
+- Data lama tidak diubah: semua faskes menjadi `sumber=MASTER` lewat default kolom; tidak ada backfill kredensial.
+
+### B. Saklar dan akses publik
+
+- `FASKES_BARU_AKTIF=True` (env Production) + redeploy. Formulir Pratama untuk faskes baru memakai saklar Pratama yang
+  sudah hidup (`KLASIFIKASI_FASKES_AKTIF` + `FORMULIR_PRATAMA_AKTIF`); tanpa keduanya hanya Formulir RS yang dapat dipilih.
+- Dampak tanpa login (`AUTH_WAJIB=False`): siapa pun yang membuka situs dapat membuat entri faskes baru dengan nama bebas
+  dan draft kredensialnya (aktor audit `system-demo`, tanpa identitas pembuat). Entri tidak masuk dropdown/master dan
+  ditandai belum diverifikasi, tetapi namanya tampil di dashboard publik dan tersimpan di database Production.
+  Tidak ada batas laju/CAPTCHA; spam atau nama tidak pantas hanya dapat dibersihkan manual (Hapus Draft PIN untuk RS;
+  draft Pratama tidak dapat dihapus lewat aplikasi). Aktifkan hanya bila risiko ini diterima, atau setelah login tersedia.
+
+### C. Mundur
+
+- Utama: matikan `FASKES_BARU_AKTIF` (redeploy). Draft faskes baru yang sudah ada tetap dapat dibuka/diisi/di-export;
+  entri tetap tersembunyi dari dropdown master.
+- Rollback KODE ke versi sebelum fitur ini hanya aman selama belum ada entri `sumber=FASKES_BARU`: kode lama tidak
+  mengenal kolom `sumber`, sehingga entri faskes baru akan muncul di dropdown sebagai faskes biasa (dan dapat dirutekan
+  dari nama). Jangan membalik migrasi setelah ada entri faskes baru (membalik `faskes.0007` membuang penanda sumbernya).

@@ -24,8 +24,9 @@ class Command(BaseCommand):
         parser.add_argument("--kode", action="store_true", help="Cetak kode faskes scope RUMAH_SAKIT beserta status buktinya.")
 
     def handle(self, *args, **opts):
-        aktif = Faskes.objects.filter(kantor__isnull=False)
+        aktif = Faskes.objects.master().filter(kantor__isnull=False)
         self.stdout.write(f"Faskes master aktif: {aktif.count()} (legacy tanpa kantor: {Faskes.objects.filter(kantor__isnull=True).count()})")
+        self.stdout.write(f"Entri faskes baru (bukan master, belum diverifikasi): {Faskes.objects.faskes_baru().count()}")
 
         per_jenis = dict(aktif.values_list("jenis_faskes").annotate(n=Count("pk")).order_by())
         self.stdout.write("Per jenis faskes:")

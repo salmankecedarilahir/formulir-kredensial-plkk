@@ -8,6 +8,10 @@
  * - Kode faskes readonly, terisi dari faskes terpilih.
  * - Bila klasifikasi jenis faskes aktif (elemen #jenis-faskes ada): jenis faskes terpilih ditampilkan, beserta tautan
  *   klasifikasi HANYA bila server menyertakannya (petugas berwenang). Tampilan saja; izin selalu diperiksa server.
+ * - Bila faskes baru aktif (form[data-faskes-baru]): opsi "+ Faskes Baru / Tidak Ada di Daftar" selalu ada setelah
+ *   kantor cabang dipilih (juga saat pencarian / kantor tanpa faskes). Memilihnya menampilkan isian nama, jenis faskes,
+ *   dan jenis formulir; kembali ke faskes dari daftar mengosongkan isian itu dan peringatan yang sudah tampil.
+ *   Rekomendasi formulir dan peringatan kombinasi tidak lazim hanya bantuan; pilihan dan konfirmasi diperiksa server.
  * Server tetap memvalidasi seluruh rantai (wilayah, kantor, faskes, kode); halaman ini hanya kemudahan.
  */
 (function () {
@@ -21,26 +25,44 @@
   const faskesSelect = form.querySelector("select[name=faskes]");
   const cariInput = document.getElementById("cari-faskes");
   const kodeInput = document.getElementById("kode-faskes");
+  const bantuanKode = document.getElementById("bantuan-kode");
   const infoKantor = document.getElementById("info-kantor");
   const infoFaskes = document.getElementById("info-faskes");
   const infoJenis = document.getElementById("jenis-faskes");
   const urlKantor = form.dataset.kantorUrl;
   const urlFaskes = form.dataset.faskesUrl;
 
+  // Faskes baru (kosong = fitur mati).
+  const nilaiBaru = form.dataset.faskesBaru || "";
+  const labelBaru = form.dataset.labelFaskesBaru || "";
+  const bagianBaru = document.getElementById("faskes-baru");
+  const namaBaru = form.querySelector("input[name=nama_faskes_baru]");
+  const radioJenis = Array.from(form.querySelectorAll("input[name=jenis_faskes_baru]"));
+  const radioFormulir = Array.from(form.querySelectorAll("input[name=formulir_faskes_baru]"));
+  const infoRekomendasi = document.getElementById("rekomendasi-formulir");
+  const infoKombinasi = document.getElementById("kombinasi-tidak-lazim");
+  const dataUi = document.getElementById("faskes-baru-ui");
+  const ui = dataUi ? JSON.parse(dataUi.textContent) : { rekomendasi: {}, label_formulir: {}, label_jenis: {} };
+  const teksRekomendasiAwal = infoRekomendasi ? infoRekomendasi.textContent : "";
+  const teksBantuanKode = bantuanKode ? bantuanKode.textContent : "";
+
   // Daftar lengkap per tingkat: kantor [{id, nama}], faskes [{id, label, kode, jenis...}].
   // Diawali dari opsi yang dirender server (halaman dikirim ulang karena galat validasi).
   let daftarKantor = opsi(kantorSelect).map((o) => ({ id: o.value, nama: o.textContent.trim() }));
-  let daftarFaskes = opsi(faskesSelect).map((o) => ({
-    id: o.value,
-    label: o.textContent.trim(),
-    kode: o.dataset.kode || "",
-    jenisLabel: o.dataset.jenisLabel || "",
-    terverifikasi: o.dataset.terverifikasi === "1",
-    keterangan: o.dataset.keterangan || "",
-    urlKlasifikasi: o.dataset.urlKlasifikasi || "",
-  }));
+  let daftarFaskes = opsi(faskesSelect)
+    .filter((o) => o.value !== nilaiBaru)
+    .map((o) => ({
+      id: o.value,
+      label: o.textContent.trim(),
+      kode: o.dataset.kode || "",
+      jenisLabel: o.dataset.jenisLabel || "",
+      terverifikasi: o.dataset.terverifikasi === "1",
+      keterangan: o.dataset.keterangan || "",
+      urlKlasifikasi: o.dataset.urlKlasifikasi || "",
+    }));
   let idKantor = kantorSelect.value;
   let idFaskes = faskesSelect.value;
+  let alurBaru = Boolean(nilaiBaru) && idFaskes === nilaiBaru;
   // Penanda permintaan terbaru per tingkat: respons yang terlambat dari pilihan lama diabaikan.
   let nomorKantor = 0;
   let nomorFaskes = 0;
@@ -51,8 +73,16 @@
 
   function perbaruiKode() {
     const o = faskesSelect.selectedOptions[0];
-    kodeInput.value = o && o.value ? o.dataset.kode || "" : "";
+    const baru = Boolean(nilaiBaru) && faskesSelect.value === nilaiBaru;
+    kodeInput.value = o && o.value && !baru ? o.dataset.kode || "" : "";
+    kodeInput.placeholder = baru ? "Dibuat otomatis (kode sementara)" : "Otomatis";
+    if (bantuanKode) {
+      bantuanKode.textContent = baru
+        ? "Faskes baru memakai kode sementara yang dibuat sistem saat draft dibuat; bukan kode faskes resmi."
+        : teksBantuanKode;
+    }
     perbaruiJenis();
+    perbaruiAlur(baru);
   }
 
   function perbaruiJenis() {
@@ -72,6 +102,59 @@
       infoJenis.append(" ", a);
     }
   }
+
+  // --- Faskes baru ------------------------------------------------------------------------------
+
+  function hapusPeringatanServer() {
+    // Peringatan + konfirmasi dari server berlaku untuk isian saat itu saja; isian berubah -> server menilai ulang.
+    const kotak = document.getElementById("peringatan-faskes-baru");
+    if (kotak) kotak.remove();
+  }
+
+  function resetBaru() {
+    if (namaBaru) namaBaru.value = "";
+    for (const r of [...radioJenis, ...radioFormulir]) r.checked = false;
+    hapusPeringatanServer();
+    perbaruiRekomendasi();
+  }
+
+  function perbaruiAlur(baru) {
+    if (!bagianBaru) return;
+    if (alurBaru && !baru) resetBaru(); // beralih ke faskes dari daftar: isian faskes baru tidak boleh ikut terkirim
+    alurBaru = baru;
+    bagianBaru.hidden = !baru;
+  }
+
+  function terpilih(radios) {
+    const r = radios.find((x) => x.checked);
+    return r ? r.value : "";
+  }
+
+  function perbaruiRekomendasi() {
+    if (!infoRekomendasi) return;
+    const jenis = terpilih(radioJenis);
+    const formulir = terpilih(radioFormulir);
+    const rekomendasi = ui.rekomendasi[jenis] || "";
+    infoKombinasi.hidden = true;
+    infoKombinasi.textContent = "";
+    if (!jenis) {
+      infoRekomendasi.textContent = teksRekomendasiAwal;
+      return;
+    }
+    const radioRekomendasi = radioFormulir.find((r) => r.value === rekomendasi);
+    const belumTersedia = radioRekomendasi && radioRekomendasi.disabled ? " (belum tersedia saat ini)" : "";
+    infoRekomendasi.textContent =
+      `Rekomendasi untuk ${ui.label_jenis[jenis]}: ${ui.label_formulir[rekomendasi]}${belumTersedia}. ` +
+      "Anda tetap dapat memilih formulir lain.";
+    if (formulir && formulir !== rekomendasi) {
+      infoKombinasi.textContent =
+        `Kombinasi tidak lazim: ${ui.label_jenis[jenis]} biasanya memakai ${ui.label_formulir[rekomendasi]}, ` +
+        `tetapi dipilih ${ui.label_formulir[formulir]}. Anda akan diminta konfirmasi sebelum draft dibuat.`;
+      infoKombinasi.hidden = false;
+    }
+  }
+
+  // --- Dropdown berjenjang ----------------------------------------------------------------------
 
   function renderKantor() {
     const teksKosong = !wilayahSelect.value
@@ -94,12 +177,16 @@
       ? daftarFaskes.filter((f) => f.label.toLowerCase().includes(kata) || f.kode.toLowerCase().includes(kata))
       : daftarFaskes;
 
-    const teksKosong = !kantorSelect.value
+    const adaKantor = Boolean(kantorSelect.value);
+    const memuat = Boolean(infoFaskes.dataset.memuat);
+    const teksKosong = !adaKantor
       ? "-- Pilih kantor cabang terlebih dahulu --"
-      : daftarFaskes.length || infoFaskes.dataset.memuat
+      : daftarFaskes.length || memuat || nilaiBaru
         ? "-- Pilih faskes --"
         : "-- Tidak ada faskes --";
     faskesSelect.replaceChildren(new Option(teksKosong, ""));
+    // Opsi faskes baru tidak ikut tersaring pencarian: selalu tersedia bila faskes yang dicari tidak ada.
+    if (nilaiBaru && adaKantor && !memuat) faskesSelect.add(new Option(labelBaru, nilaiBaru, false, idFaskes === nilaiBaru));
     for (const f of cocok) {
       const o = new Option(f.label, f.id, false, f.id === idFaskes);
       o.dataset.kode = f.kode;
@@ -107,15 +194,17 @@
       faskesSelect.add(o);
     }
 
-    const adaKantor = Boolean(kantorSelect.value);
-    faskesSelect.disabled = !adaKantor || daftarFaskes.length === 0;
+    faskesSelect.disabled = !adaKantor || (daftarFaskes.length === 0 && !(nilaiBaru && !memuat));
     cariInput.disabled = !adaKantor || daftarFaskes.length === 0;
     if (!adaKantor) {
       infoFaskes.textContent = wilayahSelect.value ? "Pilih kantor cabang terlebih dahulu." : "Pilih wilayah dan kantor cabang terlebih dahulu.";
-    } else if (!daftarFaskes.length && !infoFaskes.dataset.memuat) {
-      infoFaskes.textContent = "Tidak ada faskes pada kantor cabang ini.";
+    } else if (!daftarFaskes.length && !memuat) {
+      infoFaskes.textContent = nilaiBaru
+        ? `Tidak ada faskes pada kantor cabang ini di daftar. Pilih “${labelBaru}” bila faskes belum terdaftar.`
+        : "Tidak ada faskes pada kantor cabang ini.";
     } else if (kata) {
       infoFaskes.textContent = `${cocok.length} dari ${daftarFaskes.length} faskes cocok dengan pencarian.`;
+      if (nilaiBaru && !cocok.length) infoFaskes.textContent += ` Tidak ketemu? Pilih “${labelBaru}”.`;
     } else if (daftarFaskes.length) {
       infoFaskes.textContent = `${daftarFaskes.length} faskes di kantor cabang ini.`;
     }
@@ -208,7 +297,15 @@
     perbaruiKode();
   });
   cariInput.addEventListener("input", renderFaskes);
+  if (namaBaru) namaBaru.addEventListener("input", hapusPeringatanServer);
+  for (const r of [...radioJenis, ...radioFormulir]) {
+    r.addEventListener("change", () => {
+      hapusPeringatanServer();
+      perbaruiRekomendasi();
+    });
+  }
 
   renderKantor();
   renderFaskes();
+  perbaruiRekomendasi();
 })();

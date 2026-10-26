@@ -33,7 +33,7 @@ class Command(BaseCommand):
         parser.add_argument("--daftar", action="store_true", help="Cetak kode dan nama faskes pada kasus yang perlu ditinjau.")
 
     def handle(self, *args, **opts):
-        master = Faskes.objects.filter(kantor__isnull=False).order_by("kode_faskes")
+        master = Faskes.objects.master().filter(kantor__isnull=False).order_by("kode_faskes")
         sebaran, ambigu, konflik, tidak_dipakai = Counter(), [], [], []
         for f in master:
             penanda = routing_nama.deteksi_penanda(f.nama_faskes)

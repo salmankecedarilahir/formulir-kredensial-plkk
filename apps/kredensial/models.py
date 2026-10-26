@@ -4,6 +4,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from apps.core.models import TimeStampedModel
+from apps.faskes.faskes_baru import LABEL_JENIS as LABEL_JENIS_FASKES_BARU
 from apps.faskes.klasifikasi import alasan_tidak_bisa_dibuat
 from apps.faskes.models import Faskes
 
@@ -88,11 +89,12 @@ class Kredensial(TimeStampedModel):
                                      default="RS", db_default="RS", editable=False)
     jenis_faskes_snapshot = models.CharField(max_length=30, blank=True, default="", db_default="", editable=False)
     # Dasar keputusan formulir saat draft dibuat (apps.faskes.klasifikasi.DASAR_*). "" = histori / alur lama.
-    # NAMA dan DEFAULT_RS adalah routing dari nama faskes, BUKAN klasifikasi resmi.
+    # NAMA dan DEFAULT_RS adalah routing dari nama faskes, BUKAN klasifikasi resmi. FASKES_BARU = faskes tidak ada di
+    # daftar master: jenis (jenis_faskes_snapshot) dan formulir dipilih pengguna (apps.faskes.faskes_baru).
     dasar_formulir = models.CharField(
         max_length=20, blank=True, default="", db_default="", editable=False,
         choices=[("", "Alur lama"), ("TERVERIFIKASI", "Klasifikasi terverifikasi"), ("NAMA", "Penanda pada nama"),
-                 ("DEFAULT_RS", "Default routing RS")],
+                 ("DEFAULT_RS", "Default routing RS"), ("FASKES_BARU", "Faskes baru (pilihan pengguna)")],
     )
 
     periode = models.PositiveSmallIntegerField(
@@ -123,13 +125,21 @@ class Kredensial(TimeStampedModel):
         constraints = [
             models.CheckConstraint(condition=models.Q(jenis_formulir__in=["RS", "PRATAMA"]),
                                    name="kredensial_formulir_valid"),
-            models.CheckConstraint(condition=models.Q(dasar_formulir__in=["", "TERVERIFIKASI", "NAMA", "DEFAULT_RS"]),
+            models.CheckConstraint(condition=models.Q(dasar_formulir__in=["", "TERVERIFIKASI", "NAMA", "DEFAULT_RS",
+                                                                           "FASKES_BARU"]),
                                    name="kredensial_dasar_valid"),
             models.CheckConstraint(condition=~models.Q(dasar_formulir="DEFAULT_RS") | models.Q(jenis_formulir="RS"),
                                    name="kredensial_default_rs_hanya_rs"),
+            # Pratama: jenis Pratama; atau faskes baru berjenis Rumah Sakit yang dikonfirmasi memakai Formulir Pratama.
             models.CheckConstraint(condition=models.Q(jenis_formulir="RS") | models.Q(
-                jenis_faskes_snapshot__in=["KLINIK", "PUSKESMAS", "BALAI_PENGOBATAN", "PRAKTIK_DOKTER_BERSAMA"]),
+                jenis_faskes_snapshot__in=["KLINIK", "PUSKESMAS", "BALAI_PENGOBATAN", "PRAKTIK_DOKTER_BERSAMA"]) | models.Q(
+                dasar_formulir="FASKES_BARU", jenis_faskes_snapshot="RUMAH_SAKIT"),
                 name="kredensial_pratama_jenis_valid"),
+            # Faskes baru selalu menyimpan jenis yang dipilih pengguna (salah satu dari lima jenis).
+            models.CheckConstraint(condition=~models.Q(dasar_formulir="FASKES_BARU") | models.Q(
+                jenis_faskes_snapshot__in=["RUMAH_SAKIT", "KLINIK", "PUSKESMAS", "BALAI_PENGOBATAN",
+                                           "PRAKTIK_DOKTER_BERSAMA"]),
+                name="kredensial_faskes_baru_jenis_valid"),
             models.UniqueConstraint(fields=["faskes", "periode", "versi"], name="kredensial_faskes_periode_versi_unik"),
             models.CheckConstraint(condition=models.Q(versi__gte=1), name="kredensial_versi_positif"),
             models.CheckConstraint(
@@ -159,10 +169,24 @@ class Kredensial(TimeStampedModel):
     def clean(self):
         super().clean()
         if self._state.adding and self.faskes_id:
+            if self.faskes.is_faskes_baru or self.dasar_formulir == "FASKES_BARU":
+                # Faskes baru: formulir dipilih pengguna (tanpa routing), hanya untuk entri faskes baru.
+                if not (self.faskes.is_faskes_baru and self.dasar_formulir == "FASKES_BARU"):
+                    raise ValidationError("Faskes baru hanya dapat dipakai melalui alur faskes baru.")
+                return
             # Saklar klasifikasi mati: aturan cakupan rumah sakit lama (pesan sama). Hidup: berdasarkan jenis faskes.
             alasan = alasan_tidak_bisa_dibuat(self.faskes)
             if alasan:
                 raise ValidationError(alasan)
+
+    @property
+    def is_faskes_baru(self):
+        """Dibuat untuk faskes yang tidak ada di daftar master (nama/jenis/formulir dari pengguna, belum diverifikasi)."""
+        return self.dasar_formulir == "FASKES_BARU"
+
+    @property
+    def label_jenis_faskes_baru(self):
+        return LABEL_JENIS_FASKES_BARU.get(self.jenis_faskes_snapshot, "") if self.is_faskes_baru else ""
 
     @property
     def master_faskes_berubah(self):

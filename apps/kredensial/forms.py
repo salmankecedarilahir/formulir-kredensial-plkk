@@ -1,9 +1,10 @@
 from django import forms
 from django.core.exceptions import ValidationError
+from django.forms.models import ModelChoiceIterator
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.faskes import klasifikasi
+from apps.faskes import faskes_baru, klasifikasi
 from apps.faskes.models import Faskes, KantorCabang, Wilayah, nama_faskes_ganda
 
 from . import legalitas
@@ -20,8 +21,32 @@ from .models import (
 )
 
 
+class _FaskesChoiceIterator(ModelChoiceIterator):
+    """Opsi "+ Faskes Baru / Tidak Ada di Daftar" tepat setelah opsi kosong, bila fitur faskes baru aktif."""
+
+    def __iter__(self):
+        opsi = super().__iter__()
+        if self.field.empty_label is not None:
+            yield next(opsi)
+        if self.field.izinkan_faskes_baru:
+            yield (faskes_baru.NILAI_PILIHAN, faskes_baru.LABEL_PILIHAN)
+        yield from opsi
+
+    def __len__(self):
+        return super().__len__() + (1 if self.field.izinkan_faskes_baru else 0)
+
+
 class FaskesChoiceField(forms.ModelChoiceField):
+    """Faskes master, atau (bila `izinkan_faskes_baru`) nilai khusus faskes_baru.NILAI_PILIHAN yang dikembalikan apa adanya."""
+
+    iterator = _FaskesChoiceIterator
     nama_ganda = frozenset()
+    izinkan_faskes_baru = False
+
+    def to_python(self, value):
+        if self.izinkan_faskes_baru and value == faskes_baru.NILAI_PILIHAN:
+            return faskes_baru.NILAI_PILIHAN
+        return super().to_python(value)
 
     def label_from_instance(self, obj):
         return obj.label_pilihan(self.nama_ganda)
@@ -65,6 +90,11 @@ class KredensialBaruForm(forms.Form):
     Hanya faskes yang eligible untuk Kredensial PLKK Rumah Sakit yang dapat dipilih (saklar KLASIFIKASI_FASKES_AKTIF
     mati). Saklar hidup: semua faskes tampil dengan jenisnya, dan hanya jenis yang terverifikasi dengan formulir
     tersedia yang lolos validasi (apps.faskes.klasifikasi).
+
+    FASKES_BARU_AKTIF hidup: opsi "+ Faskes Baru / Tidak Ada di Daftar" (ALUR B) membuka nama, jenis faskes, dan jenis
+    formulir. Ketiganya HANYA dibaca pada ALUR B; pada faskes master nilainya diabaikan (formulir tetap dari routing).
+    Kombinasi jenis/formulir tidak lazim dan nama yang mirip faskes lain wajib dikonfirmasi (`peringatan`). Kode faskes
+    pada ALUR B tidak dipakai: kode sementara dibuat server.
     """
 
     wilayah = forms.ModelChoiceField(
@@ -94,13 +124,40 @@ class KredensialBaruForm(forms.Form):
         max_value=PERIODE_MAX,
     )
 
+    # ALUR B (faskes baru). Pilihan memakai CharField + RadioSelect: nilainya divalidasi di clean HANYA pada ALUR B,
+    # sehingga isian ini tidak pernah memengaruhi (atau menggagalkan) pembuatan kredensial faskes master.
+    nama_faskes_baru = forms.CharField(
+        label="Nama Faskes Baru",
+        required=False,
+        widget=forms.TextInput(attrs={"maxlength": faskes_baru.NAMA_MAKS, "autocomplete": "off"}),
+    )
+    jenis_faskes_baru = forms.CharField(
+        label="Jenis Faskes", required=False, widget=forms.RadioSelect(choices=faskes_baru.JENIS_PILIHAN)
+    )
+    formulir_faskes_baru = forms.CharField(
+        label="Jenis Formulir Kredensial", required=False, widget=forms.RadioSelect(choices=faskes_baru.FORMULIR_PILIHAN)
+    )
+    konfirmasi_peringatan = forms.BooleanField(
+        label="Saya sudah memeriksa peringatan di atas dan tetap ingin membuat draft dengan pilihan ini.", required=False
+    )
+    kode_peringatan = forms.CharField(required=False, widget=forms.HiddenInput)
+
     # Diisi bila faskes + periode sudah memiliki kredensial (untuk tautan di template).
     kredensial_ada = None
 
     def __init__(self, *args, boleh_klasifikasi=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["faskes"].widget.boleh_klasifikasi = boleh_klasifikasi
+        self.fields["faskes"].izinkan_faskes_baru = faskes_baru.fitur_aktif()
         self.fields["periode"].initial = timezone.localdate().year
+        if not faskes_baru.pratama_tersedia():
+            self.fields["formulir_faskes_baru"].widget = JawabanRadioSelect(
+                choices=faskes_baru.FORMULIR_PILIHAN, opsi_nonaktif={klasifikasi.FORMULIR_PRATAMA}
+            )
+        # ALUR B: peringatan yang wajib dikonfirmasi + penanda isinya (lihat _clean_faskes_baru).
+        self.peringatan = []
+        self.kode_peringatan_baru = ""
+        self.entri_faskes_baru = None
 
         if self.is_bound:
             wilayah_id = self.data.get(self.add_prefix("wilayah"))
@@ -137,6 +194,8 @@ class KredensialBaruForm(forms.Form):
         if kantor and wilayah and kantor.wilayah_id != wilayah.pk:
             self.add_error("kantor", "Kantor cabang tidak ditemukan pada wilayah yang dipilih.")
             return cleaned
+        if faskes == faskes_baru.NILAI_PILIHAN:
+            return self._clean_faskes_baru(cleaned)
         if faskes and (faskes.wilayah_id != getattr(wilayah, "pk", None) or faskes.kantor_id != getattr(kantor, "pk", None)):
             self.add_error("faskes", "Faskes tidak ditemukan pada kantor cabang yang dipilih, atau ditandai bukan rumah sakit.")
             return cleaned
@@ -161,6 +220,65 @@ class KredensialBaruForm(forms.Form):
                     "Pembuatan revisi belum tersedia pada tahap ini.",
                     code="sudah_ada",
                 )
+        return cleaned
+
+    @property
+    def alur_faskes_baru(self):
+        """Opsi faskes baru sedang dipilih (untuk menampilkan isian ALUR B saat halaman dikirim ulang)."""
+        return self.fields["faskes"].izinkan_faskes_baru and self["faskes"].value() == faskes_baru.NILAI_PILIHAN
+
+    def _clean_faskes_baru(self, cleaned):
+        """ALUR B. Nama dirapikan; jenis dan formulir wajib dan harus dari daftar; Formulir Pratama hanya bila tersedia.
+
+        Faskes baru + periode yang sudah memiliki kredensial ditolak (tautan ke yang ada). Kombinasi tidak lazim dan nama
+        yang mirip faskes lain pada Kanwil yang sama hanya lolos bila dikonfirmasi untuk PERINGATAN YANG SAMA
+        (`kode_peringatan`); peringatan yang berubah (nama/jenis/formulir/kantor diganti) wajib dikonfirmasi ulang.
+        Aturan nama/jenis/formulir diperiksa sekali lagi oleh services.buat_kredensial_faskes_baru.
+        """
+        wilayah, kantor, periode = cleaned.get("wilayah"), cleaned.get("kantor"), cleaned.get("periode")
+        nama = faskes_baru.rapikan_nama(cleaned.get("nama_faskes_baru"))
+        jenis, formulir = cleaned.get("jenis_faskes_baru") or "", cleaned.get("formulir_faskes_baru") or ""
+        cleaned["nama_faskes_baru"] = nama
+        galat = faskes_baru.galat_pilihan(jenis, formulir)
+        pesan_nama = faskes_baru.galat_nama(nama)
+        if pesan_nama:
+            galat["nama_faskes_baru"] = pesan_nama
+        for field, pesan in galat.items():
+            self.add_error(field, pesan)
+        if galat or not (wilayah and kantor and periode):
+            return cleaned
+
+        entri = self.entri_faskes_baru = faskes_baru.entri_untuk(kantor, nama)
+        if entri is not None:
+            ada = Kredensial.objects.filter(faskes=entri, periode=periode).order_by("-versi").first()
+            if ada is not None:
+                self.kredensial_ada = ada
+                raise ValidationError(
+                    f"Kredensial untuk faskes baru ini pada periode {periode} sudah ada (versi {ada.versi}). "
+                    "Pembuatan revisi belum tersedia pada tahap ini.",
+                    code="sudah_ada",
+                )
+
+        peringatan = []
+        if faskes_baru.kombinasi_tidak_lazim(jenis, formulir):
+            peringatan.append(faskes_baru.pesan_kombinasi(jenis, formulir))
+        mirip = faskes_baru.faskes_mirip(nama, wilayah=wilayah, kecuali_pk=getattr(entri, "pk", None))
+        peringatan += [faskes_baru.pesan_mirip(f) for f in mirip]
+        if not peringatan:
+            return cleaned
+        kode = faskes_baru.kode_konfirmasi(
+            kantor_id=kantor.pk, nama=nama, jenis=jenis, formulir=formulir, mirip_pk=[f.pk for f in mirip]
+        )
+        dikonfirmasi = cleaned.get("konfirmasi_peringatan")
+        if dikonfirmasi and cleaned.get("kode_peringatan") == kode:
+            return cleaned
+        self.peringatan, self.kode_peringatan_baru = peringatan, kode
+        self.add_error(
+            "konfirmasi_peringatan",
+            "Peringatan berubah sejak dikonfirmasi. Periksa kembali, lalu centang konfirmasi."
+            if dikonfirmasi
+            else "Periksa peringatan di atas, lalu centang konfirmasi untuk tetap membuat draft.",
+        )
         return cleaned
 
 

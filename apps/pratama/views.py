@@ -26,8 +26,9 @@ class FormulirView(View):
 
     def halaman(self, request, form):
         return render(request, "pratama/formulir.html", dict(kredensial=self.kredensial, form=form,
-            jenis=katalog.JENIS[self.kredensial.jenis_faskes_snapshot],
-            dasar_nama=self.kredensial.dasar_formulir == klasifikasi.DASAR_NAMA))
+            jenis=services.label_jenis(self.kredensial),
+            dasar_nama=self.kredensial.dasar_formulir == klasifikasi.DASAR_NAMA,
+            jenis_di_luar_pilihan=self.kredensial.jenis_faskes_snapshot not in katalog.JENIS))
 
     def get(self, request, pk):
         record = self.kredensial.pratama
@@ -64,7 +65,7 @@ class HasilView(View):
                 rows.append(dict(label=i["label"], jawaban=katalog.label_pilihan(p) if p else "Belum dijawab", skor=p.get("skor") if p else None))
             bagian.append((title, rows))
         return render(request, "pratama/hasil.html", dict(kredensial=k, record=record,
-            jenis=katalog.JENIS.get(k.jenis_faskes_snapshot), hasil=hitung(record.jawaban), bagian=bagian,
+            jenis=services.label_jenis(k) if services.jenis_sah(k) else None, hasil=hitung(record.jawaban), bagian=bagian,
             identitas=[(i["label"], record.identitas.get(i["kode"], "")) for i in (*katalog.IDENTITAS, *katalog.PENGESAHAN)],
             bisa_edit=services.boleh_edit(k), klasifikasi_berubah=not services.klasifikasi_konsisten(k),
             dasar_nama=k.dasar_formulir == klasifikasi.DASAR_NAMA,

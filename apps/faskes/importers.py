@@ -30,7 +30,7 @@ from django.db.models import Count
 from django.utils import timezone
 
 from . import xlsx_stream
-from .models import Faskes, KantorCabang, Wilayah
+from .models import AWALAN_KODE_FASKES_BARU, Faskes, KantorCabang, Wilayah
 
 DEFAULT_KOLOM_KODE: str | None = "kode_faskes_detil"
 DEFAULT_KOLOM_NAMA: str | None = "nama_faskes_detil"
@@ -280,6 +280,8 @@ def _alasan_tidak_valid(kode: str, nama: str, wilayah: str, kantor: str | None =
     for label, nilai, maks in batas:
         if len(nilai) > maks:
             return f"{label} lebih dari {maks} karakter"
+    if kode.upper().startswith(AWALAN_KODE_FASKES_BARU):
+        return f"kode memakai awalan {AWALAN_KODE_FASKES_BARU!r} yang dicadangkan untuk kode sementara faskes baru"
     return None
 
 
@@ -417,7 +419,8 @@ def simpan_faskes(records: list[BarisFaskes], *, perbarui_nama: bool = False, ko
     hasil = HasilSimpan()
     wilayah_per_kunci = {_kunci(w.nama): w for w in Wilayah.objects.all()}
     kantor_per_kunci = {(k.wilayah_id, _kunci(k.nama)): k for k in KantorCabang.objects.all()}
-    faskes_ada = {f.kode_faskes: f for f in Faskes.objects.select_related("wilayah", "kantor")}
+    # Hanya master: entri faskes baru (kode sementara) tidak pernah direkonsiliasi, diubah, atau dilaporkan di sini.
+    faskes_ada = {f.kode_faskes: f for f in Faskes.objects.master().select_related("wilayah", "kantor")}
 
     layak = []
     for record in records:
