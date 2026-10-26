@@ -150,6 +150,8 @@ class KredensialBaruView(FormView):
             klasifikasi_aktif=klasifikasi.fitur_aktif(),
             pratama_aktif=bool(settings.FORMULIR_PRATAMA_AKTIF),
             faskes_baru_aktif=faskes_baru.fitur_aktif(),
+            kode_maks=faskes_baru.KODE_MAKS,
+            pesan_kode_baru=faskes_baru.PESAN_KODE,
         )
         if context["faskes_baru_aktif"]:
             context.update(
@@ -174,6 +176,7 @@ class KredensialBaruView(FormView):
                 kredensial = services.buat_kredensial_faskes_baru(
                     kantor=data["kantor"],
                     nama=data["nama_faskes_baru"],
+                    kode=data["kode_faskes"],
                     jenis=data["jenis_faskes_baru"],
                     formulir=data["formulir_faskes_baru"],
                     periode=data["periode"],
@@ -191,9 +194,9 @@ class KredensialBaruView(FormView):
         if kredensial.is_faskes_baru:
             messages.success(
                 self.request,
-                f"Draft {faskes_baru.LABEL_FORMULIR[kredensial.jenis_formulir]} untuk faskes baru berhasil dibuat. "
-                f"{faskes_baru.LABEL_PENANDA}: kode {kredensial.kode_faskes_snapshot} adalah kode sementara, bukan kode "
-                "faskes resmi.",
+                f"Draft {faskes_baru.LABEL_FORMULIR[kredensial.jenis_formulir]} untuk faskes baru berhasil dibuat "
+                f"(kode {kredensial.kode_faskes_snapshot}). {faskes_baru.LABEL_PENANDA}: nama, kode, dan jenis diisi "
+                "pengguna dan belum diverifikasi.",
             )
             if kredensial.jenis_formulir == klasifikasi.FORMULIR_PRATAMA:
                 return redirect("pratama:formulir", pk=kredensial.pk)

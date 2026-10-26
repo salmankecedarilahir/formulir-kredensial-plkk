@@ -431,6 +431,17 @@ def simpan_faskes(records: list[BarisFaskes], *, perbarui_nama: bool = False, ko
             continue
         layak.append(record)
 
+    # Kode faskes baru diisi pengguna sehingga bisa sama dengan kode resmi di file. Entri faskes baru tidak pernah
+    # dijadikan master otomatis: import dihentikan sebelum ada perubahan dan keputusan diserahkan ke operator.
+    kode_faskes_baru = {k.upper() for k in Faskes.objects.faskes_baru().values_list("kode_faskes", flat=True)}
+    bentrok = [r for r in layak if r.kode.upper() in kode_faskes_baru]
+    if bentrok:
+        daftar = "\n".join(f'  {r.wilayah} / {r.kode}: "{r.nama}" (file, baris {r.baris})' for r in bentrok[:20])
+        raise ImportFaskesError(
+            f"{len(bentrok)} kode di file sudah dipakai entri faskes baru (diisi pengguna, belum diverifikasi):\n{daftar}\n"
+            "Import dihentikan sebelum ada perubahan. Faskes baru tidak dijadikan master otomatis; tangani secara manual."
+        )
+
     perubahan_nama = [
         (faskes_ada[r.kode], r) for r in layak if r.kode in faskes_ada and _kunci(faskes_ada[r.kode].nama_faskes) != _kunci(r.nama)
     ]

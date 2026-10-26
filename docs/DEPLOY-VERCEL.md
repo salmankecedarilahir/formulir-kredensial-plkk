@@ -672,3 +672,14 @@ Rancangan lengkap: ARSITEKTUR 10b. Kode dapat di-deploy dengan saklar mati: peri
 - Rollback KODE ke versi sebelum fitur ini hanya aman selama belum ada entri `sumber=FASKES_BARU`: kode lama tidak
   mengenal kolom `sumber`, sehingga entri faskes baru akan muncul di dropdown sebagai faskes biasa (dan dapat dirutekan
   dari nama). Jangan membalik migrasi setelah ada entri faskes baru (membalik `faskes.0007` membuang penanda sumbernya).
+
+### D. Kode faskes diisi pengguna (`faskes.0008_kode_faskes_baru_manual`)
+
+- Satu migrasi: CHECK `faskes_kode_sementara_hanya_faskes_baru` diganti `faskes_master_bukan_kode_sementara` (kode master
+  tetap tidak boleh berawalan `BARU-`; kode faskes baru bebas sesuai validasi aplikasi). Data lama tetap sah, tidak ada
+  baris yang diubah, termasuk entri faskes baru lama berkode `BARU-`.
+- Urutan tetap: migrasi → deploy kode. Kode versi sebelumnya (`d939598`) kompatibel dengan skema ini (tetap membuat kode
+  `BARU-`, yang sah); kode baru TIDAK boleh berjalan sebelum migrasi (CHECK lama menolak kode manual -> pesan validasi).
+- Rollback kode ke `d939598` aman terhadap data (entri berkode manual tetap terbaca; labelnya tertulis "kode sementara").
+- Jangan membalik `faskes.0008` setelah ada entri berkode manual: CHECK lama menolaknya sehingga pembalikan gagal dan
+  dibatalkan utuh (terbukti di PostgreSQL 18.6 scratch). Mundur cukup dengan rollback kode atau mematikan saklar.

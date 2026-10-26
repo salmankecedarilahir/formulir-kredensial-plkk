@@ -2,7 +2,7 @@
 
 from io import StringIO
 
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.db import connection
 from django.test import SimpleTestCase, TestCase, override_settings
 
@@ -49,12 +49,19 @@ class AturanMurniTests(SimpleTestCase):
             self.assertIn("belum tersedia", faskes_baru.galat_pilihan("KLINIK", "PRATAMA")["formulir_faskes_baru"])
             self.assertEqual(faskes_baru.galat_pilihan("KLINIK", "RS"), {})
 
-    def test_kode_sementara_tidak_berbentuk_kode_resmi(self):
-        kode = {faskes_baru.kode_sementara() for _ in range(50)}
-        self.assertEqual(len(kode), 50)
-        for k in kode:
-            self.assertRegex(k, r"^BARU-[0-9A-F]{8}$")
-            self.assertLessEqual(len(k), Faskes._meta.get_field("kode_faskes").max_length)
+    def test_rapikan_dan_galat_kode(self):
+        self.assertEqual(faskes_baru.rapikan_kode("  0012-ab  "), "0012-ab")  # nol di depan & huruf kecil dipertahankan
+        self.assertEqual(faskes_baru.rapikan_kode(None), "")
+        for kode in ["0001", "PPK-123456", "FN01234567890", "ab-1", "12.34/5", "K" * 29 + "1"]:
+            with self.subTest(kode=kode):
+                self.assertIsNone(faskes_baru.galat_kode(kode))
+        salah = {
+            "": "wajib diisi", "AB 12": "spasi", "A1": "minimal 3", "K" * 30 + "1": "maksimal 30",
+            "KODE#1": "hanya boleh", "-123": "hanya boleh", "ABCDEF": "harus mengandung angka", "K\u00c91X": "hanya boleh",
+        }
+        for kode, potongan in salah.items():
+            with self.subTest(kode=kode):
+                self.assertIn(potongan, faskes_baru.galat_kode(kode) or "")
 
     def test_mirip(self):
         mirip = [
@@ -146,3 +153,13 @@ class ImportMasterFaskesBaruTests(MasterBase):
         self.assertFalse(Faskes.objects.filter(nama_faskes="RS Palsu").exists())
         self.assertEqual(Faskes.objects.master().count(), 7)
         self.assertEqual(Faskes.objects.get(pk=self.baru.pk).kode_faskes, "BARU-0000000B")
+
+    def test_kode_file_sama_dengan_kode_faskes_baru_menghentikan_import_tanpa_perubahan(self):
+        # Kode faskes baru diisi pengguna dan kebetulan sama (tanpa beda huruf) dengan kode di file master berikutnya.
+        manual = Faskes.objects.create(wilayah=self.w, kantor=self.kantor, kode_faskes="k002", nama_faskes="RS Beta Manual",
+                                       sumber=SumberFaskes.FASKES_BARU)
+        sebelum = list(Faskes.objects.order_by("pk").values())
+        with self.assertRaisesMessage(CommandError, "sudah dipakai entri faskes baru"):
+            self.impor()
+        self.assertEqual(list(Faskes.objects.order_by("pk").values()), sebelum)
+        self.assertEqual(Faskes.objects.get(pk=manual.pk).sumber, SumberFaskes.FASKES_BARU)

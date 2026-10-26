@@ -10,6 +10,7 @@ from apps.export_pdf.tests.base import PERSENTASE_STANDAR, TEMPLATE_ADA, ExportT
 from apps.kredensial import services
 
 NAMA = "RS Harapan Baru Sintetis"
+KODE = "0071-RSHB"  # diisi pengguna; nol di depan dipertahankan
 
 
 @skipUnless(TEMPLATE_ADA, "template PDF resmi belum tersedia")
@@ -19,7 +20,8 @@ class ExportFaskesBaruTests(ExportTestBase):
         if faskes is not None:
             return super().buat_kredensial(faskes, periode)
         return services.buat_kredensial_faskes_baru(
-            kantor=self.kantor, nama=NAMA, jenis="RUMAH_SAKIT", formulir="RS", periode=periode, dibuat_oleh=self.admin
+            kantor=self.kantor, nama=NAMA, kode=KODE, jenis="RUMAH_SAKIT", formulir="RS", periode=periode,
+            dibuat_oleh=self.admin,
         )
 
     def test_isi_review_dan_pdf_resmi_memuat_nama_faskes_baru(self):
@@ -30,7 +32,7 @@ class ExportFaskesBaruTests(ExportTestBase):
         self.assertContains(review, "Faskes Baru / Belum Diverifikasi")
         export = self.export()
         self.assertEqual(export.snapshot["kredensial"]["nama_faskes"], NAMA)
-        self.assertTrue(export.snapshot["kredensial"]["kode_faskes"].startswith("BARU-"))
+        self.assertEqual(export.snapshot["kredensial"]["kode_faskes"], KODE)
         self.assertEqual(export.snapshot["nilai"]["persentase_tampil"], PERSENTASE_STANDAR)
         data = self.path_file(export.file).read_bytes()
         item = mapping.MAPPING["identitas.nama"]
