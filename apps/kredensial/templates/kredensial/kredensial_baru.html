@@ -7,7 +7,8 @@
 <div class="page-head">
   <div>
     <h1>Buat Kredensial Baru</h1>
-    <p class="muted">Pilih wilayah, kantor cabang, lalu faskes. Kode faskes terisi otomatis dari master faskes.</p>
+    <p class="muted">Pilih wilayah, kantor cabang, lalu faskes. Kode faskes terisi otomatis dari master faskes.{% if faskes_baru_aktif %}
+      Faskes yang tidak ada di daftar dapat dibuat lewat pilihan “{{ label_faskes_baru }}”.{% endif %}</p>
   </div>
 </div>
 
@@ -33,7 +34,7 @@
 {% endif %}
 
 <section class="card form-card">
-  <form method="post" id="form-kredensial-baru" data-sekali data-kantor-url="{% url 'faskes:api_kantor' %}" data-faskes-url="{% url 'faskes:api_faskes' %}" novalidate>
+  <form method="post" id="form-kredensial-baru" data-sekali data-kantor-url="{% url 'faskes:api_kantor' %}" data-faskes-url="{% url 'faskes:api_faskes' %}"{% if faskes_baru_aktif %} data-faskes-baru="{{ nilai_faskes_baru }}" data-label-faskes-baru="{{ label_faskes_baru }}"{% endif %} novalidate>
     {% csrf_token %}
 
     {% if form.non_field_errors %}
@@ -68,11 +69,44 @@
       {% for error in form.faskes.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
     </div>
 
+    {% if faskes_baru_aktif %}
+      {# ALUR B. Hanya dibaca server bila opsi faskes baru dipilih; diatur tampil/reset oleh kredensial_baru.js. #}
+      <div class="faskes-baru" id="faskes-baru"{% if not form.alur_faskes_baru %} hidden{% endif %}>
+        <p class="note">
+          <span class="badge badge--faskes-baru">Faskes Baru / Belum Diverifikasi</span>
+          Faskes ini tidak ada di daftar master. Nama dan jenis yang diketik disimpan apa adanya untuk kredensial ini,
+          tidak mengubah daftar faskes resmi, dan belum diverifikasi. Kode faskes sementara dibuat otomatis oleh sistem.
+        </p>
+
+        <div class="field">
+          <label for="{{ form.nama_faskes_baru.id_for_label }}">3a. {{ form.nama_faskes_baru.label }} *</label>
+          {{ form.nama_faskes_baru }}
+          <p class="field__help">Ketik nama lengkap faskes (3–150 karakter), mis. “Klinik Sehat Sentosa”.</p>
+          {% for error in form.nama_faskes_baru.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+        </div>
+
+        <fieldset class="field">
+          <legend>3b. {{ form.jenis_faskes_baru.label }} *</legend>
+          <div class="radio-group">{% for radio in form.jenis_faskes_baru %}<label class="radio">{{ radio.tag }} <span>{{ radio.choice_label }}</span></label>{% endfor %}</div>
+          {% for error in form.jenis_faskes_baru.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+        </fieldset>
+
+        <fieldset class="field">
+          <legend>3c. {{ form.formulir_faskes_baru.label }} *</legend>
+          <div class="radio-group">{% for radio in form.formulir_faskes_baru %}<label class="radio{% if radio.data.attrs.disabled %} radio--nonaktif{% endif %}">{{ radio.tag }} <span>{{ radio.choice_label }}{% if radio.data.attrs.disabled %} (belum tersedia){% endif %}</span></label>{% endfor %}</div>
+          <p class="field__help" id="rekomendasi-formulir" aria-live="polite">Pilih jenis faskes untuk melihat rekomendasi formulir. Pilihan formulir tetap di tangan Anda.</p>
+          <p class="field__error" id="kombinasi-tidak-lazim" aria-live="polite" hidden></p>
+          {% for error in form.formulir_faskes_baru.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+        </fieldset>
+        {{ faskes_baru_ui|json_script:"faskes-baru-ui" }}
+      </div>
+    {% endif %}
+
     <div class="field">
       <label for="kode-faskes">4. Kode Faskes</label>
       {# Readonly: nilai diisi otomatis dari faskes terpilih. Dikirim hanya untuk diverifikasi server (harus sama dengan kode faskes terpilih); server tidak pernah memakainya sebagai sumber kode. #}
       <input type="text" id="kode-faskes" name="kode_faskes" class="field__readonly" readonly placeholder="Otomatis" autocomplete="off">
-      <p class="field__help">Terisi otomatis berdasarkan faskes yang dipilih dan tidak dapat diedit.</p>
+      <p class="field__help" id="bantuan-kode">Terisi otomatis berdasarkan faskes yang dipilih dan tidak dapat diedit.</p>
       {% for error in form.kode_faskes.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
     </div>
 
@@ -81,6 +115,19 @@
       {{ form.periode }}
       {% for error in form.periode.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
     </div>
+
+    {% if form.peringatan %}
+      <div class="alert alert--warning" role="alert" id="peringatan-faskes-baru">
+        <p><strong>Periksa sebelum membuat draft faskes baru:</strong></p>
+        <ul>{% for teks in form.peringatan %}<li>{{ teks }}</li>{% endfor %}</ul>
+        <input type="hidden" name="kode_peringatan" value="{{ form.kode_peringatan_baru }}">
+        <label class="checkbox" for="{{ form.konfirmasi_peringatan.id_for_label }}">
+          <input type="checkbox" name="konfirmasi_peringatan" id="{{ form.konfirmasi_peringatan.id_for_label }}" value="1">
+          {{ form.konfirmasi_peringatan.label }}
+        </label>
+        {% for error in form.konfirmasi_peringatan.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+      </div>
+    {% endif %}
 
     <div class="form-actions">
       <a class="btn btn--ghost" href="{% url 'kredensial:dashboard' %}">Batal</a>

@@ -44,6 +44,23 @@ JENIS_BUKAN_RS = frozenset(
 )
 
 
+class SumberFaskes(models.TextChoices):
+    """Asal baris Faskes.
+
+    MASTER = master resmi (import file master / data demo). FASKES_BARU = faskes yang tidak ada di daftar master dan
+    diketik pengguna saat membuat kredensial (apps.faskes.faskes_baru): kode sementara "BARU-...", tidak pernah tampil
+    di dropdown master, tidak pernah dianggap terverifikasi, dan tidak menjadi master resmi.
+    """
+
+    MASTER = "MASTER", "Master faskes"
+    FASKES_BARU = "FASKES_BARU", "Faskes Baru / Belum Diverifikasi"
+
+
+# Awalan kode sementara faskes baru. Dicadangkan: kode master resmi tidak pernah boleh memakainya (CHECK constraint di
+# bawah + validasi import), sehingga kode sementara tidak dapat bertabrakan dengan kode resmi.
+AWALAN_KODE_FASKES_BARU = "BARU-"
+
+
 def scope_eligible(scope):
     """Apakah faskes dengan `scope` ini boleh dipakai membuat Kredensial PLKK Rumah Sakit.
 
@@ -104,6 +121,13 @@ class KantorCabang(TimeStampedModel):
 
 
 class FaskesQuerySet(models.QuerySet):
+    def master(self):
+        """Hanya master resmi (tanpa entri faskes baru yang diketik pengguna)."""
+        return self.filter(sumber=SumberFaskes.MASTER)
+
+    def faskes_baru(self):
+        return self.filter(sumber=SumberFaskes.FASKES_BARU)
+
     def eligible_kredensial_rs(self):
         """Faskes yang boleh dipakai membuat Kredensial PLKK Rumah Sakit."""
         return self.filter(
@@ -118,10 +142,11 @@ class FaskesQuerySet(models.QuerySet):
         Saklar hidup: SEMUA faskes ditampilkan beserta jenisnya, agar faskes yang belum diverifikasi terlihat dan
         dapat diklasifikasikan petugas berwenang; boleh/tidaknya dibuat kredensial diputuskan server
         (apps.faskes.klasifikasi.alasan_tidak_bisa_dibuat), bukan oleh isi dropdown.
+        Entri faskes baru (sumber FASKES_BARU) tidak pernah ditampilkan: dropdown hanya berisi master.
         """
         if settings.KLASIFIKASI_FASKES_AKTIF:
-            return self.all()
-        return self.eligible_kredensial_rs().exclude(jenis_faskes__in=JENIS_BUKAN_RS)
+            return self.master()
+        return self.master().eligible_kredensial_rs().exclude(jenis_faskes__in=JENIS_BUKAN_RS)
 
 
 class Faskes(TimeStampedModel):
@@ -139,6 +164,9 @@ class Faskes(TimeStampedModel):
     Master memuat semua faskes dari sumber (termasuk yang bukan rumah sakit);
     `scope_rumah_sakit` memisahkan master dari faskes yang eligible untuk
     form kredensial rumah sakit. Record tidak pernah dihapus karena klasifikasi.
+
+    `sumber` memisahkan master resmi dari entri "faskes baru" yang diketik pengguna (lihat SumberFaskes): seluruh
+    tampilan/laporan/import master memakai `Faskes.objects.master()`.
     """
 
     objects = FaskesQuerySet.as_manager()
@@ -182,6 +210,17 @@ class Faskes(TimeStampedModel):
             "Import ulang tidak mengubah nilai ini."
         ),
     )
+    sumber = models.CharField(
+        "sumber data",
+        max_length=20,
+        choices=SumberFaskes.choices,
+        default=SumberFaskes.MASTER,
+        # Default di database: insert kode versi lama (sebelum deploy) dan import master tetap menghasilkan MASTER.
+        db_default=SumberFaskes.MASTER,
+        db_index=True,
+        editable=False,
+        help_text="FASKES_BARU = diketik pengguna karena tidak ada di daftar master; bukan master resmi.",
+    )
 
     class Meta:
         ordering = ["nama_faskes"]
@@ -197,6 +236,34 @@ class Faskes(TimeStampedModel):
             models.CheckConstraint(
                 condition=models.Q(jenis_faskes__in=JenisFaskes.values),
                 name="faskes_jenis_faskes_valid",
+            ),
+            models.CheckConstraint(condition=models.Q(sumber__in=SumberFaskes.values), name="faskes_sumber_valid"),
+            # Kode sementara "BARU-..." HANYA untuk faskes baru, dan faskes baru SELALU berkode sementara: kode resmi dan
+            # kode sementara tidak pernah bertabrakan.
+            models.CheckConstraint(
+                condition=(
+                    models.Q(sumber=SumberFaskes.MASTER) & ~models.Q(kode_faskes__istartswith=AWALAN_KODE_FASKES_BARU)
+                )
+                | (models.Q(sumber=SumberFaskes.FASKES_BARU) & models.Q(kode_faskes__startswith=AWALAN_KODE_FASKES_BARU)),
+                name="faskes_kode_sementara_hanya_faskes_baru",
+            ),
+            # Faskes baru tidak pernah terverifikasi/terklasifikasi dan selalu terikat ke satu Kantor Cabang.
+            models.CheckConstraint(
+                condition=~models.Q(sumber=SumberFaskes.FASKES_BARU)
+                | models.Q(
+                    jenis_faskes=JenisFaskes.BELUM_DIVERIFIKASI,
+                    scope_rumah_sakit=ScopeRumahSakit.BELUM_DIVERIFIKASI,
+                    kantor__isnull=False,
+                ),
+                name="faskes_baru_belum_diverifikasi",
+            ),
+            # Satu entri faskes baru per Kantor Cabang + nama (tanpa membedakan huruf besar/kecil): faskes baru yang sama
+            # pada periode lain memakai entri dan kode sementara yang sama.
+            models.UniqueConstraint(
+                "kantor",
+                Lower("nama_faskes"),
+                condition=models.Q(sumber=SumberFaskes.FASKES_BARU),
+                name="faskes_baru_kantor_nama_unik",
             ),
         ]
         indexes = [
@@ -217,6 +284,10 @@ class Faskes(TimeStampedModel):
     @property
     def eligible_kredensial_rs(self):
         return scope_eligible(self.scope_rumah_sakit)
+
+    @property
+    def is_faskes_baru(self):
+        return self.sumber == SumberFaskes.FASKES_BARU
 
     def label_pilihan(self, nama_ganda):
         """Label dropdown: nama saja, atau nama + kode bila nama dipakai >1 faskes."""

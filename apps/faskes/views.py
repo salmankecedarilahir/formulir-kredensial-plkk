@@ -50,7 +50,7 @@ def api_faskes(request):
     wilayah itu menghasilkan daftar kosong.
 
     Faskes LEGACY (tanpa kantor cabang: tersimpan demi histori kredensial tetapi tidak ada di master terbaru)
-    tidak pernah dikembalikan. Hanya faskes yang eligible untuk Kredensial PLKK Rumah Sakit (bukan yang
+    tidak pernah dikembalikan, begitu pula entri faskes baru (sumber FASKES_BARU). Hanya faskes yang eligible untuk Kredensial PLKK Rumah Sakit (bukan yang
     ditandai NON_RUMAH_SAKIT). Saklar KLASIFIKASI_FASKES_AKTIF hidup: semua faskes dikembalikan beserta jenisnya
     (`jenis`, `jenis_label`, `terverifikasi`, `formulir`, `bisa_dibuat`, `keterangan`) dan, HANYA untuk petugas berwenang,
     `url_klasifikasi`; saat saklar mati bentuk respons sama persis dengan sebelumnya. Label dibedakan dengan kode bila nama dipakai lebih dari satu faskes master aktif
@@ -61,7 +61,7 @@ def api_faskes(request):
     if wilayah_id is None:
         return JsonResponse({"error": "Parameter 'wilayah' wajib berupa id wilayah."}, status=400)
 
-    di_wilayah = Faskes.objects.filter(wilayah_id=wilayah_id, kantor__isnull=False)
+    di_wilayah = Faskes.objects.master().filter(wilayah_id=wilayah_id, kantor__isnull=False)
     daftar = di_wilayah
     if "kantor" in request.GET:
         kantor_id = _id_param(request, "kantor")
@@ -111,7 +111,7 @@ class DaftarKlasifikasiView(PengelolaanKlasifikasiMixin, View):
     PER_HALAMAN = 50
 
     def get(self, request):
-        master = Faskes.objects.filter(kantor__isnull=False)
+        master = Faskes.objects.master().filter(kantor__isnull=False)
         wilayah_id, kantor_id = _id_param(request, "wilayah"), _id_param(request, "kantor")
         jenis = request.GET.get("jenis", JenisFaskes.BELUM_DIVERIFIKASI)
         if jenis not in JenisFaskes.values and jenis != "SEMUA":
@@ -160,7 +160,7 @@ class KlasifikasiFaskesView(PengelolaanKlasifikasiMixin, View):
 
     @staticmethod
     def _faskes(pk):
-        return get_object_or_404(Faskes.objects.select_related("wilayah", "kantor"), pk=pk, kantor__isnull=False)
+        return get_object_or_404(Faskes.objects.master().select_related("wilayah", "kantor"), pk=pk, kantor__isnull=False)
 
     def _halaman(self, request, faskes, form=None, *, status=200, galat=""):
         if form is None:

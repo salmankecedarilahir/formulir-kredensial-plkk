@@ -17,7 +17,7 @@ from apps.accounts.aktor import aktor_untuk
 from apps.documents.forms import KonfirmasiDokumenForm, UploadDokumenForm
 from apps.documents.models import Dokumen, JenisDokumen, StatusEkstraksi, VerifikasiDokumen
 from apps.documents.services import PESAN_OCR_GAGAL, info_durasi_ekstraksi, nilai_awal_koreksi
-from apps.faskes import klasifikasi
+from apps.faskes import faskes_baru, klasifikasi
 from apps.faskes.models import Faskes, JenisFaskes, ScopeRumahSakit, Wilayah
 from apps.ocr.parsers import LABEL_DASAR
 from apps.aspek_lainnya import services as aspek_lainnya_services
@@ -60,7 +60,7 @@ class DashboardView(TemplateView):
         )
         context.update(
             jumlah_wilayah=Wilayah.objects.count(),
-            jumlah_faskes=Faskes.objects.count(),
+            jumlah_faskes=Faskes.objects.master().count(),  # tanpa entri faskes baru (bukan master)
             jumlah_kredensial=sum(jumlah_per_status.values()),
             ringkasan_status=[
                 (label, jumlah_per_status.get(value, 0)) for value, label in StatusKredensial.choices
@@ -141,34 +141,63 @@ class KredensialBaruView(FormView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         # Hanya master aktif (punya kantor cabang): faskes legacy tidak dapat dipilih sehingga tidak dihitung.
-        per_scope = dict(Faskes.objects.filter(kantor__isnull=False).values_list("scope_rumah_sakit").annotate(n=Count("pk")).order_by())
+        master = Faskes.objects.master().filter(kantor__isnull=False)
+        per_scope = dict(master.values_list("scope_rumah_sakit").annotate(n=Count("pk")).order_by())
         context.update(
             master_faskes_kosong=not per_scope,
             jumlah_belum_diverifikasi=per_scope.get(ScopeRumahSakit.BELUM_DIVERIFIKASI, 0),
             jumlah_bukan_rs=per_scope.get(ScopeRumahSakit.NON_RUMAH_SAKIT, 0),
             klasifikasi_aktif=klasifikasi.fitur_aktif(),
             pratama_aktif=bool(settings.FORMULIR_PRATAMA_AKTIF),
+            faskes_baru_aktif=faskes_baru.fitur_aktif(),
         )
+        if context["faskes_baru_aktif"]:
+            context.update(
+                nilai_faskes_baru=faskes_baru.NILAI_PILIHAN,
+                label_faskes_baru=faskes_baru.LABEL_PILIHAN,
+                faskes_baru_ui={
+                    "rekomendasi": {str(k): v for k, v in faskes_baru.REKOMENDASI.items()},
+                    "label_formulir": faskes_baru.LABEL_FORMULIR,
+                    "label_jenis": {str(k): v for k, v in faskes_baru.LABEL_JENIS.items()},
+                },
+            )
         if context["klasifikasi_aktif"]:
-            context["jumlah_jenis_belum_diverifikasi"] = Faskes.objects.filter(
-                kantor__isnull=False, jenis_faskes=JenisFaskes.BELUM_DIVERIFIKASI
-            ).count()
+            context["jumlah_jenis_belum_diverifikasi"] = master.filter(jenis_faskes=JenisFaskes.BELUM_DIVERIFIKASI).count()
             context["boleh_klasifikasi"] = klasifikasi.boleh_mengklasifikasi(self.request.user)
             context["routing_nama_aktif"] = klasifikasi.nama_routing_aktif()
         return context
 
     def form_valid(self, form):
+        data = form.cleaned_data
         try:
-            kredensial = services.buat_kredensial(
-                faskes=form.cleaned_data["faskes"],
-                periode=form.cleaned_data["periode"],
-                dibuat_oleh=aktor_untuk(self.request),
-            )
+            if data["faskes"] == faskes_baru.NILAI_PILIHAN:
+                kredensial = services.buat_kredensial_faskes_baru(
+                    kantor=data["kantor"],
+                    nama=data["nama_faskes_baru"],
+                    jenis=data["jenis_faskes_baru"],
+                    formulir=data["formulir_faskes_baru"],
+                    periode=data["periode"],
+                    dibuat_oleh=aktor_untuk(self.request),
+                )
+            else:
+                kredensial = services.buat_kredensial(
+                    faskes=data["faskes"], periode=data["periode"], dibuat_oleh=aktor_untuk(self.request)
+                )
         except services.KredensialError as exc:
             # Mis. dibuat bersamaan oleh admin lain, atau klasifikasi faskes berubah.
             form.kredensial_ada = getattr(exc, "kredensial", None)
             form.add_error(None, str(exc))
             return self.form_invalid(form)
+        if kredensial.is_faskes_baru:
+            messages.success(
+                self.request,
+                f"Draft {faskes_baru.LABEL_FORMULIR[kredensial.jenis_formulir]} untuk faskes baru berhasil dibuat. "
+                f"{faskes_baru.LABEL_PENANDA}: kode {kredensial.kode_faskes_snapshot} adalah kode sementara, bukan kode "
+                "faskes resmi.",
+            )
+            if kredensial.jenis_formulir == klasifikasi.FORMULIR_PRATAMA:
+                return redirect("pratama:formulir", pk=kredensial.pk)
+            return redirect("kredensial:identitas", pk=kredensial.pk)
         if kredensial.jenis_formulir == klasifikasi.FORMULIR_PRATAMA:
             if kredensial.dasar_formulir == klasifikasi.DASAR_NAMA:
                 messages.success(

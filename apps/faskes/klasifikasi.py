@@ -67,7 +67,9 @@ ASAL_BUAT_KREDENSIAL = "buat_kredensial"
 DASAR_TERVERIFIKASI = "TERVERIFIKASI"  # klasifikasi resmi petugas (Faskes.jenis_faskes) menentukan formulir
 DASAR_NAMA = "NAMA"  # penanda pada nama faskes (jenis belum diverifikasi); BUKAN klasifikasi resmi
 DASAR_DEFAULT_RS = "DEFAULT_RS"  # nama tanpa penanda -> RS sebagai default routing; BUKAN klasifikasi resmi
-DASAR_FORMULIR = (DASAR_TERVERIFIKASI, DASAR_NAMA, DASAR_DEFAULT_RS)
+# Faskes baru (tidak ada di daftar master): jenis dan formulir DIPILIH pengguna (apps.faskes.faskes_baru); tanpa routing.
+DASAR_FASKES_BARU = "FASKES_BARU"
+DASAR_FORMULIR = (DASAR_TERVERIFIKASI, DASAR_NAMA, DASAR_DEFAULT_RS, DASAR_FASKES_BARU)
 ASAL_PENGELOLAAN = "pengelolaan_klasifikasi"
 # Asal yang boleh dikirim halaman klasifikasi (hanya konteks audit, bukan kontrol akses).
 ASAL_HALAMAN = (ASAL_BUAT_KREDENSIAL, ASAL_PENGELOLAAN)

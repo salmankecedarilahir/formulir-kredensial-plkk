@@ -11,8 +11,8 @@ from apps.aspek_lainnya.models import AspekLainnya, LogAspekLainnya
 from apps.core.konkurensi import PESAN_KONFLIK, konflik_konkurensi, sqlstate
 from apps.documents.models import Dokumen, HasilEkstraksi, VerifikasiDokumen
 from apps.export_pdf.models import ExportPDF
-from apps.faskes import klasifikasi
-from apps.faskes.models import Faskes
+from apps.faskes import faskes_baru, klasifikasi
+from apps.faskes.models import Faskes, KantorCabang, SumberFaskes
 from apps.sarpras.models import AspekSarpras, LogSarpras
 from apps.sdm.models import AspekSDM, DokterTerverifikasi, KandidatDokter, LogDaftarDokter, VerifikasiDaftarDokter
 
@@ -41,6 +41,15 @@ class KredensialSudahAda(KredensialError):
         )
 
 
+class FaskesBaruTidakValid(KredensialError):
+    """Isian faskes baru tidak sah atau fitur faskes baru tidak aktif (diperiksa ulang di server)."""
+
+
+PESAN_FASKES_BARU_LEWAT_ALUR_BARU = (
+    "Faskes baru yang belum terverifikasi hanya dapat dipakai melalui pilihan “+ Faskes Baru / Tidak Ada di Daftar”."
+)
+
+
 def _kredensial_terakhir(faskes, periode):
     return Kredensial.objects.filter(faskes=faskes, periode=periode).order_by("-versi").first()
 
@@ -57,11 +66,78 @@ def buat_kredensial(*, faskes, periode, dibuat_oleh=None):
     basi atau klasifikasi/scope yang diubah bersamaan tidak menghasilkan kredensial untuk faskes yang kini tidak
     boleh (jenis non-RS selalu ditolak; saklar hidup: belum diverifikasi juga ditolak). Pemanggil yang menyerahkan
     objek basi tidak dapat melewati guard.
+
+    Hanya untuk faskes MASTER (routing otomatis). Entri faskes baru ditolak: formulirnya dipilih pengguna lewat
+    `buat_kredensial_faskes_baru`, tidak pernah dirutekan dari nama.
     """
     faskes = Faskes.objects.select_for_update().get(pk=faskes.pk)
+    if faskes.is_faskes_baru:
+        raise FaskesTidakEligible(PESAN_FASKES_BARU_LEWAT_ALUR_BARU)
     routing = klasifikasi.tentukan_routing(faskes)  # satu keputusan: formulir + dasar (nama tidak mengubah master)
     if routing.alasan:
         raise FaskesTidakEligible(routing.alasan)
+    return _buat_draft(
+        faskes, periode, dibuat_oleh,
+        jenis_formulir=routing.formulir, jenis_faskes_snapshot=routing.jenis_snapshot, dasar_formulir=routing.dasar,
+    )
+
+
+@transaction.atomic
+def buat_kredensial_faskes_baru(*, kantor, nama, jenis, formulir, periode, dibuat_oleh=None):
+    """Buat draft kredensial untuk faskes yang TIDAK ADA di daftar master (ALUR B), dengan formulir pilihan pengguna.
+
+    Semua isian diperiksa ulang di sini (bukan hanya di form): saklar FASKES_BARU_AKTIF, nama (dirapikan), jenis faskes,
+    jenis formulir dan ketersediaannya. Kantor Cabang dikunci (SELECT ... FOR UPDATE) agar pengiriman bersamaan untuk
+    kantor yang sama diproses berurutan.
+
+    Entri faskes baru (Faskes bersumber FASKES_BARU, kode sementara "BARU-...", jenis master tetap belum diverifikasi)
+    dipakai ulang bila kantor + nama (tanpa beda huruf besar/kecil) sudah tercatat, sehingga faskes baru + periode yang
+    sudah memiliki kredensial ditolak seperti faskes master (KredensialSudahAda). Master tidak pernah diubah. Jenis
+    pilihan pengguna disimpan di `jenis_faskes_snapshot`, formulir di `jenis_formulir`, dasar FASKES_BARU.
+    Peringatan (kombinasi tidak lazim, nama mirip) adalah urusan form: konfirmasinya tidak mengubah aturan di sini.
+    """
+    if not faskes_baru.fitur_aktif():
+        raise FaskesBaruTidakValid("Pembuatan kredensial untuk faskes baru tidak aktif.")
+    nama = faskes_baru.rapikan_nama(nama)
+    galat = faskes_baru.galat_nama(nama)
+    if galat:
+        raise FaskesBaruTidakValid(galat)
+    galat = faskes_baru.galat_pilihan(jenis, formulir)
+    if galat:
+        raise FaskesBaruTidakValid(" ".join(galat.values()))
+
+    kantor = KantorCabang.objects.select_for_update().select_related("wilayah").get(pk=kantor.pk)
+    faskes = _entri_faskes_baru(kantor, nama)
+    if faskes is None:
+        faskes = _buat_entri_faskes_baru(kantor, nama, faskes_baru.kode_sementara)
+    return _buat_draft(
+        faskes, periode, dibuat_oleh,
+        jenis_formulir=formulir, jenis_faskes_snapshot=jenis, dasar_formulir=klasifikasi.DASAR_FASKES_BARU,
+    )
+
+
+def _entri_faskes_baru(kantor, nama):
+    ada = faskes_baru.entri_untuk(kantor, nama)
+    return Faskes.objects.select_for_update().get(pk=ada.pk) if ada else None
+
+
+def _buat_entri_faskes_baru(kantor, nama, buat_kode, percobaan=5):
+    for _ in range(percobaan):
+        try:
+            with transaction.atomic():  # savepoint: kode/nama bentrok tidak membatalkan transaksi luar
+                return Faskes.objects.create(
+                    wilayah=kantor.wilayah, kantor=kantor, kode_faskes=buat_kode(), nama_faskes=nama,
+                    sumber=SumberFaskes.FASKES_BARU,
+                )
+        except IntegrityError:
+            ada = _entri_faskes_baru(kantor, nama)  # dibuat bersamaan oleh pengiriman lain: pakai entri itu
+            if ada is not None:
+                return ada
+    raise FaskesBaruTidakValid("Kode sementara faskes baru tidak dapat dibuat. Coba lagi.")
+
+
+def _buat_draft(faskes, periode, dibuat_oleh, *, jenis_formulir, jenis_faskes_snapshot, dasar_formulir):
+    """Draft versi 1 + baris isian kosong sesuai formulir. Dipanggil di dalam transaksi dengan baris faskes terkunci."""
     ada = _kredensial_terakhir(faskes, periode)
     if ada is not None:
         raise KredensialSudahAda(ada)
@@ -70,8 +146,8 @@ def buat_kredensial(*, faskes, periode, dibuat_oleh=None):
         with transaction.atomic():  # savepoint: gagal unik tidak membatalkan transaksi luar
             kredensial = Kredensial.objects.create(
                 faskes=faskes, periode=periode, status=StatusKredensial.DRAFT, dibuat_oleh=dibuat_oleh,
-                jenis_formulir=routing.formulir, jenis_faskes_snapshot=routing.jenis_snapshot,
-                dasar_formulir=routing.dasar,
+                jenis_formulir=jenis_formulir, jenis_faskes_snapshot=jenis_faskes_snapshot,
+                dasar_formulir=dasar_formulir,
             )
     except IntegrityError:
         # Admin lain membuat kredensial yang sama pada saat bersamaan.
@@ -322,6 +398,8 @@ def _hapus_dalam_transaksi(kredensial_id):
         try:
             _hapus_isian_dan_jejak(kredensial)
             kredensial.delete()
+            # Entri faskes baru yang tidak lagi dipakai kredensial mana pun ikut dihapus (master tidak pernah).
+            Faskes.objects.faskes_baru().filter(pk=kredensial.faskes_id, kredensial__isnull=True).delete()
         except ProtectedError as exc:
             # Mis. PDF resmi dibuat bersamaan, atau relasi baru yang belum ditangani di sini.
             logger.error("Kredensial %s tidak dapat dihapus: masih dirujuk model %s.", kredensial_id, sorted({type(o).__name__ for o in exc.protected_objects}))

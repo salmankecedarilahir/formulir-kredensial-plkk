@@ -457,6 +457,46 @@ klasifikasi dari nama/kode.
   menolak jenis sesudah = belum diverifikasi / tidak berubah, alasan atau aktor kosong.
 - Kredensial yang sudah ada tidak disentuh oleh klasifikasi.
 
+### 10b. Faskes baru / tidak ada di daftar (`FASKES_BARU_AKTIF`, default mati)
+
+Permintaan mentor: faskes yang belum ada di master dapat dibuat kredensialnya dengan mengetik nama, memilih jenis faskes,
+dan memilih formulir. Dua alur pada halaman "Buat Kredensial Baru" (UI dan URL yang sama):
+
+- **ALUR A — faskes master** (tidak berubah): Kanwil → Kantor Cabang → faskes dari daftar → kode otomatis → periode →
+  formulir dari `klasifikasi.tentukan_routing`. Tidak ada pilihan formulir manual; isian ALUR B yang ikut terkirim
+  diabaikan server (formulir tetap dari routing).
+- **ALUR B — "+ Faskes Baru / Tidak Ada di Daftar"** (opsi pada dropdown Nama Faskes, selalu tampil setelah kantor dipilih,
+  juga saat pencarian kosong atau kantor tanpa faskes): Nama Faskes Baru (dirapikan: trim + spasi tunggal; 3–150 karakter;
+  wajib berhuruf; tanpa karakter kontrol/tak terlihat), Jenis Faskes (Rumah Sakit, Klinik, Puskesmas, Balai Pengobatan,
+  Praktik Dokter Bersama) dan Jenis Formulir (Formulir Pratama / Formulir Rumah Sakit) sebagai dua pilihan terpisah.
+  Rekomendasi formulir = `FORMULIR_PER_JENIS` (sama dengan routing), tidak mengunci pilihan. Formulir Pratama hanya bila
+  `KLASIFIKASI_FASKES_AKTIF` + `FORMULIR_PRATAMA_AKTIF` (opsi nonaktif "(belum tersedia)"). Kode faskes tidak diketik.
+- **Peringatan wajib dikonfirmasi** (server, bukan hanya JS): kombinasi berbeda dari rekomendasi (mis. RS + Pratama,
+  Klinik + RS) dan nama mirip faskes lain pada Kanwil yang sama (master aktif maupun faskes baru lain: nama sama setelah
+  normalisasi, inti nama sama tanpa kata jenis, atau kemiripan ≥ 0,88). Konfirmasi = centang + penanda isi peringatan
+  (`faskes_baru.kode_konfirmasi`); nama/jenis/formulir/kantor diganti → konfirmasi ulang. Nama tidak pernah dipakai untuk
+  merutekan formulir pada ALUR B.
+- **Penyimpanan** (migrasi `faskes.0007`, `kredensial.0007`): entri `Faskes` dengan `sumber=FASKES_BARU` (default
+  database `MASTER` untuk semua baris lama), terikat Wilayah + Kantor Cabang terpilih, kode sementara
+  `BARU-<8 heksa acak>`. CHECK: master tidak pernah berkode berawalan `BARU-` (tanpa beda huruf), faskes baru selalu
+  berawalan itu, selalu `BELUM_DIVERIFIKASI` (jenis dan scope) dan berkantor; UNIQUE parsial (kantor, Lower(nama)) untuk
+  faskes baru. Import master menolak kode berawalan `BARU-` dan tidak merekonsiliasi/melaporkan entri faskes baru.
+  Kredensial: `dasar_formulir=FASKES_BARU`, `jenis_formulir` = pilihan pengguna, `jenis_faskes_snapshot` = jenis pilihan
+  (CHECK: salah satu dari lima jenis; Pratama + Rumah Sakit hanya sah untuk dasar ini). Snapshot nama/kode/wilayah
+  seperti biasa. Formulir tersimpan tidak berubah saat dibuka ulang, termasuk bila saklar diubah kemudian.
+- **Faskes + periode**: entri dipakai ulang untuk kantor + nama yang sama (tanpa beda huruf/spasi), sehingga periode yang
+  sama ditolak lewat constraint existing (faskes, periode, versi) dengan tautan ke kredensial yang ada; periode lain memakai
+  kode sementara yang sama. Kantor Cabang dikunci `SELECT ... FOR UPDATE` saat membuat (`buat_kredensial_faskes_baru`).
+  Dua faskes berbeda bernama persis sama di satu kantor tidak dapat dibedakan (beri pembeda pada nama).
+- **Bukan master**: `Faskes.objects.master()` dipakai dropdown/API, hitungan dashboard & halaman, halaman/daftar
+  klasifikasi (faskes baru 404), import, dan laporan. `buat_kredensial` (ALUR A) menolak entri faskes baru. Klasifikasi
+  resmi entri faskes baru tidak mungkin (CHECK constraint; halaman 404). Verifikasi/promosi ke master belum ada.
+- **Tampilan**: penanda "Faskes Baru / Belum Diverifikasi" di dashboard, kepala halaman RS, formulir/hasil/PDF Pratama
+  (kode ditandai "kode sementara"; RS + Pratama: jenis Rumah sakit tidak ditandai pada pilihan Jenis formulir Pratama dan
+  dicatat). PDF resmi RS tidak diberi tambahan (template resmi): nama faskes baru tercetak pada butir Nama.
+- **Hapus Draft** (RS): entri faskes baru yang tidak lagi dipakai kredensial mana pun ikut terhapus dalam transaksi yang sama.
+- Skor tidak berubah: Pratama tetap radio tanpa skor + `scoring.hitung` (maks 140); RS memakai alur existing.
+
 ## 11. Snapshot historis faskes pada kredensial
 
 Kredensial adalah dokumen historis. `Kredensial` menyimpan referensi `faskes` (ke master)

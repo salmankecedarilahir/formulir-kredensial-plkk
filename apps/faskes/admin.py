@@ -34,16 +34,17 @@ class KantorCabangAdmin(admin.ModelAdmin):
 
 @admin.register(Faskes)
 class FaskesAdmin(admin.ModelAdmin):
-    list_display = ["kode_faskes", "nama_faskes", "wilayah", "kantor", "jenis_faskes", "scope_rumah_sakit", "updated_at"]
-    list_filter = ["jenis_faskes", "scope_rumah_sakit", "wilayah"]
+    list_display = ["kode_faskes", "nama_faskes", "wilayah", "kantor", "jenis_faskes", "scope_rumah_sakit", "sumber", "updated_at"]
+    list_filter = ["sumber", "jenis_faskes", "scope_rumah_sakit", "wilayah"]
     list_select_related = ["wilayah", "kantor"]
     search_fields = ["kode_faskes", "nama_faskes"]
     # Jenis faskes hanya diubah lewat apps.faskes.klasifikasi (izin + alasan + log), tidak lewat form admin.
-    readonly_fields = ["jenis_faskes", "created_at", "updated_at"]
+    readonly_fields = ["jenis_faskes", "sumber", "created_at", "updated_at"]
     actions = ["tandai_rumah_sakit", "tandai_bukan_rumah_sakit", "tandai_belum_diverifikasi"]
 
     def _tandai(self, request, queryset, scope):
-        """Ubah klasifikasi massal dan catat tiap perubahan di log admin (siapa, kapan)."""
+        """Ubah klasifikasi massal dan catat tiap perubahan di log admin (siapa, kapan). Entri faskes baru dilewati."""
+        queryset = queryset.master()
         berubah = list(queryset.exclude(scope_rumah_sakit=scope))
         label = ScopeRumahSakit(scope).label
         for faskes in berubah:

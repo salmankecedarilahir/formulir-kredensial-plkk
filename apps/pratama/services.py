@@ -18,16 +18,32 @@ def klasifikasi_konsisten(kredensial):
 
     Draft dari klasifikasi resmi: master harus tetap sama dengan snapshot. Draft dari nama faskes (dasar NAMA): master
     boleh masih BELUM_DIVERIFIKASI; begitu diklasifikasikan resmi, harus sama dengan jenis snapshot, bila tidak form dikunci.
+    Draft faskes baru (dasar FASKES_BARU): entrinya selalu BELUM_DIVERIFIKASI (CHECK constraint), jenis dari pengguna.
     """
     master = kredensial.faskes.jenis_faskes
-    if kredensial.dasar_formulir == klasifikasi.DASAR_NAMA:
+    if kredensial.dasar_formulir in (klasifikasi.DASAR_NAMA, klasifikasi.DASAR_FASKES_BARU):
         return master in (JenisFaskes.BELUM_DIVERIFIKASI, kredensial.jenis_faskes_snapshot)
     return master == kredensial.jenis_faskes_snapshot
 
 
+def jenis_sah(kredensial):
+    """Jenis snapshot dapat dipakai Formulir Pratama: empat jenis Pratama, atau faskes baru berjenis Rumah Sakit yang
+    pengguna konfirmasi memakai Formulir Pratama (sama dengan CHECK constraint kredensial_pratama_jenis_valid)."""
+    return kredensial.jenis_faskes_snapshot in katalog.JENIS or (
+        kredensial.dasar_formulir == klasifikasi.DASAR_FASKES_BARU
+        and kredensial.jenis_faskes_snapshot == JenisFaskes.RUMAH_SAKIT
+    )
+
+
+def label_jenis(kredensial):
+    """Label jenis untuk tampilan/PDF: label pilihan formulir Pratama, atau "Rumah sakit" (faskes baru) yang tidak ada di
+    pilihan Jenis formulir Pratama sehingga tidak pernah ditandai sebagai salah satu pilihan itu."""
+    return katalog.JENIS.get(kredensial.jenis_faskes_snapshot) or JenisFaskes(kredensial.jenis_faskes_snapshot).label
+
+
 def boleh_edit(kredensial):
     return (aktif() and kredensial.jenis_formulir == "PRATAMA"
-            and kredensial.jenis_faskes_snapshot in katalog.JENIS
+            and jenis_sah(kredensial)
             and klasifikasi_konsisten(kredensial)
             and kredensial.formulir_bisa_diedit)
 

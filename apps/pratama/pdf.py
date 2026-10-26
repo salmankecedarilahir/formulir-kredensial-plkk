@@ -22,6 +22,7 @@ from reportlab.platypus import CondPageBreak, KeepTogether, Paragraph, SimpleDoc
 
 from . import katalog
 from .scoring import hitung
+from .services import jenis_sah, label_jenis
 
 BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober",
          "November", "Desember"]
@@ -125,14 +126,17 @@ def bangun_pdf(kredensial):
     P = lambda teks, gaya="sel": Paragraph(teks, g[gaya])
     ident = record.identitas
     kantor = kredensial.faskes.kantor.nama if kredensial.faskes.kantor_id else ""
-    jenis_label = katalog.JENIS[kredensial.jenis_faskes_snapshot]
+    if not jenis_sah(kredensial):
+        raise PdfTidakBisaDibuat("Jenis faskes kredensial ini tidak sesuai formulir Pratama.")
+    jenis_label = label_jenis(kredensial)
+    faskes_baru = kredensial.is_faskes_baru
     isi = [P("Formulir Kredensialing PLKK Pratama", "judul"),
            P(f"Periode {kredensial.periode}", "sub"), Spacer(1, 6)]
 
     # ----- Identitas faskes (nomor mengikuti sheet: 1-10) dan pemilik (1-3)
     meta = [[P("Kanwil", "tebal"), P(_aman(kredensial.wilayah_snapshot)),
              P("Kantor Cabang", "tebal"), P(_aman(kantor) or "—")],
-            [P("Kode Faskes", "tebal"), P(_aman(kredensial.kode_faskes_snapshot)),
+            [P("Kode Faskes", "tebal"), P(_aman(kredensial.kode_faskes_snapshot) + (" (kode sementara)" if faskes_baru else "")),
              P("Periode (tahun)", "tebal"), P(str(kredensial.periode))]]
     isi += [_tabel(meta, [28 * mm, 55 * mm, 30 * mm, 67 * mm], header=0), P("Identitas PLKK", "h")]
     nilai = lambda kode: _aman(ident.get(kode, "")) or "—"
@@ -147,6 +151,13 @@ def bangun_pdf(kredensial):
     if kredensial.dasar_formulir == "NAMA":
         isi.append(P("Jenis fasilitas ditentukan dari penanda pada nama faskes saat draft dibuat; ini bukan klasifikasi "
                      "resmi master faskes.", "kecil"))
+    if faskes_baru:
+        jenis_luar = "" if kredensial.jenis_faskes_snapshot in katalog.JENIS else (
+            f" Jenis yang dipilih ({_aman(jenis_label)}) tidak tercantum pada pilihan Jenis formulir Pratama; kombinasi ini "
+            "dikonfirmasi pengguna saat draft dibuat.")
+        isi.append(P("<b>Faskes Baru / Belum Diverifikasi.</b> Faskes ini tidak ada di daftar master saat draft dibuat: nama "
+                     "dan jenis diisi pengguna, belum diverifikasi, dan kode di atas adalah kode sementara internal, bukan "
+                     "kode faskes resmi." + jenis_luar, "kecil"))
     isi.append(P("Identitas Pemilik", "h"))
     pemilik = [("1", "Nama Pemilik/Pimpinan", "nama_pemilik"), ("2", "Nomor Telepon/Handphone", "telepon_pemilik"),
                ("3", "Alamat e-mail", "email_pemilik")]
