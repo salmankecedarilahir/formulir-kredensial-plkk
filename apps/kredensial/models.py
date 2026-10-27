@@ -117,6 +117,9 @@ class Kredensial(TimeStampedModel):
         blank=True,
         related_name="+",
     )
+    # SHA-256 identitas browser pembuat (mode demo tanpa login, apps.kredensial.pemilik). Kosong = kredensial lama/dibuat
+    # di luar mode itu: tidak dimiliki browser mana pun sehingga tidak dapat dibuka saat KREDENSIAL_PER_BROWSER_AKTIF hidup.
+    pemilik_browser = models.CharField("pemilik (browser)", max_length=64, null=True, blank=True, editable=False, db_index=True)
 
     class Meta:
         ordering = ["-created_at"]

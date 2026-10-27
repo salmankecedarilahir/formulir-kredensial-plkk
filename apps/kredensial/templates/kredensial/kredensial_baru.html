@@ -40,8 +40,10 @@
     {% if form.non_field_errors %}
       <div class="alert alert--error" role="alert">
         {% for error in form.non_field_errors %}{{ error }} {% endfor %}
-        {% if form.kredensial_ada %}
-          <a href="{% url 'kredensial:detail' form.kredensial_ada.pk %}">Buka kredensial yang sudah ada</a>
+        {% if kredensial_ada_terbuka %}
+          <a href="{% url 'kredensial:detail' kredensial_ada_terbuka.pk %}">Buka kredensial yang sudah ada</a>
+        {% elif kredensial_ada_milik_lain %}
+          Kredensial tersebut dibuat dari browser lain dan tidak dapat dibuka dari browser ini.
         {% endif %}
       </div>
     {% endif %}

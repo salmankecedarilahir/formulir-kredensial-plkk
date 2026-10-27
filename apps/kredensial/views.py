@@ -30,7 +30,7 @@ from apps.export_pdf.models import ExportPDF
 
 from apps.scoring import kredensial as aturan_kredensial
 
-from . import legalitas, pin, review, services
+from . import legalitas, pemilik, pin, review, services
 from .forms import ID_FORM_LEGALITAS, AspekLegalitasForm, IdentitasPemilikForm, IdentitasPLKKForm, KredensialBaruForm
 from .models import AspekLegalitas, IdentitasPemilik, IdentitasPLKK, JawabanLegalitas, Kredensial, StatusKredensial
 from .steps import susun_langkah
@@ -49,14 +49,17 @@ class DashboardView(TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         pernah_export = Exists(ExportPDF.objects.filter(kredensial=OuterRef("pk")))
-        halaman = Paginator(Kredensial.objects.annotate(pernah_export=pernah_export), JUMLAH_PER_HALAMAN_DASHBOARD).get_page(
+        per_browser = pemilik.fitur_aktif()
+        # Mode per browser: HANYA kredensial milik browser ini (filter query server), termasuk hitungan status.
+        daftar = pemilik.milik(Kredensial.objects.all(), self.request) if per_browser else Kredensial.objects.all()
+        halaman = Paginator(daftar.annotate(pernah_export=pernah_export), JUMLAH_PER_HALAMAN_DASHBOARD).get_page(
             self.request.GET.get("page")
         )
         boleh_hapus = services.boleh_menghapus(self.request.user)
         for k in halaman:
             k.bisa_dihapus = k.jenis_formulir == "RS" and boleh_hapus and k.status in services.STATUS_BISA_DIHAPUS and not k.pernah_export
         jumlah_per_status = dict(
-            Kredensial.objects.values_list("status").annotate(jumlah=Count("pk")).order_by()
+            daftar.values_list("status").annotate(jumlah=Count("pk")).order_by()
         )
         context.update(
             jumlah_wilayah=Wilayah.objects.count(),
@@ -67,6 +70,7 @@ class DashboardView(TemplateView):
             ],
             # Nama/kode yang ditampilkan berasal dari snapshot saat kredensial dibuat.
             kredensial_terbaru=halaman,
+            per_browser=per_browser,
         )
         return context
 
@@ -165,10 +169,16 @@ class KredensialBaruView(FormView):
             context["jumlah_jenis_belum_diverifikasi"] = master.filter(jenis_faskes=JenisFaskes.BELUM_DIVERIFIKASI).count()
             context["boleh_klasifikasi"] = klasifikasi.boleh_mengklasifikasi(self.request.user)
             context["routing_nama_aktif"] = klasifikasi.nama_routing_aktif()
+        form = context.get("form")
+        ada = getattr(form, "kredensial_ada", None)
+        # Tautan "Buka kredensial yang sudah ada" hanya bila browser ini boleh membukanya (mode per browser).
+        context["kredensial_ada_terbuka"] = ada if ada is not None and pemilik.boleh_dibuka(self.request, ada) else None
+        context["kredensial_ada_milik_lain"] = ada is not None and context["kredensial_ada_terbuka"] is None
         return context
 
     def form_valid(self, form):
         data = form.cleaned_data
+        milik = {"pemilik_browser": pemilik.pastikan_pemilik(self.request)} if pemilik.fitur_aktif() else {}
         try:
             if data["faskes"] == faskes_baru.NILAI_PILIHAN:
                 kredensial = services.buat_kredensial_faskes_baru(
@@ -178,10 +188,11 @@ class KredensialBaruView(FormView):
                     formulir=data["formulir_faskes_baru"],
                     periode=data["periode"],
                     dibuat_oleh=aktor_untuk(self.request),
+                    **milik,
                 )
             else:
                 kredensial = services.buat_kredensial(
-                    faskes=data["faskes"], periode=data["periode"], dibuat_oleh=aktor_untuk(self.request)
+                    faskes=data["faskes"], periode=data["periode"], dibuat_oleh=aktor_untuk(self.request), **milik
                 )
         except services.KredensialError as exc:
             # Mis. dibuat bersamaan oleh admin lain, atau klasifikasi faskes berubah.

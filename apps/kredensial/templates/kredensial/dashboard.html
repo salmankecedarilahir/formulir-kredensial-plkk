@@ -34,7 +34,14 @@
 </section>
 
 <section class="card">
-  <h2>Daftar kredensial <span class="muted">(terbaru di atas)</span></h2>
+  {% if per_browser %}
+    <h2>Kredensial Saya <span class="muted">(terbaru di atas)</span></h2>
+    <p class="note" id="info-per-browser">Daftar ini hanya memuat kredensial yang dibuat dari browser ini. Tanpa login, akses
+      terikat pada cookie browser: menghapus cookie, memakai mode penyamaran, atau berpindah browser/perangkat membuat
+      kredensial sebelumnya tidak dapat dibuka dari sana (data tetap tersimpan).</p>
+  {% else %}
+    <h2>Daftar kredensial <span class="muted">(terbaru di atas)</span></h2>
+  {% endif %}
   {% if kredensial_terbaru %}
     <div class="table-wrap">
       <table class="table table--stack">
@@ -64,7 +71,7 @@
       </nav>
     {% endif %}
   {% else %}
-    <p class="muted">Belum ada kredensial.</p>
+    <p class="muted">{% if per_browser %}Belum ada kredensial yang Anda buat.{% else %}Belum ada kredensial.{% endif %}</p>
   {% endif %}
 </section>
 {% endblock %}
