@@ -101,6 +101,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "apps.accounts.middleware.LoginDiperlukanMiddleware",
+    "apps.kredensial.pemilik.PemilikBrowserMiddleware",  # mode demo: kredensial hanya untuk browser pembuatnya (saklar)
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "apps.core.konkurensi.KonflikKonkurensiMiddleware",  # deadlock/serialization failure -> 409, bukan 500
@@ -238,6 +239,13 @@ ROUTING_NAMA_FASKES_AKTIF = env_bool("ROUTING_NAMA_FASKES_AKTIF", default=False)
 # tampil di dropdown master, tidak dapat diklasifikasikan. Routing otomatis faskes master tidak berubah. DEFAULT MATI. Tanpa login
 # (AUTH_WAJIB=False) siapa pun yang membuka situs dapat membuat entri ini. Lihat apps.faskes.faskes_baru.
 FASKES_BARU_AKTIF = env_bool("FASKES_BARU_AKTIF", default=False)
+
+# Kredensial per browser (mode demo tanpa login, AUTH_WAJIB=False): dashboard hanya memuat kredensial yang dibuat browser
+# ini, dan semua halaman kredensial/<pk>/... (detail, formulir, hasil, dokumen, PDF) 404 untuk browser lain. Identitas =
+# cookie acak `plkk_pemilik`; server menyimpan hash-nya saja. BUKAN login: cookie hilang = akses dari browser itu hilang.
+# Kredensial lama tanpa pemilik tidak dapat dibuka siapa pun selama saklar hidup (data tetap). DEFAULT MATI. Dengan
+# AUTH_WAJIB=True saklar ini tidak berlaku. Lihat apps.kredensial.pemilik.
+KREDENSIAL_PER_BROWSER_AKTIF = env_bool("KREDENSIAL_PER_BROWSER_AKTIF", default=False)
 
 # Hapus permanen kredensial (Draft / Sedang diisi tanpa PDF resmi). Tidak dapat dibatalkan dan ikut menghapus file di storage,
 # jadi DEFAULT MATI: hanya aktif bila HAPUS_KREDENSIAL_AKTIF diisi 1/true/yes/on secara eksplisit, DAN:

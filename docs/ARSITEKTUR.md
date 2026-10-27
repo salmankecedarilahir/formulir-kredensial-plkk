@@ -510,6 +510,35 @@ dan memilih formulir. Dua alur pada halaman "Buat Kredensial Baru" (UI dan URL y
 - **Hapus Draft** (RS): entri faskes baru yang tidak lagi dipakai kredensial mana pun ikut terhapus dalam transaksi yang sama.
 - Skor tidak berubah: Pratama tetap radio tanpa skor + `scoring.hitung` (maks 140); RS memakai alur existing.
 
+## 10c. Kredensial per browser (mode demo tanpa login)
+
+Saklar `KREDENSIAL_PER_BROWSER_AKTIF` (default mati; tidak berlaku bila `AUTH_WAJIB=True`). Kode: `apps/kredensial/pemilik.py`.
+
+- **Identitas**: cookie `plkk_pemilik` berisi token acak 256 bit (`secrets.token_urlsafe(32)`), HttpOnly, SameSite=Lax,
+  Secure (di luar DEBUG), berlaku 180 hari sejak draft terakhir dibuat. Dibuat saat browser pertama kali membuat draft
+  (melihat halaman tidak memberi cookie). Server hanya menyimpan SHA-256-nya di `Kredensial.pemilik_browser` (migrasi
+  `kredensial.0008`, kolom nullable + index). Bukan sesi Django (mode demo tidak memakai sesi; sesi login berakhir saat
+  browser ditutup), bukan alamat IP, dan bukan ID kredensial.
+- **Penjaga**: `PemilikBrowserMiddleware.process_view` untuk SEMUA route `kredensial/<int:pk>/...` (detail, formulir RS dan
+  Pratama termasuk POST, review, hasil, dokumen + unduh, export/PDF, PDF bertanda tangan, hapus): 404 bila kredensial bukan
+  milik browser ini, sama persis dengan ID yang tidak ada. Objek turunan (dokumen, kandidat, export) sudah dibatasi ke
+  kredensial di URL. Dashboard memfilter query di server (daftar + hitungan status). Halaman diberi `Cache-Control: no-store`
+  + `Vary: Cookie`.
+- **Kredensial lama** (dibuat sebelum saklar hidup, `pemilik_browser` kosong): tidak ditetapkan ke siapa pun, tidak tampil,
+  dan 404 untuk semua browser selama saklar hidup. Datanya tidak diubah; mematikan saklar mengembalikan perilaku lama.
+- **Unik faskes + periode** tetap berlaku global: browser lain yang mencoba faskes + periode yang sudah ada menerima pesan
+  "sudah ada" tanpa tautan ("dibuat dari browser lain").
+- **Bukan autentikasi**: pemegang cookie (komputer bersama, cookie disalin) dapat membuka kredensial browser itu. Cookie
+  dihapus / mode penyamaran ditutup / berpindah browser atau perangkat = kredensial sebelumnya tidak dapat dibuka dari sana.
+- **Sementara, menuju login akun BPJS Ketenagakerjaan.** Token browser BUKAN bukti identitas petugas maupun Kantor
+  Cabang: tidak dipakai untuk otorisasi apa pun selain membuka kredensial yang dibuat browser itu, dan satu browser tidak
+  dianggap satu petugas atau satu Kantor Cabang. Setelah login resmi tersedia (AUTH_WAJIB=True), saklar ini otomatis tidak
+  berlaku. Rencana penghubungan: kepemilikan berbasis akun memakai `Kredensial.dibuat_oleh` (FK pengguna yang sudah ada;
+  pada mode demo terisi aktor sistem `system-demo`). Draft berbasis browser dapat diklaim petugas yang SUDAH login dari
+  browser yang masih memegang cookie-nya (hash cookie = `pemilik_browser` -> isi `dibuat_oleh` dengan akun itu, lalu
+  kosongkan `pemilik_browser`), dicatat di audit, satu kali per kredensial. Kredensial tanpa pemilik (historis) ditetapkan
+  ke akun hanya lewat keputusan admin yang tercatat, bukan otomatis. Tidak ada data yang perlu dihapus untuk migrasi ini.
+
 ## 11. Snapshot historis faskes pada kredensial
 
 Kredensial adalah dokumen historis. `Kredensial` menyimpan referensi `faskes` (ke master)

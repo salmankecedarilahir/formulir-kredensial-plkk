@@ -55,7 +55,7 @@ def _kredensial_terakhir(faskes, periode):
 
 
 @transaction.atomic
-def buat_kredensial(*, faskes, periode, dibuat_oleh=None):
+def buat_kredensial(*, faskes, periode, dibuat_oleh=None, pemilik_browser=None):
     """Buat draft kredensial (versi 1) beserta baris identitas dan aspek (legalitas, SDM, Sarpras, lainnya) kosongnya.
 
     Menolak faskes yang ditandai bukan rumah sakit, dan faskes + periode yang
@@ -79,11 +79,12 @@ def buat_kredensial(*, faskes, periode, dibuat_oleh=None):
     return _buat_draft(
         faskes, periode, dibuat_oleh,
         jenis_formulir=routing.formulir, jenis_faskes_snapshot=routing.jenis_snapshot, dasar_formulir=routing.dasar,
+        pemilik_browser=pemilik_browser,
     )
 
 
 @transaction.atomic
-def buat_kredensial_faskes_baru(*, kantor, nama, jenis, formulir, periode, dibuat_oleh=None):
+def buat_kredensial_faskes_baru(*, kantor, nama, jenis, formulir, periode, dibuat_oleh=None, pemilik_browser=None):
     """Buat draft kredensial untuk faskes yang TIDAK ADA di daftar master (ALUR B), dengan formulir pilihan pengguna.
 
     Semua isian diperiksa ulang di sini (bukan hanya di form): saklar FASKES_BARU_AKTIF, nama (dirapikan), jenis faskes,
@@ -115,6 +116,7 @@ def buat_kredensial_faskes_baru(*, kantor, nama, jenis, formulir, periode, dibua
     return _buat_draft(
         faskes, periode, dibuat_oleh,
         jenis_formulir=formulir, jenis_faskes_snapshot=jenis, dasar_formulir=klasifikasi.DASAR_FASKES_BARU,
+        pemilik_browser=pemilik_browser,
     )
 
 
@@ -138,8 +140,11 @@ def _buat_entri_faskes_baru(kantor, nama, buat_kode, percobaan=5):
     raise FaskesBaruTidakValid("Kode sementara faskes baru tidak dapat dibuat. Coba lagi.")
 
 
-def _buat_draft(faskes, periode, dibuat_oleh, *, jenis_formulir, jenis_faskes_snapshot, dasar_formulir):
-    """Draft versi 1 + baris isian kosong sesuai formulir. Dipanggil di dalam transaksi dengan baris faskes terkunci."""
+def _buat_draft(faskes, periode, dibuat_oleh, *, jenis_formulir, jenis_faskes_snapshot, dasar_formulir, pemilik_browser=None):
+    """Draft versi 1 + baris isian kosong sesuai formulir. Dipanggil di dalam transaksi dengan baris faskes terkunci.
+
+    `pemilik_browser` = hash identitas browser pembuat (apps.kredensial.pemilik), disimpan dalam INSERT yang sama.
+    """
     ada = _kredensial_terakhir(faskes, periode)
     if ada is not None:
         raise KredensialSudahAda(ada)
@@ -149,7 +154,7 @@ def _buat_draft(faskes, periode, dibuat_oleh, *, jenis_formulir, jenis_faskes_sn
             kredensial = Kredensial.objects.create(
                 faskes=faskes, periode=periode, status=StatusKredensial.DRAFT, dibuat_oleh=dibuat_oleh,
                 jenis_formulir=jenis_formulir, jenis_faskes_snapshot=jenis_faskes_snapshot,
-                dasar_formulir=dasar_formulir,
+                dasar_formulir=dasar_formulir, pemilik_browser=pemilik_browser,
             )
     except IntegrityError:
         # Admin lain membuat kredensial yang sama pada saat bersamaan.
