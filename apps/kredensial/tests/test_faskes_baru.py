@@ -558,6 +558,17 @@ class PemilihFaskesUiTests(FaskesBaruBase):
         self.assertIn('<span id="nomor-periode">5</span>', html)
         self.assertNotIn("Ketik kode faskes", html)
 
+    def test_panel_faskes_baru_tanpa_kotak_info_label_dan_batal_tetap(self):
+        html = self.html()
+        panel = re.search(r'<div class="faskes-baru" id="faskes-baru".*?json_script|<div class="faskes-baru" id="faskes-baru".*?</script>',
+                          html, re.S).group(0)
+        self.assertNotIn('class="note"', panel)
+        self.assertNotIn("Faskes ini tidak ada di daftar master", panel)
+        self.assertIn('<span class="badge badge--faskes-baru">Faskes Baru / Belum Diverifikasi</span>', panel)
+        self.assertIn('id="batal-faskes-baru"', panel)
+        for label in ("3a. Nama Faskes Baru", "3b. Jenis Faskes", "3c. Jenis Formulir Kredensial"):
+            self.assertIn(label, panel)
+
     def test_fitur_mati_tanpa_tombol_dan_panel_faskes_baru(self):
         with override_settings(FASKES_BARU_AKTIF=False):
             html = self.html()
