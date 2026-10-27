@@ -5,6 +5,7 @@ Konfigurasi meniru Production saat ini (tiga saklar Pratama/routing hidup, tanpa
 
 import hashlib
 import json
+import re
 from unittest import mock
 
 from django.db import IntegrityError, transaction
@@ -582,6 +583,42 @@ class PemilihFaskesUiTests(FaskesBaruBase):
         self.assertIn('id="faskes-baru" hidden', html)
         self.assertIn('<div class="field" id="field-kode">', html)
         self.assertNotRegex(html, r'id="kode-faskes"[^>]*disabled')
+
+    def test_opsi_master_membawa_formulir_otomatis_tanpa_label_verifikasi_di_teks(self):
+        # Halaman dikirim ulang (galat periode): opsi master dirender server dengan formulir hasil routing.
+        response = self.client.post(self.url(), dict(wilayah=self.w.pk, kantor=self.kantor.pk, faskes=self.nama_rs.pk, periode=1999))
+        html = re.search(r'<select name="faskes".*?</select>', self.html(response), re.S).group(0)
+        harapan = {self.rs: "RS", self.klinik: "PRATAMA", self.puskesmas: "PRATAMA", self.nama_rs: "RS", self.nama_klinik: "PRATAMA"}
+        for faskes, formulir in harapan.items():
+            with self.subTest(faskes=faskes.nama_faskes):
+                opsi = re.search(rf'<option value="{faskes.pk}"[^>]*>([^<]*)</option>', html)
+                self.assertIn(f'data-formulir="{formulir}"', opsi.group(0))
+                self.assertIn('data-bisa-dibuat="1"', opsi.group(0))
+                self.assertEqual(opsi.group(1).strip(), faskes.nama_faskes)  # teks opsi = nama saja
+        self.assertIn('data-terverifikasi="0"', html)  # status asli tetap dibawa (tidak dianggap terverifikasi)
+        self.assertNotIn("— Belum diverifikasi", html)
+        self.assertIn("Faskes Baru / Belum Diverifikasi", self.html(response))  # penanda faskes baru tetap
+
+    def test_menampilkan_halaman_dan_membuat_draft_tidak_mengubah_status_verifikasi(self):
+        sebelum = list(Faskes.objects.master().order_by("pk").values_list("pk", "jenis_faskes", "scope_rumah_sakit"))
+        self.client.get(self.url())
+        self.client.post(self.url(), dict(wilayah=self.w.pk, kantor=self.kantor.pk, faskes=self.nama_rs.pk, periode=2026))
+        self.client.post(self.url(), dict(wilayah=self.w.pk, kantor=self.kantor.pk, faskes=self.nama_klinik.pk, periode=2026))
+        self.assertEqual(list(Faskes.objects.master().order_by("pk").values_list("pk", "jenis_faskes", "scope_rumah_sakit")), sebelum)
+        self.assertEqual(Kredensial.objects.get(faskes=self.nama_rs).jenis_formulir, "RS")
+        self.assertEqual(Kredensial.objects.get(faskes=self.nama_klinik).jenis_formulir, "PRATAMA")
+        self.assertEqual(Faskes.objects.get(pk=self.nama_rs.pk).jenis_faskes, JenisFaskes.BELUM_DIVERIFIKASI)
+
+    def test_skrip_menampilkan_jenis_formulir_otomatis_bukan_label_verifikasi(self):
+        from django.contrib.staticfiles import finders
+
+        with open(finders.find("js/kredensial_baru.js"), encoding="utf-8") as f:
+            js = f.read()
+        self.assertNotIn("jenisLabel", js)
+        self.assertNotIn('"Jenis faskes: "', js)
+        self.assertIn('"Jenis formulir: "', js)
+        self.assertIn('" (ditentukan otomatis)"', js)
+        self.assertIn('{ RS: "Rumah Sakit", PRATAMA: "Pratama" }', js)
 
     def test_skrip_tidak_lagi_memakai_kolom_cari_dan_kode_manual(self):
         from django.contrib.staticfiles import finders

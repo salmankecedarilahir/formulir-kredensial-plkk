@@ -55,8 +55,9 @@ class FaskesChoiceField(forms.ModelChoiceField):
 class FaskesSelect(forms.Select):
     """Select faskes yang menyertakan kode faskes pada atribut data-kode tiap opsi.
 
-    Saklar klasifikasi hidup: juga jenis faskes (data-jenis-label, data-terverifikasi, data-keterangan) dan, hanya bila
-    `boleh_klasifikasi`, data-url-klasifikasi; sama dengan isi API dropdown (halaman dikirim ulang karena galat validasi).
+    Saklar klasifikasi hidup: juga jenis faskes (data-jenis-label, data-terverifikasi, data-keterangan), formulir hasil
+    routing (data-formulir, data-bisa-dibuat) dan, hanya bila `boleh_klasifikasi`, data-url-klasifikasi; sama dengan isi API
+    dropdown (halaman dikirim ulang karena galat validasi).
     Atribut ini hanya tampilan: boleh/tidaknya membuat kredensial dan mengklasifikasi selalu diputuskan server.
     """
 
@@ -72,6 +73,8 @@ class FaskesSelect(forms.Select):
                 option["attrs"]["data-jenis-label"] = info["jenis_label"]
                 option["attrs"]["data-terverifikasi"] = "1" if info["terverifikasi"] else "0"
                 option["attrs"]["data-keterangan"] = info["keterangan"]
+                option["attrs"]["data-formulir"] = info["formulir"]
+                option["attrs"]["data-bisa-dibuat"] = "1" if info["bisa_dibuat"] else "0"
                 if self.boleh_klasifikasi:
                     option["attrs"]["data-url-klasifikasi"] = reverse("faskes:klasifikasi", args=[instance.pk])
         return option
