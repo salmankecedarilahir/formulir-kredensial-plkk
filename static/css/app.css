@@ -87,7 +87,7 @@ code { background: #eef2f6; padding: .1rem .3rem; border-radius: 4px; font-size:
 fieldset.field { border: 0; padding: 0; margin: 0 0 1.1rem; min-width: 0; }
 fieldset.field legend { font-weight: 600; margin-bottom: .35rem; padding: 0; }
 .faskes-baru { border-left: 3px solid var(--warning-border); padding-left: .9rem; margin-bottom: 1.1rem; }
-.faskes-baru__kepala { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.faskes-baru__kepala { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: 1rem; }
 
 /* Pemilih faskes: satu kontrol cari + pilih (combobox, static/js/kredensial_baru.js). Daftar melayang di bawah input. */
 .pemilih { position: relative; }
