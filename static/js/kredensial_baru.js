@@ -8,8 +8,11 @@
  *   terpilih berdasarkan nama atau kode, lalu satu faskes dipilih dari daftarnya (klik, atau panah + Enter). Nilai yang
  *   dikirim tetap <select name=faskes> yang disembunyikan; mengetik ulang membatalkan pilihan sampai faskes dipilih lagi.
  * - Kode faskes readonly, terisi dari faskes terpilih.
- * - Bila klasifikasi jenis faskes aktif (elemen #jenis-faskes ada): jenis faskes terpilih ditampilkan, beserta tautan
- *   klasifikasi HANYA bila server menyertakannya (petugas berwenang). Tampilan saja; izin selalu diperiksa server.
+ * - Bila klasifikasi jenis faskes aktif (elemen #jenis-faskes ada): untuk faskes terpilih ditampilkan jenis formulir yang
+ *   ditentukan otomatis oleh routing server ("Jenis formulir: Rumah Sakit/Pratama (ditentukan otomatis)"), atau alasan
+ *   server bila faskes belum dapat dipakai, beserta tautan klasifikasi HANYA bila server menyertakannya (petugas
+ *   berwenang). Nama faskes master tampil tanpa label jenis/status verifikasi; status aslinya tidak berubah dan tetap
+ *   diperiksa server. Tampilan saja; izin selalu diperiksa server.
  * - Bila faskes baru aktif (form[data-faskes-baru]): tombol "+ Faskes Baru / Tidak Ada di Daftar" tersedia setelah kantor
  *   cabang dipilih. Tombol itu membuka panel nama, jenis faskes, dan jenis formulir (3a-3c), mengosongkan dan menonaktifkan
  *   pemilih faskes, serta menyembunyikan dan menonaktifkan Kode Faskes (faskes baru tidak punya kode; tidak ikut terkirim).
@@ -39,6 +42,7 @@
   const urlKantor = form.dataset.kantorUrl;
   const urlFaskes = form.dataset.faskesUrl;
   const BATAS_TAMPIL = 200; // opsi yang dirender sekaligus; selebihnya dipersempit dengan mengetik
+  const LABEL_FORMULIR_OTOMATIS = { RS: "Rumah Sakit", PRATAMA: "Pratama" };
 
   // Faskes baru (kosong = fitur mati).
   const nilaiBaru = form.dataset.faskesBaru || "";
@@ -64,8 +68,9 @@
       id: o.value,
       label: o.textContent.trim(),
       kode: o.dataset.kode || "",
-      jenisLabel: o.dataset.jenisLabel || "",
       terverifikasi: o.dataset.terverifikasi === "1",
+      formulir: o.dataset.formulir || "",
+      bisaDibuat: o.dataset.bisaDibuat !== "0",
       keterangan: o.dataset.keterangan || "",
       urlKlasifikasi: o.dataset.urlKlasifikasi || "",
     }));
@@ -88,7 +93,7 @@
   }
 
   function teksFaskes(f) {
-    return f.jenisLabel ? `${f.label} — ${f.jenisLabel}` : f.label;
+    return f.label; // nama saja: jenis/status verifikasi tidak ditampilkan di pemilih (status asli tetap di server)
   }
 
   function perbaruiKode() {
@@ -107,10 +112,14 @@
     infoJenis.replaceChildren();
     infoJenis.hidden = !f;
     if (!f) return;
-    const jenis = document.createElement("strong");
-    jenis.textContent = f.jenisLabel;
-    infoJenis.append("Jenis faskes: ", jenis);
-    if (f.keterangan) infoJenis.append(` — ${f.keterangan}`);
+    const formulir = f.bisaDibuat && LABEL_FORMULIR_OTOMATIS[f.formulir];
+    if (formulir) {
+      const label = document.createElement("strong");
+      label.textContent = formulir;
+      infoJenis.append("Jenis formulir: ", label, " (ditentukan otomatis)");
+    } else if (f.keterangan) {
+      infoJenis.append(f.keterangan); // belum dapat dipakai membuat kredensial: alasan dari server
+    }
     if (f.urlKlasifikasi) {
       const a = document.createElement("a");
       a.href = f.urlKlasifikasi;
@@ -280,7 +289,7 @@
       nama.textContent = f.label;
       const meta = document.createElement("span");
       meta.className = "pemilih__meta";
-      meta.textContent = f.jenisLabel ? `${f.kode} · ${f.jenisLabel}` : f.kode;
+      meta.textContent = f.kode;
       li.append(nama, meta);
       daftarEl.append(li);
     });
@@ -426,8 +435,9 @@
         id: String(f.id),
         label: f.label,
         kode: f.kode,
-        jenisLabel: f.jenis_label || "",
         terverifikasi: Boolean(f.terverifikasi),
+        formulir: f.formulir || "",
+        bisaDibuat: f.bisa_dibuat !== false,
         keterangan: f.keterangan || "",
         urlKlasifikasi: f.url_klasifikasi || "",
       }));
