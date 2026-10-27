@@ -30,7 +30,7 @@ from apps.accounts.aktor import get_system_actor
 from apps.aspek_lainnya import katalog as katalog_lainnya
 from apps.aspek_lainnya import services as lainnya_services
 from apps.export_pdf import services as export_services
-from apps.faskes.models import Faskes, KantorCabang, ScopeRumahSakit, Wilayah
+from apps.faskes.models import NAMA_WILAYAH_DEMO, Faskes, KantorCabang, ScopeRumahSakit, Wilayah
 from apps.kredensial import legalitas
 from apps.kredensial import services as kredensial_services
 from apps.kredensial.models import ITEM_LEGALITAS, JawabanLegalitas, Kredensial
@@ -40,7 +40,7 @@ from apps.sdm import katalog as katalog_sdm
 from apps.sdm import services as sdm_services
 from apps.sdm.models import JawabanSDM
 
-NAMA_WILAYAH = "DEMO (Data Fiktif)"
+NAMA_WILAYAH = NAMA_WILAYAH_DEMO  # disembunyikan dari pilihan Wilayah / Kanwil (WilayahQuerySet.pilihan)
 NAMA_KANTOR = "DEMO (Kantor Fiktif)"  # Kantor Cabang fiktif agar faskes demo muncul di dropdown berjenjang
 FASKES_DEMO = (
     ("DEMO-001", "RS Demo Alfa (Fiktif)"),

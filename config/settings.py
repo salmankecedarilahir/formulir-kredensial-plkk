@@ -232,9 +232,9 @@ FORMULIR_PRATAMA_AKTIF = env_bool("FORMULIR_PRATAMA_AKTIF", default=False)
 # pernah diubah; klasifikasi terverifikasi selalu didahulukan; dasar keputusan dicatat di Kredensial.dasar_formulir.
 ROUTING_NAMA_FASKES_AKTIF = env_bool("ROUTING_NAMA_FASKES_AKTIF", default=False)
 
-# Faskes baru / tidak ada di daftar master: opsi "+ Faskes Baru / Tidak Ada di Daftar" pada "Buat Kredensial Baru". Pengguna
-# mengetik nama dan kode faskes, memilih jenis faskes, dan memilih formulir (RS; Pratama hanya bila Formulir Pratama aktif).
-# Entri disimpan sebagai Faskes bersumber FASKES_BARU (kode tidak boleh dipakai faskes lain): bukan master resmi, tidak pernah
+# Faskes baru / tidak ada di daftar master: tombol "+ Faskes Baru / Tidak Ada di Daftar" pada "Buat Kredensial Baru". Pengguna
+# mengetik nama faskes, memilih jenis faskes, dan memilih formulir (RS; Pratama hanya bila Formulir Pratama aktif); kode tidak
+# diminta. Entri disimpan sebagai Faskes bersumber FASKES_BARU berkode sementara "BARU-...": bukan master resmi, tidak pernah
 # tampil di dropdown master, tidak dapat diklasifikasikan. Routing otomatis faskes master tidak berubah. DEFAULT MATI. Tanpa login
 # (AUTH_WAJIB=False) siapa pun yang membuka situs dapat membuat entri ini. Lihat apps.faskes.faskes_baru.
 FASKES_BARU_AKTIF = env_bool("FASKES_BARU_AKTIF", default=False)

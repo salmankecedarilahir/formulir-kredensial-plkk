@@ -3,7 +3,7 @@
 from django.test import Client, TestCase
 from django.urls import reverse
 
-from apps.faskes.models import Faskes, KantorCabang, ScopeRumahSakit, Wilayah
+from apps.faskes.models import NAMA_WILAYAH_DEMO, Faskes, KantorCabang, ScopeRumahSakit, Wilayah
 from apps.kredensial.models import Kredensial, StatusKredensial
 
 
@@ -152,3 +152,44 @@ class RegresiKredensialLamaTests(BerjenjangBase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "sudah ada (versi 1)")
         self.assertEqual(Kredensial.objects.count(), 1)
+
+
+class WilayahDemoTests(BerjenjangBase):
+    """Wilayah demo fiktif (seed_demo) tidak ditawarkan pada pilihan Wilayah / Kanwil; datanya tetap utuh dan dapat dibuka."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.demo = Wilayah.objects.create(nama=NAMA_WILAYAH_DEMO)
+        cls.kantor_demo = KantorCabang.objects.create(wilayah=cls.demo, nama="DEMO (Kantor Fiktif)")
+        cls.faskes_demo = Faskes.objects.create(
+            wilayah=cls.demo, kantor=cls.kantor_demo, kode_faskes="DEMO-001", nama_faskes="RS Demo Alfa (Fiktif)"
+        )
+
+    def test_demo_tidak_tampil_di_pilihan_wilayah(self):
+        response = self.client.get(self.url)
+        pilihan = list(response.context["form"].fields["wilayah"].queryset)
+        self.assertEqual(pilihan, [self.dki, self.jabar])
+        self.assertNotContains(response, "DEMO (Data Fiktif)")
+        self.assertContains(response, f'<option value="{self.dki.pk}">DKI JAKARTA</option>', html=True)
+
+    def test_wilayah_demo_dikirim_manual_ditolak_tanpa_mengubah_data(self):
+        response = self.kirim(wilayah=self.demo.pk, kantor=self.kantor_demo.pk, faskes=self.faskes_demo.pk, kode_faskes="DEMO-001")
+        self.assertDitolak(response, "wilayah")
+        self.assertTrue(Faskes.objects.filter(pk=self.faskes_demo.pk, wilayah=self.demo, kantor=self.kantor_demo).exists())
+        self.assertEqual(Wilayah.objects.count(), 3)
+
+    def test_kredensial_demo_lama_tetap_dapat_dibuka(self):
+        from django.contrib.auth import get_user_model
+
+        admin = get_user_model().objects.create_user("admin", password="x", is_staff=True)
+        kredensial = Kredensial.objects.create(faskes=self.faskes_demo, periode=2025, dibuat_oleh=admin)
+        self.assertContains(self.client.get(reverse("kredensial:detail", args=[kredensial.pk])), "RS Demo Alfa (Fiktif)")
+        self.assertContains(self.client.get(reverse("kredensial:dashboard")), "RS Demo Alfa (Fiktif)")
+
+    def test_satu_satunya_wilayah_selain_demo_dipilih_otomatis(self):
+        Faskes.objects.exclude(wilayah=self.dki).exclude(wilayah=self.demo).delete()
+        KantorCabang.objects.filter(wilayah=self.jabar).delete()
+        self.jabar.delete()
+        response = self.client.get(self.url)
+        self.assertEqual(response.context["form"]["wilayah"].value(), self.dki.pk)

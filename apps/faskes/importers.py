@@ -431,7 +431,7 @@ def simpan_faskes(records: list[BarisFaskes], *, perbarui_nama: bool = False, ko
             continue
         layak.append(record)
 
-    # Kode faskes baru diisi pengguna sehingga bisa sama dengan kode resmi di file. Entri faskes baru tidak pernah
+    # Entri faskes baru dari versi PR #28 berkode isian pengguna, jadi bisa sama dengan kode resmi di file. Entri itu tidak pernah
     # dijadikan master otomatis: import dihentikan sebelum ada perubahan dan keputusan diserahkan ke operator.
     kode_faskes_baru = {k.upper() for k in Faskes.objects.faskes_baru().values_list("kode_faskes", flat=True)}
     bentrok = [r for r in layak if r.kode.upper() in kode_faskes_baru]
