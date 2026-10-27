@@ -7,8 +7,8 @@
 <div class="page-head">
   <div>
     <h1>Buat Kredensial Baru</h1>
-    <p class="muted">Pilih wilayah, kantor cabang, lalu faskes. Kode faskes terisi otomatis dari master faskes.{% if faskes_baru_aktif %}
-      Faskes yang tidak ada di daftar dapat dibuat lewat pilihan “{{ label_faskes_baru }}”.{% endif %}</p>
+    <p class="muted">Pilih wilayah, kantor cabang, lalu cari dan pilih faskes. Kode faskes terisi otomatis dari master faskes.{% if faskes_baru_aktif %}
+      Faskes yang tidak ada di daftar dapat dibuat lewat tombol “{{ label_faskes_baru }}”.{% endif %}</p>
   </div>
 </div>
 
@@ -34,7 +34,7 @@
 {% endif %}
 
 <section class="card form-card">
-  <form method="post" id="form-kredensial-baru" data-sekali data-kantor-url="{% url 'faskes:api_kantor' %}" data-faskes-url="{% url 'faskes:api_faskes' %}"{% if faskes_baru_aktif %} data-faskes-baru="{{ nilai_faskes_baru }}" data-label-faskes-baru="{{ label_faskes_baru }}" data-pesan-kode-baru="{{ pesan_kode_baru }}"{% endif %} novalidate>
+  <form method="post" id="form-kredensial-baru" data-sekali data-kantor-url="{% url 'faskes:api_kantor' %}" data-faskes-url="{% url 'faskes:api_faskes' %}"{% if faskes_baru_aktif %} data-faskes-baru="{{ nilai_faskes_baru }}" data-label-faskes-baru="{{ label_faskes_baru }}"{% endif %} novalidate>
     {% csrf_token %}
 
     {% if form.non_field_errors %}
@@ -59,24 +59,37 @@
       {% for error in form.kantor.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
     </div>
 
-    <div class="field">
-      <label for="{{ form.faskes.id_for_label }}">3. {{ form.faskes.label }}</label>
-      <input type="search" id="cari-faskes" class="field__search" placeholder="Cari nama atau kode faskes..."
-             autocomplete="off" aria-label="Cari faskes" aria-controls="{{ form.faskes.id_for_label }}">
+    <div class="field" id="field-faskes">
+      <label for="{{ form.faskes.id_for_label }}" id="label-faskes">3. {{ form.faskes.label }}</label>
+      {# Satu kontrol cari + pilih (combobox, dibangun kredensial_baru.js). Nilai yang dikirim tetap <select name="faskes"> #}
+      {# di bawahnya, yang disembunyikan JS: id faskes master, atau nilai faskes baru saat panel faskes baru dibuka. #}
+      <div class="pemilih" id="pemilih-faskes" hidden>
+        <input type="text" id="pilih-faskes" class="pemilih__input" role="combobox" aria-autocomplete="list"
+               aria-expanded="false" aria-controls="daftar-faskes" aria-describedby="info-faskes"
+               placeholder="Cari nama atau kode faskes..." autocomplete="off" spellcheck="false">
+        <ul class="pemilih__daftar" id="daftar-faskes" role="listbox" aria-labelledby="label-faskes" hidden></ul>
+      </div>
       {{ form.faskes }}
       <p class="field__help" id="info-faskes" aria-live="polite"></p>
       {% if klasifikasi_aktif %}<p class="field__help" id="jenis-faskes" aria-live="polite" hidden></p>{% endif %}
       {% for error in form.faskes.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+      {% if faskes_baru_aktif %}
+        <button type="button" class="btn btn--ghost btn--sm pemilih__tambah" id="tombol-faskes-baru" aria-controls="faskes-baru"
+                aria-expanded="{% if form.alur_faskes_baru %}true{% else %}false{% endif %}"{% if form.alur_faskes_baru %} hidden{% endif %}>{{ label_faskes_baru }}</button>
+      {% endif %}
     </div>
 
     {% if faskes_baru_aktif %}
-      {# ALUR B. Hanya dibaca server bila opsi faskes baru dipilih; diatur tampil/reset oleh kredensial_baru.js. #}
+      {# ALUR B. Hanya dibaca server bila faskes = nilai faskes baru; dibuka/ditutup dan direset oleh kredensial_baru.js. #}
       <div class="faskes-baru" id="faskes-baru"{% if not form.alur_faskes_baru %} hidden{% endif %}>
-        <p class="note">
+        <div class="faskes-baru__kepala">
           <span class="badge badge--faskes-baru">Faskes Baru / Belum Diverifikasi</span>
-          Faskes ini tidak ada di daftar master. Nama, jenis, dan kode yang diisi disimpan apa adanya untuk kredensial ini,
-          tidak mengubah daftar faskes resmi, dan belum diverifikasi. Masukkan kode faskes sesuai data yang dimiliki.
-          Pastikan kode benar dan belum digunakan oleh faskes lain.
+          <button type="button" class="btn btn--ghost btn--sm" id="batal-faskes-baru">Batal, pilih dari daftar</button>
+        </div>
+        <p class="note">
+          Faskes ini tidak ada di daftar master. Nama dan jenis yang diisi disimpan apa adanya untuk kredensial ini,
+          tidak mengubah daftar faskes resmi, dan belum diverifikasi. Kode faskes tidak perlu diisi: faskes baru diberi
+          kode sementara oleh sistem (bukan kode resmi).
         </p>
 
         <div class="field">
@@ -103,22 +116,17 @@
       </div>
     {% endif %}
 
-    <div class="field">
-      <label for="kode-faskes">4. Kode Faskes<span id="kode-wajib"{% if not form.alur_faskes_baru %} hidden{% endif %}> *</span></label>
-      {# Faskes master: readonly, diisi otomatis dari faskes terpilih dan dikirim hanya untuk diverifikasi server (harus sama dengan kode faskes terpilih). #}
-      {# Faskes baru: diketik pengguna (wajib), divalidasi server; huruf besar/kecil dan nol di depan dipertahankan. #}
-      {% if form.alur_faskes_baru %}
-        <input type="text" id="kode-faskes" name="kode_faskes" value="{{ form.kode_faskes.value|default_if_none:'' }}" maxlength="{{ kode_maks }}" placeholder="Ketik kode faskes" autocomplete="off" spellcheck="false">
-        <p class="field__help" id="bantuan-kode">{{ pesan_kode_baru }}</p>
-      {% else %}
-        <input type="text" id="kode-faskes" name="kode_faskes" class="field__readonly" readonly placeholder="Otomatis" autocomplete="off" maxlength="{{ kode_maks }}" spellcheck="false">
-        <p class="field__help" id="bantuan-kode">Terisi otomatis berdasarkan faskes yang dipilih dan tidak dapat diedit.</p>
-      {% endif %}
+    {# Hanya faskes master: readonly, diisi otomatis dari faskes terpilih dan dikirim hanya untuk diverifikasi server (harus #}
+    {# sama dengan kode faskes terpilih). Faskes baru tidak punya isian kode: kolom ini disembunyikan dan dinonaktifkan. #}
+    <div class="field" id="field-kode"{% if form.alur_faskes_baru %} hidden{% endif %}>
+      <label for="kode-faskes">4. Kode Faskes</label>
+      <input type="text" id="kode-faskes" name="kode_faskes" class="field__readonly" readonly placeholder="Otomatis" autocomplete="off" spellcheck="false"{% if form.alur_faskes_baru %} disabled{% endif %}>
+      <p class="field__help">Terisi otomatis berdasarkan faskes yang dipilih dan tidak dapat diedit.</p>
       {% for error in form.kode_faskes.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
     </div>
 
     <div class="field field--narrow">
-      <label for="{{ form.periode.id_for_label }}">5. {{ form.periode.label }}</label>
+      <label for="{{ form.periode.id_for_label }}"><span id="nomor-periode">{% if form.alur_faskes_baru %}4{% else %}5{% endif %}</span>. {{ form.periode.label }}</label>
       {{ form.periode }}
       {% for error in form.periode.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
     </div>

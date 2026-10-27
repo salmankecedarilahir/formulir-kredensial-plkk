@@ -5,7 +5,6 @@ Konfigurasi meniru Production saat ini (tiga saklar Pratama/routing hidup, tanpa
 
 import hashlib
 import json
-import zlib
 from unittest import mock
 
 from django.db import IntegrityError, transaction
@@ -25,11 +24,6 @@ PRODUCTION = dict(
     KLASIFIKASI_FASKES_AKTIF=True, FORMULIR_PRATAMA_AKTIF=True, ROUTING_NAMA_FASKES_AKTIF=True, AUTH_WAJIB=False,
     FASKES_BARU_AKTIF=True,
 )
-
-
-def kode_uji(nama):
-    """Kode fiktif yang stabil per nama faskes (beda huruf/spasi = nama yang sama), seperti pengguna mengetik kode sama."""
-    return f"UJI-{zlib.crc32(faskes_baru.kunci_nama(nama).encode()) % 10**6:06d}"
 
 
 def digest(queryset):
@@ -64,11 +58,9 @@ class FaskesBaruBase(TestCase):
             nama_faskes_baru="Klinik Sehat Sentosa", jenis_faskes_baru="KLINIK", formulir_faskes_baru="PRATAMA",
         )
         data.update(ubah)
-        data.setdefault("kode_faskes", kode_uji(data["nama_faskes_baru"]))
-        return data
+        return data  # tanpa kode_faskes: pada mode faskes baru kolom kode tidak ada (nonaktif, tidak terkirim)
 
     def buat_baru(self, nama="Klinik Sehat Sentosa", jenis="KLINIK", formulir="PRATAMA", periode=2026, **kw):
-        kw.setdefault("kode", kode_uji(nama))
         kw.setdefault("kantor", self.kantor)
         return services.buat_kredensial_faskes_baru(nama=nama, jenis=jenis, formulir=formulir, periode=periode, **kw)
 
@@ -140,8 +132,7 @@ class AlurAFaskesMasterTests(FaskesBaruBase):
         response = self.client.get(reverse("faskes:api_faskes"), {"wilayah": self.w.pk, "kantor": self.kantor.pk})
         hasil = response.json()["results"]
         self.assertEqual({r["kode"] for r in hasil}, {"SIN-0001", "SIN-0002", "SIN-0003", "SIN-0004", "SIN-0005"})
-        self.assertFalse(any("formulir_faskes_baru" in r for r in hasil))
-        self.assertNotIn(kode_uji("Klinik Sehat Sentosa"), {r["kode"] for r in hasil})
+        self.assertFalse(any("formulir_faskes_baru" in r or r["kode"].startswith("BARU-") for r in hasil))
 
     def test_entri_faskes_baru_tidak_dapat_dipilih_sebagai_faskes_master(self):
         self.post_baru()
@@ -178,7 +169,7 @@ class AlurBFaskesBaruTests(FaskesBaruBase):
                 k = self.kredensial_baru(nama_faskes_snapshot=nama)
                 self.assertRedirects(response, reverse(tujuan, args=[k.pk]), fetch_redirect_response=False)
                 self.assertEqual((k.jenis_formulir, k.jenis_faskes_snapshot, k.status), (formulir, jenis, "DRAFT"))
-                self.assertEqual(k.kode_faskes_snapshot, kode_uji(nama))  # kode yang diketik, bukan BARU- otomatis
+                self.assertRegex(k.kode_faskes_snapshot, r"^BARU-[0-9A-F]{8}$")  # kode sementara, tidak diisi pengguna
                 self.assertEqual(k.wilayah_snapshot, self.w.nama)
                 entri = k.faskes
                 self.assertEqual((entri.sumber, entri.kantor, entri.wilayah), (SumberFaskes.FASKES_BARU, self.kantor, self.w))
@@ -262,13 +253,12 @@ class AlurBFaskesBaruTests(FaskesBaruBase):
         self.assertFalse(Kredensial.objects.exists())
         self.assertFalse(Faskes.objects.faskes_baru().exists())
 
-    def test_nama_dan_kode_dirapikan_nol_di_depan_dan_huruf_dipertahankan(self):
-        self.post_baru(nama_faskes_baru="   Klinik   Sehat \t Sentosa  ", kode_faskes="  00123-ab/7  ")
+    def test_nama_dirapikan_dan_kode_dari_browser_diabaikan(self):
+        self.post_baru(nama_faskes_baru="   Klinik   Sehat \t Sentosa  ", kode_faskes="KODE-RESMI-PALSU")
         k = self.kredensial_baru()
         self.assertEqual(k.nama_faskes_snapshot, "Klinik Sehat Sentosa")
-        self.assertEqual(k.kode_faskes_snapshot, "00123-ab/7")
-        self.assertEqual(k.faskes.kode_faskes, "00123-ab/7")
-        self.assertFalse(Faskes.objects.filter(kode_faskes__startswith="BARU-").exists())
+        self.assertTrue(k.kode_faskes_snapshot.startswith("BARU-"))
+        self.assertFalse(Faskes.objects.filter(kode_faskes="KODE-RESMI-PALSU").exists())
 
     def test_pratama_belum_tersedia_ditolak_di_form_dan_service(self):
         for periode, flag in enumerate(["FORMULIR_PRATAMA_AKTIF", "KLASIFIKASI_FASKES_AKTIF"], start=2030):
@@ -286,13 +276,10 @@ class AlurBFaskesBaruTests(FaskesBaruBase):
     def test_service_memvalidasi_ulang_tanpa_form(self):
         kasus = [
             (dict(nama=" "), "wajib diisi"),
-            (dict(kode=" "), "Kode faskes wajib diisi"),
-            (dict(kode="KODE 123"), "tidak boleh mengandung spasi"),
-            (dict(kode="SIN-0001"), "sudah digunakan faskes di daftar resmi"),
             (dict(jenis="LAINNYA"), "tidak valid"),
             (dict(formulir="X"), "tidak valid"),
         ]
-        dasar = dict(kantor=self.kantor, nama="Klinik Sehat", kode="KS-0001", jenis="KLINIK", formulir="PRATAMA", periode=2026)
+        dasar = dict(kantor=self.kantor, nama="Klinik Sehat", jenis="KLINIK", formulir="PRATAMA", periode=2026)
         for ubah, pesan in kasus:
             with self.subTest(ubah=ubah), self.assertRaisesMessage(services.FaskesBaruTidakValid, pesan):
                 services.buat_kredensial_faskes_baru(**{**dasar, **ubah})
@@ -305,16 +292,14 @@ class AlurBFaskesBaruTests(FaskesBaruBase):
         self.assertContains(response, "sudah ada")
         self.assertContains(response, reverse("kredensial:detail", args=[pertama.pk]))
         with self.assertRaises(services.KredensialSudahAda):
-            self.buat_baru(nama="klinik sehat sentosa", kode=kode_uji("Klinik Sehat Sentosa").lower())
+            self.buat_baru(nama="klinik sehat sentosa")
         self.post_baru(nama_faskes_baru="Klinik Sehat Sentosa", periode=2027)
         kedua = self.kredensial_baru(periode=2027)
         self.assertEqual(kedua.faskes_id, pertama.faskes_id)
         self.assertEqual(kedua.kode_faskes_snapshot, pertama.kode_faskes_snapshot)
         self.assertEqual(Faskes.objects.faskes_baru().count(), 1)
-        # Kantor cabang lain = entri lain dengan kode lain (dengan peringatan kemungkinan duplikat).
-        peringatan, _ = self.post_dengan_konfirmasi(
-            kantor=self.kantor_lain.pk, nama_faskes_baru="Klinik Sehat Sentosa", kode_faskes="KSS-0002"
-        )
+        # Kantor cabang lain = entri lain dengan kode sementara lain (dengan peringatan kemungkinan duplikat).
+        peringatan, _ = self.post_dengan_konfirmasi(kantor=self.kantor_lain.pk, nama_faskes_baru="Klinik Sehat Sentosa")
         self.assertIn(pertama.kode_faskes_snapshot, " ".join(peringatan))
         self.assertEqual(Faskes.objects.faskes_baru().count(), 2)
 
@@ -343,28 +328,23 @@ class AlurBFaskesBaruTests(FaskesBaruBase):
         self.assertIn('value="RS Sintetis Alfa"', html)
         self.assertRegex(html, r'<option value="baru" selected>')
 
-    def test_pengiriman_bersamaan_nama_dan_kode_sama_memakai_entri_yang_sudah_dibuat(self):
+    def test_kunci_dan_pengiriman_bersamaan_memakai_entri_yang_sudah_dibuat(self):
         # Simulasi pengiriman lain yang membuat entri lebih dulu: insert bentrok (IntegrityError) -> entri itu dipakai.
         lain = Faskes.objects.create(
-            wilayah=self.w, kantor=self.kantor, kode_faskes="KB-0001", nama_faskes="Klinik Bersamaan",
+            wilayah=self.w, kantor=self.kantor, kode_faskes="BARU-AAAA0001", nama_faskes="Klinik Bersamaan",
             sumber=SumberFaskes.FASKES_BARU,
         )
-        asli = faskes_baru.periksa_identitas
-        with mock.patch("apps.faskes.faskes_baru.periksa_identitas", side_effect=[(None, None), asli(self.kantor, "Klinik Bersamaan", "KB-0001")]):
-            k = self.buat_baru(nama="Klinik Bersamaan", kode="kb-0001")
+        with mock.patch("apps.kredensial.services._entri_faskes_baru", side_effect=[None, lain]):
+            k = self.buat_baru(nama="klinik bersamaan")
         self.assertEqual(k.faskes_id, lain.pk)
         self.assertEqual(Faskes.objects.faskes_baru().count(), 1)
 
-    def test_kode_dipakai_bersamaan_di_kantor_lain_menjadi_pesan_validasi(self):
-        # Pengiriman lain (kantor lain) menyimpan kode yang sama di antara pemeriksaan dan insert: tidak boleh 500.
-        Faskes.objects.create(wilayah=self.w, kantor=self.kantor_lain, kode_faskes="KX-0001", nama_faskes="Klinik Lain",
+    def test_kode_sementara_bentrok_dicoba_ulang(self):
+        Faskes.objects.create(wilayah=self.w, kantor=self.kantor, kode_faskes="BARU-00000001", nama_faskes="Lain",
                               sumber=SumberFaskes.FASKES_BARU)
-        asli = faskes_baru.periksa_identitas
-        with mock.patch("apps.faskes.faskes_baru.periksa_identitas",
-                        side_effect=[(None, None), asli(self.kantor, "Klinik Saya", "KX-0001")]):
-            with self.assertRaisesMessage(services.FaskesBaruTidakValid, "sudah digunakan faskes baru lain"):
-                self.buat_baru(nama="Klinik Saya", kode="KX-0001")
-        self.assertFalse(Kredensial.objects.exists())
+        with mock.patch("apps.faskes.faskes_baru.kode_sementara", side_effect=["BARU-00000001", "BARU-00000002"]):
+            k = self.buat_baru(nama="Klinik Sehat")
+        self.assertEqual(k.kode_faskes_snapshot, "BARU-00000002")
 
     def test_hapus_draft_faskes_baru_ikut_menghapus_entri_yang_tidak_dipakai(self):
         k1 = self.buat_baru(nama="RS Harapan Baru", jenis="RUMAH_SAKIT", formulir="RS", periode=2026)
@@ -382,9 +362,10 @@ class AlurBFaskesBaruTests(FaskesBaruBase):
         self.assertContains(self.client.get(reverse("kredensial:dashboard")), "Faskes Baru / Belum Diverifikasi")
         response = self.client.get(reverse("kredensial:detail", args=[k.pk]))
         self.assertContains(response, "Faskes Baru / Belum Diverifikasi")
-        self.assertContains(response, kode_uji("RS Harapan Baru"))
-        self.assertContains(response, "(diisi pengguna, belum diverifikasi)")
-        self.assertNotContains(response, "kode sementara")
+        self.assertContains(response, k.kode_faskes_snapshot)
+        self.assertContains(response, "(kode sementara, bukan kode resmi)")
+        self.assertNotContains(response, "diisi pengguna, belum diverifikasi")
+        self.assertContains(response, "Nama, jenis faskes, dan formulir diisi pengguna")
         self.assertContains(response, "dipilih pengguna, belum diverifikasi")
 
 
@@ -420,8 +401,8 @@ class AlurBEndToEndTests(FaskesBaruBase):
         teks = teks_pdf(pdf.content)
         self.assertIn("Klinik Sehat Sentosa", teks)
         self.assertIn("Faskes Baru / Belum Diverifikasi", teks)
-        self.assertIn(f"{kode_uji('Klinik Sehat Sentosa')} (diisi pengguna)", teks)
-        self.assertNotIn("kode sementara", teks)
+        self.assertIn(f"{k.kode_faskes_snapshot} (kode sementara)", teks)
+        self.assertNotIn("(diisi pengguna)", teks)
         k.refresh_from_db()
         self.assertEqual((k.jenis_formulir, k.jenis_faskes_snapshot, k.dasar_formulir), ("PRATAMA", "KLINIK", "FASKES_BARU"))
         self.assertRedirects(self.client.get(reverse("kredensial:detail", args=[k.pk])), reverse("pratama:hasil", args=[k.pk]))
@@ -543,8 +524,79 @@ def teks_pdf(isi):
 
 
 @override_settings(**PRODUCTION)
-class KodeFaskesManualTests(FaskesBaruBase):
-    """Kode Faskes pada ALUR B diketik pengguna; faskes master tetap otomatis."""
+class PemilihFaskesUiTests(FaskesBaruBase):
+    """Halaman Buat Draft: satu pemilih faskes (cari + pilih), tombol faskes baru, panel 3a-3c, tanpa kode untuk faskes baru.
+
+    Perilaku interaktif (mengetik, memilih, membuka/menutup panel, lebar layar HP) dijalankan oleh kredensial_baru.js dan
+    diuji di browser; di sini struktur halaman yang dirender server dan keadaan setelah halaman dikirim ulang.
+    """
+
+    def html(self, response=None):
+        return (response or self.client.get(self.url())).content.decode()
+
+    def test_satu_pemilih_faskes_tanpa_kolom_cari_terpisah(self):
+        html = self.html()
+        self.assertEqual(html.count('role="combobox"'), 1)
+        self.assertIn('id="pilih-faskes"', html)
+        self.assertIn('aria-controls="daftar-faskes"', html)
+        self.assertIn('id="daftar-faskes" role="listbox"', html)
+        self.assertIn('placeholder="Cari nama atau kode faskes..."', html)
+        self.assertNotIn('id="cari-faskes"', html)
+        self.assertNotIn('type="search"', html)
+        self.assertEqual(html.count('name="faskes"'), 1)  # nilai yang dikirim tetap satu field faskes
+
+    def test_tombol_faskes_baru_ada_dan_panel_3a_3c_tersembunyi_secara_default(self):
+        html = self.html()
+        self.assertRegex(html, r'<button type="button"[^>]*id="tombol-faskes-baru"[^>]*aria-expanded="false">'
+                               r"\+ Faskes Baru / Tidak Ada di Daftar</button>")
+        self.assertIn('id="faskes-baru" hidden', html)
+        self.assertIn('id="batal-faskes-baru"', html)
+        for label in ("3a. Nama Faskes Baru", "3b. Jenis Faskes", "3c. Jenis Formulir Kredensial"):
+            self.assertIn(label, html)
+        self.assertIn('<div class="field" id="field-kode">', html)  # faskes master: kode otomatis tampil
+        self.assertIn('<span id="nomor-periode">5</span>', html)
+        self.assertNotIn("Ketik kode faskes", html)
+
+    def test_fitur_mati_tanpa_tombol_dan_panel_faskes_baru(self):
+        with override_settings(FASKES_BARU_AKTIF=False):
+            html = self.html()
+        self.assertNotIn('id="tombol-faskes-baru"', html)
+        self.assertNotIn('id="faskes-baru"', html)
+        self.assertIn('id="pilih-faskes"', html)
+
+    def test_mode_faskes_baru_setelah_galat_panel_terbuka_tanpa_kolom_kode(self):
+        html = self.html(self.post_baru(jenis_faskes_baru=""))
+        self.assertNotIn('id="faskes-baru" hidden', html)
+        self.assertRegex(html, r'id="tombol-faskes-baru"[^>]*aria-expanded="true" hidden>')
+        self.assertIn('<div class="field" id="field-kode" hidden>', html)
+        self.assertRegex(html, r'<input type="text" id="kode-faskes" name="kode_faskes"[^>]*disabled>')
+        self.assertIn('<span id="nomor-periode">4</span>', html)
+        self.assertRegex(html, r'<option value="baru" selected>')
+        self.assertNotIn("Kode faskes wajib", html)
+
+    def test_mode_master_setelah_galat_faskes_tetap_terpilih_dan_kode_tampil(self):
+        response = self.client.post(self.url(), dict(wilayah=self.w.pk, kantor=self.kantor.pk, faskes=self.rs.pk, periode=1999))
+        self.assertIn("periode", response.context["form"].errors)
+        html = self.html(response)
+        self.assertRegex(html, rf'<option value="{self.rs.pk}"[^>]*\bselected\b[^>]*>')
+        self.assertIn('id="faskes-baru" hidden', html)
+        self.assertIn('<div class="field" id="field-kode">', html)
+        self.assertNotRegex(html, r'id="kode-faskes"[^>]*disabled')
+
+    def test_skrip_tidak_lagi_memakai_kolom_cari_dan_kode_manual(self):
+        from django.contrib.staticfiles import finders
+
+        with open(finders.find("js/kredensial_baru.js"), encoding="utf-8") as f:
+            js = f.read()
+        for lama in ("cari-faskes", "kode-wajib", "bantuan-kode", "pesanKodeBaru", "Ketik kode faskes"):
+            self.assertNotIn(lama, js)
+        for baru in ('"pilih-faskes"', '"tombol-faskes-baru"', '"batal-faskes-baru"', "kodeInput.disabled = alurBaru"):
+            self.assertIn(baru, js)
+
+
+@override_settings(**PRODUCTION)
+class KodeFaskesBaruTests(FaskesBaruBase):
+    """Faskes baru tidak punya isian kode (kode sementara dari sistem); faskes master tetap kode otomatis readonly."""
 
     def errors(self, response):
         return " ".join(response.context["form"].errors.get("kode_faskes", []))
@@ -559,94 +611,62 @@ class KodeFaskesManualTests(FaskesBaruBase):
         self.assertEqual(Kredensial.objects.get(faskes=self.rs).kode_faskes_snapshot, "SIN-0001")
         self.assertFalse(Faskes.objects.faskes_baru().exists())
 
-    def test_alur_b_kode_dapat_diketik_dan_tetap_terisi_setelah_galat(self):
-        response = self.post_baru(kode_faskes="000123", jenis_faskes_baru="")
-        html = response.content.decode()
-        self.assertIn('id="kode-faskes" name="kode_faskes" value="000123"', html)
-        self.assertNotRegex(html, r'id="kode-faskes"[^>]*readonly')
-        self.assertIn(faskes_baru.PESAN_KODE, html)
-        self.assertNotIn("dibuat otomatis", html)
-        self.assertNotIn("kode sementara", html)
-
-    def test_kode_kosong_dan_format_salah_ditolak(self):
-        kasus = {"": "wajib diisi", "   ": "wajib diisi", "AB 123": "spasi", "K1": "minimal 3", "KODE#12": "hanya boleh",
-                 "ABCDEF": "harus mengandung angka", "K" * 31: "maksimal 30", "BARU-1234": "dicadangkan",
-                 "baru-77": "dicadangkan"}
-        for kode, potongan in kasus.items():
+    def test_kode_tidak_diminta_dan_nilai_kiriman_diabaikan(self):
+        # Tanpa kode, kode resmi orang lain, terlalu panjang, berspasi, berawalan cadangan: semua diabaikan, tidak divalidasi.
+        kasus = [(None, "Klinik Anggrek"), ("", "Klinik Bougenville"), ("SIN-0001", "Klinik Cempaka"),
+                 ("K" * 40, "Klinik Dahlia"), ("AB 12", "Klinik Edelweis"), ("BARU-1234", "Klinik Flamboyan")]
+        for kode, nama in kasus:
             with self.subTest(kode=kode):
-                response = self.post_baru(kode_faskes=kode)
-                self.assertEqual(response.status_code, 200)
-                self.assertIn(potongan, self.errors(response))
-        self.assertFalse(Faskes.objects.faskes_baru().exists())
-        self.assertFalse(Kredensial.objects.exists())
+                data = self.data_baru(nama_faskes_baru=nama)
+                if kode is not None:
+                    data["kode_faskes"] = kode
+                response = self.client.post(self.url(), data)
+                self.assertEqual(response.status_code, 302)
+                k = self.kredensial_baru(nama_faskes_snapshot=nama)
+                self.assertRegex(k.kode_faskes_snapshot, r"^BARU-[0-9A-F]{8}$")
+                self.assertTrue(k.kode_sementara)
+        self.assertEqual(len(set(Faskes.objects.faskes_baru().values_list("kode_faskes", flat=True))), len(kasus))
+        self.assertEqual(Faskes.objects.filter(kode_faskes__iexact="SIN-0001").count(), 1)
 
-    def test_kode_sama_dengan_kode_resmi_ditolak_tanpa_beda_huruf(self):
-        for kode in ["SIN-0001", "sin-0001"]:
-            with self.subTest(kode=kode):
-                response = self.post_baru(nama_faskes_baru="Klinik Harapan Kasih", kode_faskes=kode)
-                self.assertEqual(response.status_code, 200)
-                pesan = self.errors(response)
-                self.assertIn("sudah digunakan faskes di daftar resmi", pesan)
-                self.assertIn("RS SINTETIS ALFA", pesan)
-        self.assertFalse(Faskes.objects.faskes_baru().exists())
-
-    def test_kode_sama_dengan_faskes_baru_lain_ditolak(self):
-        self.post_baru(nama_faskes_baru="Klinik Harapan Kasih", kode_faskes="KHK-001")
-        for kantor, nama in [(self.kantor, "Klinik Lain Sekali"), (self.kantor_lain, "Klinik Harapan Kasih")]:
-            with self.subTest(kantor=kantor.nama, nama=nama):
-                response = self.post_baru(kantor=kantor.pk, nama_faskes_baru=nama, kode_faskes="khk-001", periode=2027)
-                self.assertEqual(response.status_code, 200)
-                self.assertIn("sudah digunakan faskes baru lain", self.errors(response))
-        self.assertEqual(Faskes.objects.faskes_baru().count(), 1)
-        self.assertEqual(Kredensial.objects.count(), 1)
-
-    def test_faskes_baru_yang_sama_wajib_kode_yang_sama_untuk_periode_lain(self):
-        self.post_baru(nama_faskes_baru="Klinik Harapan Kasih", kode_faskes="KHK-001")
-        response = self.post_baru(nama_faskes_baru="Klinik Harapan Kasih", kode_faskes="KHK-002", periode=2027)
-        self.assertIn("sudah tercatat dengan kode KHK-001", self.errors(response))
-        self.post_baru(nama_faskes_baru="klinik harapan kasih", kode_faskes="khk-001", periode=2027)
-        kedua = self.kredensial_baru(periode=2027)
-        self.assertEqual(kedua.kode_faskes_snapshot, "KHK-001")  # entri yang sama, kode tersimpan tidak diubah
-        self.assertEqual(Faskes.objects.faskes_baru().count(), 1)
-
-    def test_kode_nol_di_depan_konsisten_di_draft_hasil_dan_pdf(self):
-        self.post_baru(nama_faskes_baru="Klinik Harapan Kasih", kode_faskes="000123")
+    def test_pesan_sukses_menyebut_kode_sementara(self):
+        response = self.client.post(self.url(), self.data_baru(), follow=True)
         k = self.kredensial_baru()
-        self.assertEqual((k.kode_faskes_snapshot, k.faskes.kode_faskes), ("000123", "000123"))
-        url = reverse("pratama:formulir", args=[k.pk])
-        self.assertContains(self.client.get(url), "000123 (kode diisi pengguna)")
-        self.client.post(url, AlurBEndToEndTests.payload_pratama(self))
-        self.client.get(url)  # dibuka kembali
-        self.assertContains(self.client.get(reverse("pratama:hasil", args=[k.pk])), "000123 (kode diisi pengguna)")
-        pdf = self.client.get(reverse("pratama:pdf", args=[k.pk]))
-        self.assertIn("000123 (diisi pengguna)", teks_pdf(pdf.content))
-        self.assertIn("kredensialing-pratama-000123-2026.pdf", pdf["Content-Disposition"])
-        # Formulir RS: kode yang sama tampil di kepala halaman, detail, dan dashboard.
-        self.post_baru(nama_faskes_baru="RS Bunga Melati Sintetis", kode_faskes="000456", jenis_faskes_baru="RUMAH_SAKIT",
-                       formulir_faskes_baru="RS")
-        rs = self.kredensial_baru(nama_faskes_snapshot="RS Bunga Melati Sintetis")
-        self.assertContains(self.client.get(reverse("kredensial:identitas", args=[rs.pk])), "000456")
-        self.assertContains(self.client.get(reverse("kredensial:detail", args=[rs.pk])), "000456")
-        self.assertContains(self.client.get(reverse("kredensial:dashboard")), "000456")
+        pesan = " ".join(str(m) for m in response.context["messages"])
+        self.assertIn(f"kode {k.kode_faskes_snapshot} adalah kode sementara, bukan kode faskes resmi", pesan)
 
-    def test_entri_lama_berkode_sementara_tetap_sah_dan_tidak_diubah(self):
-        lama = Faskes.objects.create(wilayah=self.w, kantor=self.kantor, kode_faskes="BARU-1A2B3C4D",
-                                     nama_faskes="Klinik Lama Sintetis", sumber=SumberFaskes.FASKES_BARU)
-        services.buat_kredensial_faskes_baru(kantor=self.kantor, nama="Klinik Lama Sintetis", kode="BARU-1A2B3C4D",
-                                             jenis="KLINIK", formulir="RS", periode=2026)
+    def test_entri_lama_berkode_isian_pengguna_dipakai_ulang_tanpa_isian_kode(self):
+        # Entri dari versi sebelumnya (kode diketik pengguna) tetap sah: periode lain memakai entri dan kode yang sama.
+        lama = Faskes.objects.create(wilayah=self.w, kantor=self.kantor, kode_faskes="000123",
+                                     nama_faskes="Klinik Harapan Kasih", sumber=SumberFaskes.FASKES_BARU)
+        response = self.client.post(self.url(), self.data_baru(nama_faskes_baru="klinik harapan kasih"), follow=True)
         k = self.kredensial_baru()
-        self.assertTrue(k.kode_sementara)
-        self.assertContains(self.client.get(reverse("kredensial:detail", args=[k.pk])), "kode sementara, bukan kode resmi")
-        response = self.post_baru(nama_faskes_baru="Klinik Lama Sintetis", kode_faskes="KLS-001", periode=2027)
-        self.assertIn("sudah tercatat dengan kode BARU-1A2B3C4D", self.errors(response))
+        self.assertEqual((k.faskes_id, k.kode_faskes_snapshot, k.kode_sementara), (lama.pk, "000123", False))
+        self.assertEqual(Faskes.objects.faskes_baru().count(), 1)
+        self.assertContains(response, "000123 (kode diisi pengguna)")
+        self.assertIn("kode 000123 tercatat untuk faskes baru ini", " ".join(str(m) for m in response.context["messages"]))
+        detail = self.client.get(reverse("pratama:hasil", args=[k.pk]))
+        self.assertContains(detail, "000123 (kode diisi pengguna)")
         lama.refresh_from_db()
-        self.assertEqual(lama.kode_faskes, "BARU-1A2B3C4D")
+        self.assertEqual(lama.kode_faskes, "000123")
+
+    def test_entri_lama_berkode_sementara_dipakai_ulang(self):
+        lama = Faskes.objects.create(wilayah=self.w, kantor=self.kantor, kode_faskes="BARU-1A2B3C4D",
+                                     nama_faskes="Klinik Kenanga Lestari", sumber=SumberFaskes.FASKES_BARU)
+        self.buat_baru(nama="Klinik Kenanga Lestari", formulir="RS", periode=2026)
+        self.assertEqual(self.post_baru(nama_faskes_baru="KLINIK KENANGA LESTARI", periode=2027).status_code, 302)
+        self.assertEqual(
+            set(Kredensial.objects.values_list("faskes_id", "kode_faskes_snapshot")), {(lama.pk, "BARU-1A2B3C4D")}
+        )
+        self.assertContains(
+            self.client.get(reverse("kredensial:detail", args=[self.kredensial_baru(periode=2026).pk])),
+            "kode sementara, bukan kode resmi",
+        )
+        self.assertEqual(Faskes.objects.faskes_baru().count(), 1)
 
     def test_routing_otomatis_master_tetap_dan_data_historis_utuh(self):
         historis = services.buat_kredensial(faskes=self.rs, periode=2025)
         sebelum = digest(Faskes.objects.all()), digest(Kredensial.objects.all())
-        self.post_baru(nama_faskes_baru="Klinik Harapan Kasih", kode_faskes="000123")
-        self.post_baru(nama_faskes_baru="Klinik Lain Sekali", kode_faskes="SIN-0002")  # ditolak: kode resmi
+        self.post_baru(nama_faskes_baru="Klinik Harapan Kasih", kode_faskes="SIN-0002")  # kode kiriman diabaikan
         self.assertEqual((digest(Faskes.objects.master()), digest(Kredensial.objects.filter(pk=historis.pk))), sebelum)
         self.assertEqual(Faskes.objects.faskes_baru().count(), 1)
         for faskes, formulir in [(self.rs, "RS"), (self.klinik, "PRATAMA"), (self.nama_klinik, "PRATAMA")]:

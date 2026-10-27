@@ -49,19 +49,12 @@ class AturanMurniTests(SimpleTestCase):
             self.assertIn("belum tersedia", faskes_baru.galat_pilihan("KLINIK", "PRATAMA")["formulir_faskes_baru"])
             self.assertEqual(faskes_baru.galat_pilihan("KLINIK", "RS"), {})
 
-    def test_rapikan_dan_galat_kode(self):
-        self.assertEqual(faskes_baru.rapikan_kode("  0012-ab  "), "0012-ab")  # nol di depan & huruf kecil dipertahankan
-        self.assertEqual(faskes_baru.rapikan_kode(None), "")
-        for kode in ["0001", "PPK-123456", "FN01234567890", "ab-1", "12.34/5", "K" * 29 + "1"]:
-            with self.subTest(kode=kode):
-                self.assertIsNone(faskes_baru.galat_kode(kode))
-        salah = {
-            "": "wajib diisi", "AB 12": "spasi", "A1": "minimal 3", "K" * 30 + "1": "maksimal 30",
-            "KODE#1": "hanya boleh", "-123": "hanya boleh", "ABCDEF": "harus mengandung angka", "K\u00c91X": "hanya boleh",
-        }
-        for kode, potongan in salah.items():
-            with self.subTest(kode=kode):
-                self.assertIn(potongan, faskes_baru.galat_kode(kode) or "")
+    def test_kode_sementara_tidak_berbentuk_kode_resmi(self):
+        kode = {faskes_baru.kode_sementara() for _ in range(50)}
+        self.assertEqual(len(kode), 50)
+        for k in kode:
+            self.assertRegex(k, r"^BARU-[0-9A-F]{8}$")
+            self.assertLessEqual(len(k), Faskes._meta.get_field("kode_faskes").max_length)
 
     def test_mirip(self):
         mirip = [

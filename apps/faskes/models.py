@@ -48,18 +48,17 @@ class SumberFaskes(models.TextChoices):
     """Asal baris Faskes.
 
     MASTER = master resmi (import file master / data demo). FASKES_BARU = faskes yang tidak ada di daftar master dan
-    diketik pengguna saat membuat kredensial (apps.faskes.faskes_baru): nama dan kode faskes diisi pengguna (entri lama
-    mungkin berkode sementara "BARU-..."), tidak pernah tampil di dropdown master, tidak pernah dianggap terverifikasi,
-    dan tidak menjadi master resmi.
+    diketik pengguna saat membuat kredensial (apps.faskes.faskes_baru): nama diisi pengguna, kode sementara "BARU-..."
+    dari sistem (entri dari versi PR #28 mungkin berkode isian pengguna), tidak pernah tampil di dropdown master, tidak
+    pernah dianggap terverifikasi, dan tidak menjadi master resmi.
     """
 
     MASTER = "MASTER", "Master faskes"
     FASKES_BARU = "FASKES_BARU", "Faskes Baru / Belum Diverifikasi"
 
 
-# Awalan kode sementara faskes baru versi awal (sebelum kode diisi pengguna). Tetap dicadangkan: kode master resmi tidak
-# pernah boleh memakainya (CHECK constraint di bawah + validasi import) dan kode baru dari pengguna juga tidak, sehingga
-# kode sementara entri lama tidak dapat bertabrakan dengan kode lain.
+# Awalan kode sementara faskes baru. Dicadangkan: kode master resmi tidak pernah boleh memakainya (CHECK constraint di
+# bawah + validasi import), sehingga kode sementara tidak dapat bertabrakan dengan kode resmi.
 AWALAN_KODE_FASKES_BARU = "BARU-"
 
 
@@ -77,6 +76,17 @@ def scope_eligible(scope):
     return False
 
 
+# Wilayah fiktif buatan `seed_demo` (deployment demo). Barisnya tetap tersimpan (kredensial demo lama tetap dapat dibuka),
+# tetapi tidak ditawarkan pada pilihan Wilayah / Kanwil saat membuat kredensial.
+NAMA_WILAYAH_DEMO = "DEMO (Data Fiktif)"
+
+
+class WilayahQuerySet(models.QuerySet):
+    def pilihan(self):
+        """Wilayah yang ditawarkan pada pilihan Wilayah / Kanwil: tanpa wilayah demo fiktif."""
+        return self.exclude(nama__iexact=NAMA_WILAYAH_DEMO)
+
+
 class Wilayah(TimeStampedModel):
     """Wilayah / Kanwil asal master faskes (mis. "DKI JAKARTA", "JATIM", "SUMBAGUT").
 
@@ -85,6 +95,8 @@ class Wilayah(TimeStampedModel):
     """
 
     nama = models.CharField("nama", max_length=100)
+
+    objects = WilayahQuerySet.as_manager()
 
     class Meta:
         ordering = ["nama"]

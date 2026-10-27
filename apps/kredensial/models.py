@@ -186,7 +186,7 @@ class Kredensial(TimeStampedModel):
 
     @property
     def kode_sementara(self):
-        """Kode "BARU-..." yang dibuat sistem pada versi awal fitur faskes baru (kini kode diisi pengguna)."""
+        """Kode "BARU-..." yang dibuat sistem untuk faskes baru (bukan kode isian pengguna dari versi PR #28)."""
         return self.is_faskes_baru and self.kode_faskes_snapshot.upper().startswith(AWALAN_KODE_FASKES_BARU)
 
     @property

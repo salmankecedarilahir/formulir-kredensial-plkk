@@ -18,7 +18,7 @@
   </dl>
   {% if kredensial.is_faskes_baru %}
     <p class="note">
-      Faskes ini tidak ada di daftar master saat draft dibuat. Nama, kode, jenis faskes, dan formulir diisi pengguna;
+      Faskes ini tidak ada di daftar master saat draft dibuat. Nama, {% if not kredensial.kode_sementara %}kode, {% endif %}jenis faskes, dan formulir diisi pengguna;
       data ini belum diverifikasi dan tidak mengubah master faskes resmi.
     </p>
   {% endif %}
