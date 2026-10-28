@@ -464,6 +464,8 @@ dan memilih formulir. Dua alur pada halaman "Buat Kredensial Baru" (UI dan URL y
 
 - **Pilihan Kanwil**: wilayah demo fiktif `DEMO (Data Fiktif)` (buatan `seed_demo`) tidak ditawarkan
   (`Wilayah.objects.pilihan()`; POST manual ditolak). Barisnya dan kredensial demo lama tetap ada dan dapat dibuka.
+  Statistik Wilayah/Faskes di dashboard juga hanya menghitung Kanwil nyata (tanpa wilayah demo dan faskesnya); filter
+  Kanwil di halaman Klasifikasi Faskes memakai pilihan yang sama.
 - **Nama Faskes = satu pemilih** (combobox `#pilih-faskes`, `static/js/kredensial_baru.js`): mengetik menyaring faskes
   kantor terpilih berdasarkan nama/kode, lalu satu faskes dipilih dari daftarnya (klik, atau panah + Enter; maks. 200 opsi
   tampil, selebihnya dipersempit dengan mengetik). Nilai terkirim tetap `<select name="faskes">` yang disembunyikan JS.

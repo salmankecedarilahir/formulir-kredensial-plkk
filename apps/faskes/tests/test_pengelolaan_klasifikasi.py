@@ -9,7 +9,7 @@ from django.test import override_settings
 from django.urls import reverse
 
 from apps.faskes import checks, klasifikasi
-from apps.faskes.models import Faskes, JenisFaskes, LogKlasifikasiFaskes, ScopeRumahSakit
+from apps.faskes.models import NAMA_WILAYAH_DEMO, Faskes, JenisFaskes, LogKlasifikasiFaskes, ScopeRumahSakit, Wilayah
 from apps.kredensial import services as kredensial_services
 from apps.kredensial.models import Kredensial
 
@@ -143,6 +143,15 @@ class AksesPengelolaanTests(PengelolaanBase):
         kode = {f.kode_faskes for f in response.context["halaman"].object_list}
         self.assertEqual(kode, {"UJI-001", "UJI-RS", "UJI-NON"})  # faskes legacy (tanpa kantor) tidak tampil
         self.assertContains(response, f'{self.url()}?asal={klasifikasi.ASAL_PENGELOLAAN}')
+
+    def test_filter_kanwil_tanpa_wilayah_demo(self):
+        demo = Wilayah.objects.create(nama=NAMA_WILAYAH_DEMO)
+        self.client.force_login(petugas())
+        response = self.get_daftar()
+        self.assertNotIn(demo, list(response.context["daftar_wilayah"]))
+        self.assertIn(self.wilayah, list(response.context["daftar_wilayah"]))
+        self.assertNotContains(response, NAMA_WILAYAH_DEMO)
+        self.assertTrue(Wilayah.objects.filter(pk=demo.pk).exists())
 
     def test_daftar_hanya_get(self):
         self.client.force_login(petugas())
