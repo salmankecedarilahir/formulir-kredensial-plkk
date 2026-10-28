@@ -40,7 +40,7 @@ def bangun_pdf(kredensial):
               (10, "Nomor telepon dokter penanggung jawab", ident.get("telepon_dokter", ""))]
     # A confirmed new-facility type outside the printed alternatives must still be visible, never silently relabelled.
     if label_jenis(kredensial) not in katalog.JENIS.values():
-        fields[6][2].append(label_jenis(kredensial))
+        fields[6][2].append(f"(•) {label_jenis(kredensial)}")
     layout.identity("Identitas PLKK", fields)
     layout.identity("Identitas Pemilik", [(1, "Nama Pemilik/Pimpinan", ident.get("nama_pemilik", "")),
                     (2, "Nomor Telepon/Handphone", ident.get("telepon_pemilik", "")),

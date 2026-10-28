@@ -193,7 +193,7 @@ class PdfPratamaTests(TestCase):
         reader, teks = teks_pdf(self.ambil_pdf(k))
         for n in range(95):
             self.assertIn(f"Lokasi{n:03d}", teks)
-        pengesahan = [p.extract_text() for p in reader.pages if "(Nama Tim Penilai)" in p.extract_text()]
+        pengesahan = [p.extract_text() for p in reader.pages if "Menyetujui," in p.extract_text()]
         self.assertEqual(len(pengesahan), 1)
         for unsur in ("Tim Sintetis", "Kepala Sintetis", "Ketua Tim", "Kepala"):
             self.assertIn(unsur, pengesahan[0])
@@ -222,7 +222,6 @@ class PdfPratamaTests(TestCase):
 class PaketDeploymentTests(TestCase):
     def test_pdf_hanya_bergantung_pada_paket_python_dan_katalog_runtime(self):
         """Vercel: tanpa data/raw, openpyxl, atau berkas Excel; font ikut paket reportlab."""
-        import os
         from pathlib import Path
         from apps.pratama import pdf
         sumber = Path(pdf.__file__).read_text(encoding="utf-8")

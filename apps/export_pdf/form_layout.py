@@ -15,7 +15,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import CondPageBreak, KeepTogether, Paragraph, Spacer, Table, TableStyle
+from reportlab.platypus import BaseDocTemplate, CondPageBreak, Frame, KeepTogether, PageTemplate, Paragraph, Spacer, Table, TableStyle
 
 
 class FormLayout:
@@ -53,11 +53,13 @@ class FormLayout:
             if ord(char) not in self.glyphs:
                 char = "?"
             try:
-                if char == "•":
-                    raise UnicodeEncodeError("cp1252", char, 0, 1, "Use searchable embedded bullet")
                 char.encode("cp1252")
-                parts.append(escape(char))
+                serif = char != "•"  # Embedded bullet is searchable; base-14 bullet extracts as DEL in pypdf.
             except UnicodeEncodeError:
+                serif = False
+            if serif:
+                parts.append(escape(char))
+            else:
                 font = "FormVeraBold" if style in {"bold", "head", "right", "section", "title"} else "FormVera"
                 parts.append(f'<font name="{font}">{escape(char)}</font>')
         return Paragraph("".join(parts), self.styles[style])
@@ -101,20 +103,26 @@ class FormLayout:
         return [f"{self.marker(label == selected)} {label}" for label in labels]
 
     def legal(self, items, answers, *, plkb=False):
-        rows, commands, number = [], [], 0
+        rows, commands, number, subgroup_start = [], [], 0, None
         for item in items:
             sub = plkb and bool(item.get("kelompok"))
-            if not sub or item is items[2]:
+            if not sub:
+                if subgroup_start is not None:
+                    commands += [("SPAN", (0, subgroup_start), (0, len(rows) - 1)),
+                                 ("NOSPLIT", (0, subgroup_start), (-1, len(rows) - 1))]
+                    subgroup_start = None
                 number += 1
-            if sub and item is items[2]:
+            elif subgroup_start is None:
+                number += 1
+                subgroup_start = len(rows)
                 rows.append([self.p(str(number), "center"), self.p(item["kelompok"]), "", ""])
                 commands.append(("SPAN", (1, len(rows) - 1), (-1, len(rows) - 1)))
-            start = len(rows)
             label = item.get("label_source", item["label"]) if sub else item["label"]
             options = [self.p(f"{self.marker(p['kode'] == answers[item['kode']])} {p['label']}") for p in item["pilihan"]]
             rows.append([self.p("" if sub else str(number), "center"), self.p(label), *options])
-            if sub and item is items[4]:
-                commands += [("SPAN", (0, start - 3), (0, start)), ("NOSPLIT", (0, start - 3), (-1, start))]
+        if subgroup_start is not None:
+            commands += [("SPAN", (0, subgroup_start), (0, len(rows) - 1)),
+                         ("NOSPLIT", (0, subgroup_start), (-1, len(rows) - 1))]
         self.section("A. ASPEK LEGALITAS", self.table(rows, [12 * mm, 120 * mm, 24 * mm, 24 * mm], commands=commands))
 
     def aspect(self, aspect, result, answers, letter, *, plkb=False):
@@ -171,10 +179,11 @@ class FormLayout:
 
     def approval(self, identity, date_label):
         location = ", ".join(str(x) for x in (identity.get("kota_penilaian", ""), date_label) if x)
+        team = identity.get("tim_penilai", "") or "Nama Tim Penilai"
+        head = identity.get("kepala_kantor", "") or "Nama Kepala Kantor Cabang"
         rows = [[self.p(location, "center"), ""], [self.p("Tim Penilai", "center"), self.p("Menyetujui,", "center")],
                 [Spacer(1, 52), Spacer(1, 52)],
-                [self.p(identity.get("tim_penilai", ""), "center"), self.p(identity.get("kepala_kantor", ""), "center")],
-                [self.p("(Nama Tim Penilai)", "center"), self.p("(Nama Kepala Kantor Cabang)", "center")],
+                [self.p(f"({team})", "center"), self.p(f"({head})", "center")],
                 [self.p(identity.get("jabatan_tim", "") or "Jabatan", "center"), self.p("Kepala", "center")]]
         t = Table(rows, colWidths=[90 * mm, 90 * mm])
         t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -184,7 +193,6 @@ class FormLayout:
     def build(self):
         buf = io.BytesIO()
         # Frame padding is zero: the full 180 mm grid stays inside the 15 mm page margins.
-        from reportlab.platypus import BaseDocTemplate, Frame, PageTemplate
         doc = BaseDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm,
                               topMargin=15 * mm, bottomMargin=15 * mm, title=self.title, author="")
         frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height,

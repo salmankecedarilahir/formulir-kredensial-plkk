@@ -129,7 +129,7 @@ class WorkflowTests(PlkbBase):
         pages = [p.extract_text() for p in PdfReader(io.BytesIO(response.content)).pages]
         for n in range(95):
             self.assertIn(f"Lokasi{n:03d}", " ".join(pages))
-        signatures = [text for text in pages if "(Nama Tim Penilai)" in text]
+        signatures = [text for text in pages if "Menyetujui," in text]
         self.assertEqual(len(signatures), 1)
         for part in ("Tim Sintetis", "Kepala Sintetis", "Penilai", "Kepala"):
             self.assertIn(part, signatures[0])
@@ -145,8 +145,8 @@ class WorkflowTests(PlkbBase):
         response = self.client.get(reverse("plkb:pdf", args=[record.pk]))
         self.assertEqual(response.status_code, 200)
         pages = [p.extract_text() for p in PdfReader(io.BytesIO(response.content)).pages]
-        signatures = next(text for text in pages if "(Nama Tim Penilai)" in text)
-        self.assertIn("(Nama Kepala Kantor Cabang)", signatures)
+        signatures = next(text for text in pages if "Menyetujui," in text)
+        self.assertIn("Kepala Sintetis", signatures)
         self.assertIn("Ketua Tim", signatures)
         self.assertNotIn("Versi katalog", " ".join(pages))
 
