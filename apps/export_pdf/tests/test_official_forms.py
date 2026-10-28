@@ -65,10 +65,16 @@ class OfficialFormsTests(TestCase):
                 self.assertEqual(text.count("(•)"), len(cat.ITEM_SKOR) + len(cat.LEGALITAS) + (2 if cat is pratama else 1))
 
     def test_every_alternative_can_be_selected_without_database_writes(self):
+        from .official_pdf_checks import generate_and_read_cells, verify_data_to_pdf
+        from apps.pratama.scoring import hitung as p_hitung
+        from apps.plkb.scoring import hitung as b_hitung
         for index in range(4):
             for cat, record, generate in self.records(index):
                 before = type(record).objects.values().get(pk=record.pk)
-                text = pdf_text(generate())
+                content, tables = generate_and_read_cells(generate)
+                result = (p_hitung if cat is pratama else b_hitung)(record.jawaban)
+                verify_data_to_pdf(tables, cat, record.jawaban, result)
+                text = pdf_text(content)
                 for item in (*cat.LEGALITAS, *cat.ITEM_SKOR):
                     selected = next(p for p in item["pilihan"] if p["kode"] == record.jawaban[item["kode"]])
                     self.assertIn(compact("(•)" + (selected["label"] or "")), compact(text))
@@ -85,3 +91,12 @@ class OfficialFormsTests(TestCase):
             self.assertNotIn("Jabatan:", text)
             self.assertNotIn("Sumber:", text)
             self.assertNotIn("Versi katalog", text)
+
+    def test_filled_approval_replaces_the_source_name_placeholders(self):
+        for cat, record, generate in self.records():
+            with self.subTest(form=cat.__name__):
+                text = pdf_text(generate())
+                self.assertIn("(Tim Sintetis)", text)
+                self.assertIn("(Kepala Sintetis)", text)
+                self.assertNotIn("(Nama Tim Penilai)", text)
+                self.assertNotIn("(Nama Kepala Kantor Cabang)", text)
