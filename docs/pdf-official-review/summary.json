@@ -1,0 +1,292 @@
+{
+  "status": "PASS",
+  "cases": 28,
+  "pages": 90,
+  "rs_identical": true,
+  "references": {
+    "pratama": {
+      "source": "data\\raw\\pratama-formulir-fix.pdf",
+      "pages": 1,
+      "sha256": "0b58fd2df1ed28ce347542a3e03f2e3b8ab92ae7d8c36a9b68dd3fdeaa233098",
+      "page_sizes": [
+        [
+          612,
+          792
+        ]
+      ]
+    },
+    "plkb": {
+      "source": "data\\raw\\plkb-formulir-fix.pdf",
+      "pages": 3,
+      "sha256": "edbe1ce2246dc278050725c06b4abd87c1e93234ec88847b311b2b3ce92ad483",
+      "page_sizes": [
+        [
+          717.11,
+          1014.51
+        ],
+        [
+          717.11,
+          1014.51
+        ],
+        [
+          717.11,
+          1014.51
+        ]
+      ]
+    }
+  },
+  "results": {
+    "pratama-4": {
+      "pages": 3,
+      "total": 4,
+      "maximum": 140,
+      "category": "C",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "pratama-69": {
+      "pages": 3,
+      "total": 69,
+      "maximum": 140,
+      "category": "C",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "pratama-70": {
+      "pages": 3,
+      "total": 70,
+      "maximum": 140,
+      "category": "B",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "pratama-105": {
+      "pages": 3,
+      "total": 105,
+      "maximum": 140,
+      "category": "B",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "pratama-106": {
+      "pages": 3,
+      "total": 106,
+      "maximum": 140,
+      "category": "A",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "pratama-114": {
+      "pages": 3,
+      "total": 114,
+      "maximum": 140,
+      "category": "A",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "pratama-140": {
+      "pages": 3,
+      "total": 140,
+      "maximum": 140,
+      "category": "A",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "pratama-option-0": {
+      "pages": 3,
+      "total": 4,
+      "maximum": 140,
+      "category": "C",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "pratama-option-1": {
+      "pages": 3,
+      "total": 137,
+      "maximum": 140,
+      "category": "A",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "pratama-option-2": {
+      "pages": 3,
+      "total": 7,
+      "maximum": 140,
+      "category": "C",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "pratama-option-3": {
+      "pages": 3,
+      "total": 140,
+      "maximum": 140,
+      "category": "A",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "pratama-long": {
+      "pages": 4,
+      "total": 140,
+      "maximum": 140,
+      "category": "A",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "pratama-multiline": {
+      "pages": 5,
+      "total": 140,
+      "maximum": 140,
+      "category": "A",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "pratama-empty-approval": {
+      "pages": 3,
+      "total": 140,
+      "maximum": 140,
+      "category": "A",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "plkb-14": {
+      "pages": 3,
+      "total": 14,
+      "maximum": 242,
+      "category": "C",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "plkb-120": {
+      "pages": 3,
+      "total": 120,
+      "maximum": 242,
+      "category": "C",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "plkb-121": {
+      "pages": 3,
+      "total": 121,
+      "maximum": 242,
+      "category": "B",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "plkb-181": {
+      "pages": 3,
+      "total": 181,
+      "maximum": 242,
+      "category": "B",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "plkb-182": {
+      "pages": 3,
+      "total": 182,
+      "maximum": 242,
+      "category": "A",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "plkb-228": {
+      "pages": 3,
+      "total": 228,
+      "maximum": 242,
+      "category": "A",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "plkb-242": {
+      "pages": 3,
+      "total": 242,
+      "maximum": 242,
+      "category": "A",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "plkb-option-0": {
+      "pages": 3,
+      "total": 14,
+      "maximum": 242,
+      "category": "C",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "plkb-option-1": {
+      "pages": 3,
+      "total": 231,
+      "maximum": 242,
+      "category": "A",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "plkb-option-2": {
+      "pages": 3,
+      "total": 33,
+      "maximum": 242,
+      "category": "C",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "plkb-option-3": {
+      "pages": 3,
+      "total": 226,
+      "maximum": 242,
+      "category": "A",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "plkb-long": {
+      "pages": 4,
+      "total": 242,
+      "maximum": 242,
+      "category": "A",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "plkb-multiline": {
+      "pages": 5,
+      "total": 242,
+      "maximum": 242,
+      "category": "A",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    },
+    "plkb-empty-approval": {
+      "pages": 3,
+      "total": 242,
+      "maximum": 242,
+      "category": "A",
+      "database_identical": true,
+      "select_only": true,
+      "html_identical": true
+    }
+  }
+}

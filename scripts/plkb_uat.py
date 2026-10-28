@@ -181,7 +181,7 @@ async def uat(directory, base, w, other, office, other_office):
         (directory / "plkb-sintetis.pdf").write_bytes(pdf_content)
         reader = PdfReader(io.BytesIO(pdf_content))
         text = "\n".join(p.extract_text() for p in reader.pages)
-        assert "100,00%" in text and "Kategori A" in text and "PLKB Pelatihan Mandiri Sintetis" in text
+        assert "100,00%" in text and "Kategori Kredensial: A" in text and "PLKB Pelatihan Mandiri Sintetis" in text
         assert "Kepala Kantor Sintetis" in text and "Tim Penilai Sintetis" in text
         checks += ["create-manual-no-master", "kanwil-no-demo-office-reset", "draft-save-reopen", "complete-242-category-A",
                    "no-score-on-input", "HTML-PDF-parity", "responsive-all-pages-320-390-768-1440",
