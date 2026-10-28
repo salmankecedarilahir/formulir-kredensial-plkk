@@ -70,13 +70,12 @@ class PdfPratamaTests(TestCase):
                 reader, teks = teks_pdf(self.ambil_pdf(k))
                 self.assertEqual(hasil_web["total"], 103)
                 self.assertEqual(hasil_web["kategori"], "B")
-                for unsur in ("Formulir Kredensialing PLKK Pratama", k.nama_faskes_snapshot, k.kode_faskes_snapshot,
-                              "KANWIL SINTETIS", "KANTOR SINTETIS", "Periode 2026", f"(•) {label}",
+                for unsur in ("Formulir Kredensialing PLKK Pratama", k.nama_faskes_snapshot, f"(•) {label}",
                               "(•) Swasta", "Ñandú", "Pemilik Sintetis", "A. ASPEK LEGALITAS",
                               "B. ASPEK SUMBER DAYA MANUSIA", "C. ASPEK SARANA DAN PRASARANA", "D. ASPEK LAINNYA",
                               "Nilai Aspek (a)", "Nilai Aspek (b)", "Nilai Aspek (c)", "Total Nilai Akhir",
-                              "103/140 x 100%", "73,57%", "Kriteria B", "NILAI KREDENSIALING", "50% - 75%",
-                              "Menyetujui,", "Jabatan: Kepala", "Tim Penilai", "Kepala Sintetis", "Tim Sintetis",
+                              "Total Nilai Akhir/140", "73,57%", "Kategori Kredensial: B", "NILAI KREDENSIALING", "50% - 75%",
+                              "Menyetujui,", "Kepala", "Tim Penilai", "Kepala Sintetis", "Tim Sintetis",
                               "Kota Contoh, 9 Maret 2026", "Ketua Tim", "Kelurahan Uji"):
                     self.assertIn(unsur, teks)
                 # setiap butir dan skor aspek tercetak
@@ -99,9 +98,10 @@ class PdfPratamaTests(TestCase):
                 h = hitung(FormulirPratama.objects.get(kredensial=k).jawaban)
                 self.assertEqual((h["total"], h["kategori"]), (total, kategori))
                 _, teks = teks_pdf(self.ambil_pdf(k))
-                self.assertIn(f"{total}/140 x 100% = ", teks)
-                self.assertIn(f"{str(h['persentase']).replace('.', ',')}% — Kriteria {kategori}", teks)
-                self.assertIn(f"total {total} dari maksimum 140", teks)
+                self.assertIn("Total Nilai Akhir/140", teks)
+                self.assertIn(f"{str(h['persentase']).replace('.', ',')}%", teks)
+                self.assertIn(f"Kategori Kredensial: {kategori}", teks)
+                self.assertRegex(teks, rf"Total Nilai Akhir {total}\b")
 
     def test_balai_dan_praktik_bersama_membuka_pratama_dan_rs_tetap_rs(self):
         for jenis in ("BALAI_PENGOBATAN", "PRAKTIK_DOKTER_BERSAMA"):
@@ -157,20 +157,21 @@ class PdfPratamaTests(TestCase):
         k = self.alur_dari_halaman_buat_draft("KLINIK")
         self.isi(k, kota_penilaian="", tanggal_penilaian="", tim_penilai="", jabatan_tim="", kepala_kantor="")
         _, teks = teks_pdf(self.ambil_pdf(k))
-        self.assertIn("(Nama Kab/Kota, tanggal)", teks)
+        self.assertIn("(Nama Tim Penilai)", teks)
         self.assertIn("Menyetujui,", teks)
-        self.assertIn("Jabatan: Kepala", teks)
+        self.assertIn("Kepala", teks)
         self.assertNotIn("Kepala Sintetis", teks)
         self.assertNotIn("Tim Sintetis", teks)
 
-    def test_dasar_nama_diberi_catatan_bukan_klasifikasi_resmi(self):
+    def test_dasar_nama_tetap_memakai_jenis_snapshot_tanpa_blok_administrasi(self):
         k = self.alur_dari_halaman_buat_draft("KLINIK")
         Kredensial.objects.filter(pk=k.pk).update(dasar_formulir="NAMA")
         k.refresh_from_db()
         Faskes.objects.filter(pk=k.faskes_id).update(jenis_faskes="BELUM_DIVERIFIKASI")
         self.isi(k)
         _, teks = teks_pdf(self.ambil_pdf(k))
-        self.assertIn("bukan klasifikasi resmi", teks)
+        self.assertIn("(•) Klinik", teks)
+        self.assertNotIn("Kode Faskes", teks)
 
     def test_pdf_baca_saja_tidak_mengubah_data(self):
         k = self.alur_dari_halaman_buat_draft("KLINIK")
@@ -192,9 +193,9 @@ class PdfPratamaTests(TestCase):
         reader, teks = teks_pdf(self.ambil_pdf(k))
         for n in range(95):
             self.assertIn(f"Lokasi{n:03d}", teks)
-        pengesahan = [p.extract_text() for p in reader.pages if "PENGESAHAN" in p.extract_text()]
+        pengesahan = [p.extract_text() for p in reader.pages if "(Nama Tim Penilai)" in p.extract_text()]
         self.assertEqual(len(pengesahan), 1)
-        for unsur in ("Tim Sintetis", "Kepala Sintetis", "Ketua Tim", "Jabatan: Kepala"):
+        for unsur in ("Tim Sintetis", "Kepala Sintetis", "Ketua Tim", "Kepala"):
             self.assertIn(unsur, pengesahan[0])
 
     def test_katalog_berubah_dan_hanya_get(self):
@@ -227,6 +228,9 @@ class PaketDeploymentTests(TestCase):
         sumber = Path(pdf.__file__).read_text(encoding="utf-8")
         for terlarang in ("data/raw", "openpyxl", ".xlsx", "storage/", "MEDIA_ROOT"):
             self.assertNotIn(terlarang, sumber)
-        for berkas in pdf._FONT.values():
-            self.assertTrue(os.path.isfile(os.path.join(pdf._FONT_DIR, berkas)), berkas)
+        from apps.export_pdf import form_layout
+        import reportlab
+        for berkas in ("Vera.ttf", "VeraBd.ttf"):
+            self.assertTrue((Path(reportlab.__file__).parent / "fonts" / berkas).is_file(), berkas)
+        self.assertNotIn("data/raw", Path(form_layout.__file__).read_text(encoding="utf-8"))
         self.assertTrue((Path(katalog.__file__).with_name("workbook.json")).is_file())

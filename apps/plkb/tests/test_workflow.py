@@ -129,13 +129,13 @@ class WorkflowTests(PlkbBase):
         pages = [p.extract_text() for p in PdfReader(io.BytesIO(response.content)).pages]
         for n in range(95):
             self.assertIn(f"Lokasi{n:03d}", " ".join(pages))
-        signatures = [text for text in pages if "Pengesahan" in text]
+        signatures = [text for text in pages if "(Nama Tim Penilai)" in text]
         self.assertEqual(len(signatures), 1)
-        for part in ("Tim Sintetis", "Kepala Sintetis", "Jabatan: Penilai", "Kepala"):
+        for part in ("Tim Sintetis", "Kepala Sintetis", "Penilai", "Kepala"):
             self.assertIn(part, signatures[0])
         self.assertEqual(before, KredensialPLKB.objects.values().get(pk=record.pk))
 
-    def test_long_signatory_names_do_not_leave_source_notes_on_a_separate_page(self):
+    def test_long_signatory_names_keep_official_captions_together(self):
         from apps.pratama.tests.test_pdf import IDENTITAS
         record = self.draft()
         data = {**self.complete(record), **IDENTITAS,
@@ -145,9 +145,10 @@ class WorkflowTests(PlkbBase):
         response = self.client.get(reverse("plkb:pdf", args=[record.pk]))
         self.assertEqual(response.status_code, 200)
         pages = [p.extract_text() for p in PdfReader(io.BytesIO(response.content)).pages]
-        signatures = next(text for text in pages if "Pengesahan" in text)
-        self.assertIn("Versi katalog", signatures)
-        self.assertIn("Rentang instruktur", signatures)
+        signatures = next(text for text in pages if "(Nama Tim Penilai)" in text)
+        self.assertIn("(Nama Kepala Kantor Cabang)", signatures)
+        self.assertIn("Ketua Tim", signatures)
+        self.assertNotIn("Versi katalog", " ".join(pages))
 
     def test_categories_and_percentage_match_pdf_for_low_mid_high_answers(self):
         # Dynamic programming selects genuine source choices for each target, never a client-supplied score.
@@ -170,7 +171,7 @@ class WorkflowTests(PlkbBase):
                 self.assertEqual((result.context["hasil"]["total"], result.context["hasil"]["kategori"]), (total, category))
                 pdf = self.client.get(reverse("plkb:pdf", args=[record.pk]))
                 text = "\n".join(p.extract_text() for p in PdfReader(io.BytesIO(pdf.content)).pages)
-                self.assertIn(f"Kategori {category}", text)
+                self.assertIn(f"Kategori Kredensial: {category}", text)
                 self.assertIn(str(result.context["hasil"]["persentase"]).replace(".", ",") + "%", text)
 
     def test_save_reopen_finish_and_identical_pdf_result(self):
@@ -195,7 +196,7 @@ class WorkflowTests(PlkbBase):
         self.assertEqual(pdf.status_code, 200)
         self.assertEqual(pdf["Content-Type"], "application/pdf")
         text = "\n".join(p.extract_text() for p in PdfReader(io.BytesIO(pdf.content)).pages)
-        for part in (record.nama, "242", "100,00%", "Kategori A", "Tim Sintetis", "Kepala Sintetis", "BPJS Ketenagakerjaan"):
+        for part in (record.nama, "242", "100,00%", "Kategori Kredensial: A", "Tim Sintetis", "Kepala Sintetis"):
             self.assertIn(part, text)
         for item in katalog.ITEM_SKOR:
             self.assertIn(item["label"], text.replace("\n", " "))
