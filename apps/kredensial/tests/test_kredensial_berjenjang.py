@@ -1,6 +1,6 @@
 """Buat Kredensial Baru: Wilayah -> Kantor Cabang -> Faskes -> Kode. Validasi SERVER (JavaScript tidak dipercaya)."""
 
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from apps.faskes.models import NAMA_WILAYAH_DEMO, Faskes, KantorCabang, ScopeRumahSakit, Wilayah
@@ -186,6 +186,24 @@ class WilayahDemoTests(BerjenjangBase):
         kredensial = Kredensial.objects.create(faskes=self.faskes_demo, periode=2025, dibuat_oleh=admin)
         self.assertContains(self.client.get(reverse("kredensial:detail", args=[kredensial.pk])), "RS Demo Alfa (Fiktif)")
         self.assertContains(self.client.get(reverse("kredensial:dashboard")), "RS Demo Alfa (Fiktif)")
+
+    def test_statistik_dashboard_tanpa_wilayah_dan_faskes_demo(self):
+        # Seperti Production: faskes demo tanpa Kantor Cabang juga tidak dihitung.
+        Faskes.objects.create(wilayah=self.demo, kode_faskes="DEMO-002", nama_faskes="RS Demo Beta (Fiktif)")
+        response = self.client.get(reverse("kredensial:dashboard"))
+        self.assertEqual(response.context["jumlah_wilayah"], 2)
+        self.assertEqual(response.context["jumlah_faskes"], 4)  # alfa, beta, delta, faskes lama DKI; tanpa 2 faskes demo
+        self.assertEqual((Wilayah.objects.count(), Faskes.objects.count()), (3, 6))  # data demo tetap tersimpan
+
+    @override_settings(AUTH_WAJIB=False, KREDENSIAL_PER_BROWSER_AKTIF=True)
+    def test_statistik_kredensial_tetap_milik_browser(self):
+        Kredensial.objects.create(faskes=self.faskes_demo, periode=2025)
+        Kredensial.objects.create(faskes=self.alfa, periode=2025)
+        response = self.client.get(reverse("kredensial:dashboard"))
+        self.assertEqual(
+            [response.context[k] for k in ("jumlah_wilayah", "jumlah_faskes", "jumlah_kredensial")], [2, 4, 0]
+        )
+        self.assertNotContains(response, "RS Demo Alfa (Fiktif)")
 
     def test_satu_satunya_wilayah_selain_demo_dipilih_otomatis(self):
         Faskes.objects.exclude(wilayah=self.dki).exclude(wilayah=self.demo).delete()

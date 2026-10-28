@@ -138,7 +138,7 @@ class DaftarKlasifikasiView(PengelolaanKlasifikasiMixin, View):
             "halaman": halaman,
             "ringkasan": [(nilai, label, per_jenis.get(nilai, 0)) for nilai, label in JenisFaskes.choices],
             "total_master": sum(per_jenis.values()),
-            "daftar_wilayah": Wilayah.objects.order_by("nama"),
+            "daftar_wilayah": Wilayah.objects.pilihan().order_by("nama"),
             "daftar_kantor": KantorCabang.objects.filter(wilayah_id=wilayah_id).order_by("nama") if wilayah_id else [],
             "pilihan_jenis": [("SEMUA", "Semua jenis"), *JenisFaskes.choices],
             "filter": filter_aktif,

@@ -62,8 +62,9 @@ class DashboardView(TemplateView):
             daftar.values_list("status").annotate(jumlah=Count("pk")).order_by()
         )
         context.update(
-            jumlah_wilayah=Wilayah.objects.count(),
-            jumlah_faskes=Faskes.objects.master().count(),  # tanpa entri faskes baru (bukan master)
+            # Statistik hanya Kanwil nyata: wilayah demo fiktif (Wilayah.objects.pilihan) dan faskesnya tidak dihitung.
+            jumlah_wilayah=Wilayah.objects.pilihan().count(),
+            jumlah_faskes=Faskes.objects.master().filter(wilayah__in=Wilayah.objects.pilihan()).count(),  # tanpa faskes baru
             jumlah_kredensial=sum(jumlah_per_status.values()),
             ringkasan_status=[
                 (label, jumlah_per_status.get(value, 0)) for value, label in StatusKredensial.choices

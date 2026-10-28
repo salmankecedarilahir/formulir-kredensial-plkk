@@ -77,7 +77,7 @@ def scope_eligible(scope):
 
 
 # Wilayah fiktif buatan `seed_demo` (deployment demo). Barisnya tetap tersimpan (kredensial demo lama tetap dapat dibuka),
-# tetapi tidak ditawarkan pada pilihan Wilayah / Kanwil saat membuat kredensial.
+# tetapi tidak ditawarkan pada pilihan Wilayah / Kanwil dan tidak dihitung pada statistik dashboard.
 NAMA_WILAYAH_DEMO = "DEMO (Data Fiktif)"
 
 
