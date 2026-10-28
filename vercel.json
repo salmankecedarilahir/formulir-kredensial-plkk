@@ -1,6 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "django",
+  "git": {
+    "deploymentEnabled": {
+      "feat/formulir-plkb": false
+    }
+  },
   "regions": [
     "iad1"
   ],

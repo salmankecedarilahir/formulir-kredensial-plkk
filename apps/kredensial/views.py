@@ -61,6 +61,13 @@ class DashboardView(TemplateView):
         jumlah_per_status = dict(
             daftar.values_list("status").annotate(jumlah=Count("pk")).order_by()
         )
+        # PLKB OFF performs no PLKB SQL: safe before its additive migration.
+        if settings.PLKB_AKTIF:
+            from apps.plkb.services import dashboard as dashboard_plkb
+
+            context["plkb_halaman"], plkb_counts = dashboard_plkb(self.request)
+            for status, jumlah in plkb_counts.items():
+                jumlah_per_status[status] = jumlah_per_status.get(status, 0) + jumlah
         context.update(
             # Statistik hanya Kanwil nyata: wilayah demo fiktif (Wilayah.objects.pilihan) dan faskesnya tidak dihitung.
             jumlah_wilayah=Wilayah.objects.pilihan().count(),

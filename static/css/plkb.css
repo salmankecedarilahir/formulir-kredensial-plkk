@@ -1,0 +1,10 @@
+/* Only PLKB pages: preserve existing RS/Pratama presentation. */
+.plkb-form { overflow-wrap: anywhere; }
+.plkb-form .butir { padding: .75rem 0; border-bottom: 1px solid var(--border); }
+.plkb-form .form-actions { flex-wrap: wrap; }
+.plkb-info dd, .plkb-version { overflow-wrap: anywhere; min-width: 0; }
+@media (max-width: 700px) {
+  .plkb-info { grid-template-columns: 1fr; gap: .25rem; }
+  .plkb-info dd { margin-bottom: .75rem; }
+  .plkb-form .form-actions .btn { width: 100%; }
+}

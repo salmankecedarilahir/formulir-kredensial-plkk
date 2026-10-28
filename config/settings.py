@@ -85,6 +85,7 @@ INSTALLED_APPS = [
     "apps.faskes",
     "apps.kredensial",
     "apps.pratama",
+    "apps.plkb",
     "apps.documents",
     "apps.ocr",
     "apps.scoring",
@@ -121,6 +122,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "apps.pratama.context.demo_lokal",
                 "apps.faskes.context.pengelolaan_klasifikasi",
+                "apps.plkb.context.navigasi",
             ],
         },
     },
@@ -246,6 +248,10 @@ FASKES_BARU_AKTIF = env_bool("FASKES_BARU_AKTIF", default=False)
 # Kredensial lama tanpa pemilik tidak dapat dibuka siapa pun selama saklar hidup (data tetap). DEFAULT MATI. Dengan
 # AUTH_WAJIB=True saklar ini tidak berlaku. Lihat apps.kredensial.pemilik.
 KREDENSIAL_PER_BROWSER_AKTIF = env_bool("KREDENSIAL_PER_BROWSER_AKTIF", default=False)
+
+# PLKB mandiri (tanpa master faskes). Default OFF: pembuatan/pengisian ditutup; hasil historis tetap mengikuti
+# kebijakan kepemilikan existing. Memerlukan migration plkb.0001 sebelum diaktifkan.
+PLKB_AKTIF = env_bool("PLKB_AKTIF", default=False)
 
 # Hapus permanen kredensial (Draft / Sedang diisi tanpa PDF resmi). Tidak dapat dibatalkan dan ikut menghapus file di storage,
 # jadi DEFAULT MATI: hanya aktif bila HAPUS_KREDENSIAL_AKTIF diisi 1/true/yes/on secara eksplisit, DAN:
