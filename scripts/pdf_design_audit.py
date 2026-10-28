@@ -64,13 +64,14 @@ def canonical(text):
 def inspect_pdf(content, path):
     import pypdfium2 as pdfium
     from pypdf import PdfReader
-    from PIL import ImageChops
+    from PIL import Image, ImageChops, ImageDraw
     path.write_bytes(content)
     reader = PdfReader(io.BytesIO(content))
     texts = [page.extract_text() for page in reader.pages]
     normalized = canonical("\n".join(texts))
     info = dict(pages=len(texts), canonical_text=normalized,
                 text_sha256=hashlib.sha256(normalized.encode()).hexdigest(), page_checks=[])
+    sheet = Image.new("RGB", (373 * min(3, len(texts)), 550 * ((len(texts) + 2) // 3)), "#dddddd")
     with pdfium.PdfDocument(content) as doc:
         for index, page in enumerate(doc):
             bitmap = page.render(scale=1.25)
@@ -89,9 +90,15 @@ def inspect_pdf(content, path):
                                              chars_outside_page=len(outside), nonblank=len(texts[index].strip()) > 40,
                                              render_sha256=hashlib.sha256(image.tobytes()).hexdigest(),
                                              a4_portrait=abs(page.get_width() - 595.28) < 1 and abs(page.get_height() - 841.89) < 1))
+            thumbnail = image.copy()
+            thumbnail.thumbnail((373, 527))
+            x, y = (index % 3) * 373, (index // 3) * 550
+            sheet.paste(thumbnail, (x, y + 23))
+            ImageDraw.Draw(sheet).text((x + 8, y + 5), f"{path.stem} / {index + 1}", fill="black")
             textpage.close()
             bitmap.close()
             page.close()
+    sheet.save(path.with_name(f"{path.stem}-contact.png"))
     return info
 
 
@@ -207,6 +214,7 @@ def generate(output, phase, baseline_ref=None):
     rs = inspect_pdf(overlay.buat_pdf(rs_files[0].read_bytes(), isian_contoh(),
                      footer="RS SINTETIS Halaman {halaman}/{jumlah}").data, directory / "rs-output.pdf")
     report = dict(cases=cases, rs_hashes=rs_hashes, rs_output=rs)
+    report["generator_ref"] = baseline_ref or "working-tree"
     (directory / "report.json").write_text(json.dumps(report, indent=2, default=str, ensure_ascii=False), encoding="utf-8")
     return report
 
@@ -237,6 +245,9 @@ def publish(output, destination):
         folder = destination / phase
         folder.mkdir(exist_ok=True)
         shutil.copy2(output / phase / "report.json", folder / "report.json")
+        if phase == "after":
+            for path in (output / phase).glob("*-contact.png"):
+                shutil.copy2(path, folder / path.name)
         for case in ("pratama-114", "plkb-228", "pratama-long", "plkb-long"):
             shutil.copy2(output / phase / f"{case}.pdf", folder / f"{case}.pdf")
             if phase == "after":

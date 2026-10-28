@@ -102,10 +102,10 @@ def bangun_pdf(record):
     ]
     signature_table = Table(signatures, colWidths=[90 * mm, 90 * mm])
     signature_table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP")]))
-    story += [KeepTogether([*signature_heading, signature_table]), Spacer(1, 10),
+    story.append(KeepTogether([*signature_heading, signature_table, Spacer(1, 10),
               p(f"Sumber: {katalog.SUMBER['sumber']}, sheet PLKB. Revisi {record.revisi}.", "small"),
               p("Rentang instruktur 1–3 dan 3–6 dipertahankan sesuai PLKB!C35:C36.", "small"),
-              p(f"Versi katalog {record.versi_katalog}", "small")]
+              p(f"Versi katalog {record.versi_katalog}", "small")]))
 
     def footer(canvas, doc):
         canvas.saveState()
