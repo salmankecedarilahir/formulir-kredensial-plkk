@@ -179,6 +179,24 @@ class PdfPratamaTests(TestCase):
         self.ambil_pdf(k)
         self.assertEqual(sebelum, (FormulirPratama.objects.values().get(kredensial=k), Kredensial.objects.values().get(pk=k.pk)))
 
+    def test_seluruh_halaman_pdf_monokrom_untuk_cetak_formal(self):
+        from apps.export_pdf.tests.design_checks import assert_monochrome
+        k = self.alur_dari_halaman_buat_draft("KLINIK")
+        self.isi(k)
+        assert_monochrome(self, self.ambil_pdf(k))
+
+    def test_alamat_multihalaman_dan_pengesahan_tetap_utuh(self):
+        k = self.alur_dari_halaman_buat_draft("KLINIK")
+        panjang = "\n".join(f"Lokasi{n:03d} Sintetis" for n in range(95))
+        self.isi(k, alamat=panjang)
+        reader, teks = teks_pdf(self.ambil_pdf(k))
+        for n in range(95):
+            self.assertIn(f"Lokasi{n:03d}", teks)
+        pengesahan = [p.extract_text() for p in reader.pages if "PENGESAHAN" in p.extract_text()]
+        self.assertEqual(len(pengesahan), 1)
+        for unsur in ("Tim Sintetis", "Kepala Sintetis", "Ketua Tim", "Jabatan: Kepala"):
+            self.assertIn(unsur, pengesahan[0])
+
     def test_katalog_berubah_dan_hanya_get(self):
         k = self.alur_dari_halaman_buat_draft("KLINIK")
         self.isi(k)

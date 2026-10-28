@@ -1,0 +1,294 @@
+{
+  "status": "PASS",
+  "rs_unchanged": true,
+  "cases": {
+    "pratama-4": {
+      "checks": {
+        "cells": true,
+        "result": true,
+        "identity": true,
+        "answers": true,
+        "html_sha256": true,
+        "canonical_text": true,
+        "text_character_counts": true,
+        "layout_checks": true
+      },
+      "pages_before": 3,
+      "pages_after": 3,
+      "before_text_sha256": "5aae7349f77718cfc4bd8b7ebe9f26f3bbfb6b568748796f3e87631a2185b4cd",
+      "after_text_sha256": "5aae7349f77718cfc4bd8b7ebe9f26f3bbfb6b568748796f3e87631a2185b4cd"
+    },
+    "pratama-69": {
+      "checks": {
+        "cells": true,
+        "result": true,
+        "identity": true,
+        "answers": true,
+        "html_sha256": true,
+        "canonical_text": true,
+        "text_character_counts": true,
+        "layout_checks": true
+      },
+      "pages_before": 3,
+      "pages_after": 3,
+      "before_text_sha256": "724ab02e0a42cbca175613a4d008a55d4291053c6e645e35bedc592c9cbb7f29",
+      "after_text_sha256": "724ab02e0a42cbca175613a4d008a55d4291053c6e645e35bedc592c9cbb7f29"
+    },
+    "pratama-70": {
+      "checks": {
+        "cells": true,
+        "result": true,
+        "identity": true,
+        "answers": true,
+        "html_sha256": true,
+        "canonical_text": true,
+        "text_character_counts": true,
+        "layout_checks": true
+      },
+      "pages_before": 3,
+      "pages_after": 3,
+      "before_text_sha256": "5f2422c770cad2894753c8798908b9c3af108f89c147918a1dc2b7ef708617be",
+      "after_text_sha256": "5f2422c770cad2894753c8798908b9c3af108f89c147918a1dc2b7ef708617be"
+    },
+    "pratama-105": {
+      "checks": {
+        "cells": true,
+        "result": true,
+        "identity": true,
+        "answers": true,
+        "html_sha256": true,
+        "canonical_text": true,
+        "text_character_counts": true,
+        "layout_checks": true
+      },
+      "pages_before": 3,
+      "pages_after": 3,
+      "before_text_sha256": "e986c5d879f9f64d3c341e69134edb8fbebc4335017da933d28671247edf2725",
+      "after_text_sha256": "e986c5d879f9f64d3c341e69134edb8fbebc4335017da933d28671247edf2725"
+    },
+    "pratama-106": {
+      "checks": {
+        "cells": true,
+        "result": true,
+        "identity": true,
+        "answers": true,
+        "html_sha256": true,
+        "canonical_text": true,
+        "text_character_counts": true,
+        "layout_checks": true
+      },
+      "pages_before": 3,
+      "pages_after": 3,
+      "before_text_sha256": "45640a48fe6381cf4d4bf2afcc015cd74c62f9bb40b0a557052d8740b0e50fa4",
+      "after_text_sha256": "45640a48fe6381cf4d4bf2afcc015cd74c62f9bb40b0a557052d8740b0e50fa4"
+    },
+    "pratama-114": {
+      "checks": {
+        "cells": true,
+        "result": true,
+        "identity": true,
+        "answers": true,
+        "html_sha256": true,
+        "canonical_text": true,
+        "text_character_counts": true,
+        "layout_checks": true
+      },
+      "pages_before": 3,
+      "pages_after": 3,
+      "before_text_sha256": "d3ae1c9de6f9ad46fee8b09dc0e0219107c51f568c17d4740ab86d49b20772a1",
+      "after_text_sha256": "d3ae1c9de6f9ad46fee8b09dc0e0219107c51f568c17d4740ab86d49b20772a1"
+    },
+    "pratama-140": {
+      "checks": {
+        "cells": true,
+        "result": true,
+        "identity": true,
+        "answers": true,
+        "html_sha256": true,
+        "canonical_text": true,
+        "text_character_counts": true,
+        "layout_checks": true
+      },
+      "pages_before": 3,
+      "pages_after": 3,
+      "before_text_sha256": "4cf0f80715bfa91b6af8be271f82d5ab9ad220a463bf4bcd2fbba5ecd2d49580",
+      "after_text_sha256": "4cf0f80715bfa91b6af8be271f82d5ab9ad220a463bf4bcd2fbba5ecd2d49580"
+    },
+    "pratama-long": {
+      "checks": {
+        "cells": true,
+        "result": true,
+        "identity": true,
+        "answers": true,
+        "html_sha256": true,
+        "canonical_text": true,
+        "text_character_counts": true,
+        "layout_checks": true
+      },
+      "pages_before": 4,
+      "pages_after": 4,
+      "before_text_sha256": "607c7b5625100ce3810f866b655a66da54e3879a7fed1ecd1c442698391addf0",
+      "after_text_sha256": "607c7b5625100ce3810f866b655a66da54e3879a7fed1ecd1c442698391addf0"
+    },
+    "pratama-blank-signatures": {
+      "checks": {
+        "cells": true,
+        "result": true,
+        "identity": true,
+        "answers": true,
+        "html_sha256": true,
+        "canonical_text": true,
+        "text_character_counts": true,
+        "layout_checks": true
+      },
+      "pages_before": 3,
+      "pages_after": 3,
+      "before_text_sha256": "0fb10eb07399da679a068ffa7eca2799aac3bb186ea6cc8e292869b0c89e3f1e",
+      "after_text_sha256": "0fb10eb07399da679a068ffa7eca2799aac3bb186ea6cc8e292869b0c89e3f1e"
+    },
+    "plkb-14": {
+      "checks": {
+        "cells": true,
+        "result": true,
+        "identity": true,
+        "answers": true,
+        "html_sha256": true,
+        "canonical_text": true,
+        "text_character_counts": true,
+        "layout_checks": true
+      },
+      "pages_before": 4,
+      "pages_after": 3,
+      "before_text_sha256": "6ea7f1afbe2f7611758873807cd1fb7a30845a03f7e753c1c46b203ecf9526a3",
+      "after_text_sha256": "6ea7f1afbe2f7611758873807cd1fb7a30845a03f7e753c1c46b203ecf9526a3"
+    },
+    "plkb-120": {
+      "checks": {
+        "cells": true,
+        "result": true,
+        "identity": true,
+        "answers": true,
+        "html_sha256": true,
+        "canonical_text": true,
+        "text_character_counts": true,
+        "layout_checks": true
+      },
+      "pages_before": 4,
+      "pages_after": 3,
+      "before_text_sha256": "47084c379c981ad4ba78e43062e5c2566d132a1d0b3c0f35868efeaee5e20eeb",
+      "after_text_sha256": "47084c379c981ad4ba78e43062e5c2566d132a1d0b3c0f35868efeaee5e20eeb"
+    },
+    "plkb-121": {
+      "checks": {
+        "cells": true,
+        "result": true,
+        "identity": true,
+        "answers": true,
+        "html_sha256": true,
+        "canonical_text": true,
+        "text_character_counts": true,
+        "layout_checks": true
+      },
+      "pages_before": 4,
+      "pages_after": 3,
+      "before_text_sha256": "22247ee58ad4be665ab2bd5e693205246317c6a63a751787bb2ca4aa7b6a7b7c",
+      "after_text_sha256": "22247ee58ad4be665ab2bd5e693205246317c6a63a751787bb2ca4aa7b6a7b7c"
+    },
+    "plkb-181": {
+      "checks": {
+        "cells": true,
+        "result": true,
+        "identity": true,
+        "answers": true,
+        "html_sha256": true,
+        "canonical_text": true,
+        "text_character_counts": true,
+        "layout_checks": true
+      },
+      "pages_before": 4,
+      "pages_after": 3,
+      "before_text_sha256": "c3087b2418767384be5a237c2174a95384a4a69a73b394657eab86219210663a",
+      "after_text_sha256": "c3087b2418767384be5a237c2174a95384a4a69a73b394657eab86219210663a"
+    },
+    "plkb-182": {
+      "checks": {
+        "cells": true,
+        "result": true,
+        "identity": true,
+        "answers": true,
+        "html_sha256": true,
+        "canonical_text": true,
+        "text_character_counts": true,
+        "layout_checks": true
+      },
+      "pages_before": 4,
+      "pages_after": 3,
+      "before_text_sha256": "bbe8caaafc44692122e84914f7d12722fd5fbc3db4cd87e11aa67b4f12700283",
+      "after_text_sha256": "bbe8caaafc44692122e84914f7d12722fd5fbc3db4cd87e11aa67b4f12700283"
+    },
+    "plkb-228": {
+      "checks": {
+        "cells": true,
+        "result": true,
+        "identity": true,
+        "answers": true,
+        "html_sha256": true,
+        "canonical_text": true,
+        "text_character_counts": true,
+        "layout_checks": true
+      },
+      "pages_before": 4,
+      "pages_after": 3,
+      "before_text_sha256": "11ec47f4a6d6124b714b25edd0466250c8493aa82c234238b649cbd3d713fea9",
+      "after_text_sha256": "11ec47f4a6d6124b714b25edd0466250c8493aa82c234238b649cbd3d713fea9"
+    },
+    "plkb-242": {
+      "checks": {
+        "cells": true,
+        "result": true,
+        "identity": true,
+        "answers": true,
+        "html_sha256": true,
+        "canonical_text": true,
+        "text_character_counts": true,
+        "layout_checks": true
+      },
+      "pages_before": 4,
+      "pages_after": 3,
+      "before_text_sha256": "c9d0558b9dd5a4b1a7f11f184ebf06dc596aae36fa40d0dfad0809bbf19792da",
+      "after_text_sha256": "c9d0558b9dd5a4b1a7f11f184ebf06dc596aae36fa40d0dfad0809bbf19792da"
+    },
+    "plkb-long": {
+      "checks": {
+        "cells": true,
+        "result": true,
+        "identity": true,
+        "answers": true,
+        "html_sha256": true,
+        "canonical_text": true,
+        "text_character_counts": true,
+        "layout_checks": true
+      },
+      "pages_before": 5,
+      "pages_after": 4,
+      "before_text_sha256": "e79538b15c6a232c977a640037472cd84e385c3dc48a6e245167744aea88d344",
+      "after_text_sha256": "e79538b15c6a232c977a640037472cd84e385c3dc48a6e245167744aea88d344"
+    },
+    "plkb-blank-signatures": {
+      "checks": {
+        "cells": true,
+        "result": true,
+        "identity": true,
+        "answers": true,
+        "html_sha256": true,
+        "canonical_text": true,
+        "text_character_counts": true,
+        "layout_checks": true
+      },
+      "pages_before": 4,
+      "pages_after": 3,
+      "before_text_sha256": "7ae9fefb2a69276b3cb350991eccd87468a6e154fff7dc5b87da4e58321b661a",
+      "after_text_sha256": "7ae9fefb2a69276b3cb350991eccd87468a6e154fff7dc5b87da4e58321b661a"
+    }
+  }
+}
