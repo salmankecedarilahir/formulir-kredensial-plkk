@@ -110,6 +110,31 @@ class CreationTests(PlkbBase):
 
 
 class WorkflowTests(PlkbBase):
+    def test_all_pdf_pages_are_monochrome(self):
+        from apps.export_pdf.tests.design_checks import assert_monochrome
+        record = self.draft()
+        self.client.post(reverse("plkb:formulir", args=[record.pk]), self.complete(record))
+        response = self.client.get(reverse("plkb:pdf", args=[record.pk]))
+        self.assertEqual(response.status_code, 200)
+        assert_monochrome(self, response.content)
+
+    def test_multipage_address_preserves_text_and_signatures_together(self):
+        record = self.draft()
+        data = {**self.complete(record), "alamat": "\n".join(f"Lokasi{n:03d} Sintetis" for n in range(95))}
+        response = self.client.post(reverse("plkb:formulir", args=[record.pk]), data)
+        self.assertEqual(response.status_code, 302)
+        before = KredensialPLKB.objects.values().get(pk=record.pk)
+        response = self.client.get(reverse("plkb:pdf", args=[record.pk]))
+        self.assertEqual(response.status_code, 200)
+        pages = [p.extract_text() for p in PdfReader(io.BytesIO(response.content)).pages]
+        for n in range(95):
+            self.assertIn(f"Lokasi{n:03d}", " ".join(pages))
+        signatures = [text for text in pages if "Pengesahan" in text]
+        self.assertEqual(len(signatures), 1)
+        for part in ("Tim Sintetis", "Kepala Sintetis", "Jabatan: Penilai", "Kepala"):
+            self.assertIn(part, signatures[0])
+        self.assertEqual(before, KredensialPLKB.objects.values().get(pk=record.pk))
+
     def test_categories_and_percentage_match_pdf_for_low_mid_high_answers(self):
         # Dynamic programming selects genuine source choices for each target, never a client-supplied score.
         possibilities = {0: {}}
