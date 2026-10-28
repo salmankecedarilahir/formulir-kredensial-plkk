@@ -135,6 +135,20 @@ class WorkflowTests(PlkbBase):
             self.assertIn(part, signatures[0])
         self.assertEqual(before, KredensialPLKB.objects.values().get(pk=record.pk))
 
+    def test_long_signatory_names_do_not_leave_source_notes_on_a_separate_page(self):
+        from apps.pratama.tests.test_pdf import IDENTITAS
+        record = self.draft()
+        data = {**self.complete(record), **IDENTITAS,
+                "alamat": " ".join(f"Lokasi{n:02d} & <b>Sintetis</b> é ñ —" for n in range(32)),
+                "tim_penilai": "Tim Penilai Sintetis " * 10, "kepala_kantor": "Kepala Sintetis " * 12}
+        self.assertEqual(self.client.post(reverse("plkb:formulir", args=[record.pk]), data).status_code, 302)
+        response = self.client.get(reverse("plkb:pdf", args=[record.pk]))
+        self.assertEqual(response.status_code, 200)
+        pages = [p.extract_text() for p in PdfReader(io.BytesIO(response.content)).pages]
+        signatures = next(text for text in pages if "Pengesahan" in text)
+        self.assertIn("Versi katalog", signatures)
+        self.assertIn("Rentang instruktur", signatures)
+
     def test_categories_and_percentage_match_pdf_for_low_mid_high_answers(self):
         # Dynamic programming selects genuine source choices for each target, never a client-supplied score.
         possibilities = {0: {}}
