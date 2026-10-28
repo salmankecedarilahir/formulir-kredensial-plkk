@@ -12,8 +12,12 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
+import types
+import uuid
 from unittest.mock import patch
 
 
@@ -83,6 +87,7 @@ def inspect_pdf(content, path):
                     outside.append(char)
             info["page_checks"].append(dict(page=index + 1, monochrome=bool(monochrome),
                                              chars_outside_page=len(outside), nonblank=len(texts[index].strip()) > 40,
+                                             render_sha256=hashlib.sha256(image.tobytes()).hexdigest(),
                                              a4_portrait=abs(page.get_width() - 595.28) < 1 and abs(page.get_height() - 841.89) < 1))
             textpage.close()
             bitmap.close()
@@ -101,7 +106,18 @@ def choices_for_total(catalogue, total):
     return {**{i["kode"]: i["pilihan"][-1]["kode"] for i in catalogue.LEGALITAS}, **possibilities[total]}
 
 
-def generate(output, phase):
+def original_generator(kind, ref):
+    """Load committed old generator in memory, leaving working-tree code untouched."""
+    path = f"apps/{kind}/pdf.py"
+    source = subprocess.check_output(["git", "show", f"{ref}:{path}"], cwd=ROOT)
+    module = types.ModuleType(f"apps.{kind}._audit_baseline")
+    module.__package__ = f"apps.{kind}"
+    module.__file__ = str(ROOT / path)
+    exec(compile(source, module.__file__, "exec"), module.__dict__)
+    return module
+
+
+def generate(output, phase, baseline_ref=None):
     from django.test import Client
     from django.urls import reverse
     from apps.faskes.models import Faskes, Wilayah, KantorCabang
@@ -113,6 +129,10 @@ def generate(output, phase):
     from apps.plkb import katalog as plkb, pdf as plkb_pdf, services as plkb_services
     from apps.plkb.models import KredensialPLKB
     from reportlab.platypus import Paragraph
+
+    if baseline_ref:
+        pratama_pdf = original_generator("pratama", baseline_ref)
+        plkb_pdf = original_generator("plkb", baseline_ref)
 
     directory = output / phase
     directory.mkdir(exist_ok=True)
@@ -144,8 +164,13 @@ def generate(output, phase):
                 state = lambda: (FormulirPratama.objects.values().get(kredensial=record),)
                 html_url = reverse("pratama:hasil", args=[record.pk])
             else:
-                record = KredensialPLKB.objects.create(wilayah=w, kantor=office, nama=f"PLKB SINTETIS {label}",
+                record = KredensialPLKB.objects.create(id=uuid.uuid5(uuid.NAMESPACE_URL, f"pdf-design-{label}"),
+                    wilayah=w, kantor=office, nama=f"PLKB SINTETIS {label}",
                     periode=2026, identitas=identity, jawaban=answers, selesai=True, revisi=1)
+                KredensialPLKB.objects.filter(pk=record.pk).update(
+                    created_at=datetime(2026, 10, 28, 0, 0, tzinfo=timezone.utc),
+                    updated_at=datetime(2026, 10, 28, 0, 0, tzinfo=timezone.utc))
+                record.refresh_from_db()
                 module, get_result = plkb_pdf, lambda: plkb_services.hasil(record)["hasil"]
                 state = lambda: (KredensialPLKB.objects.values().get(pk=record.pk),)
                 html_url = reverse("plkb:hasil", args=[record.pk])
@@ -177,7 +202,11 @@ def generate(output, phase):
     rs_hashes = {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest() for path in rs_files}
     if phase == "before":
         inspect_pdf(rs_files[0].read_bytes(), directory / "rs-reference.pdf")
-    report = dict(cases=cases, rs_hashes=rs_hashes)
+    from apps.export_pdf import overlay
+    from apps.export_pdf.tests.test_overlay import isian_contoh
+    rs = inspect_pdf(overlay.buat_pdf(rs_files[0].read_bytes(), isian_contoh(),
+                     footer="RS SINTETIS Halaman {halaman}/{jumlah}").data, directory / "rs-output.pdf")
+    report = dict(cases=cases, rs_hashes=rs_hashes, rs_output=rs)
     (directory / "report.json").write_text(json.dumps(report, indent=2, default=str, ensure_ascii=False), encoding="utf-8")
     return report
 
@@ -185,6 +214,7 @@ def generate(output, phase):
 def compare(before, after):
     checks = {}
     assert before["rs_hashes"] == after["rs_hashes"], "RS implementation or template changed"
+    assert before["rs_output"] == after["rs_output"], "RS rendered output changed"
     for key, new in after["cases"].items():
         old = before["cases"][key]
         same = {field: old[field] == new[field] for field in ("cells", "result", "identity", "answers", "html_sha256", "canonical_text")}
@@ -198,17 +228,41 @@ def compare(before, after):
     return dict(status="PASS", rs_unchanged=True, cases=checks)
 
 
+def publish(output, destination):
+    """Publish only synthetic evidence, never scratch databases or environment files."""
+    if not destination.is_dir():
+        raise RuntimeError("Publish destination must already exist")
+    shutil.copy2(output / "comparison.json", destination / "comparison.json")
+    for phase in ("before", "after"):
+        folder = destination / phase
+        folder.mkdir(exist_ok=True)
+        shutil.copy2(output / phase / "report.json", folder / "report.json")
+        for case in ("pratama-114", "plkb-228", "pratama-long", "plkb-long"):
+            shutil.copy2(output / phase / f"{case}.pdf", folder / f"{case}.pdf")
+            if phase == "after":
+                report = json.loads((folder / "report.json").read_text(encoding="utf-8"))
+                for number in range(1, report["cases"][case]["pages"] + 1):
+                    filename = f"{case}-{number:02d}.png"
+                    shutil.copy2(output / phase / filename, folder / filename)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("phase", choices=["before", "after"])
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--baseline-ref", help="Commit containing the original generators (before phase only)")
+    parser.add_argument("--publish", type=Path, help="Existing directory for synthetic review evidence (after only)")
     args = parser.parse_args()
+    if (args.phase == "after" and args.baseline_ref) or (args.phase == "before" and args.publish):
+        parser.error("--baseline-ref is for before only; --publish is for after only")
     bootstrap(args.output)
-    report = generate(args.output, args.phase)
+    report = generate(args.output, args.phase, args.baseline_ref)
     if args.phase == "after":
         baseline = json.loads((args.output / "before/report.json").read_text(encoding="utf-8"))
-        comparison = compare(baseline, report)
+        comparison = compare(baseline, json.loads(json.dumps(report, default=str)))
         (args.output / "comparison.json").write_text(json.dumps(comparison, indent=2), encoding="utf-8")
+        if args.publish:
+            publish(args.output, args.publish)
         print("PASS: all PDF text, cells, answers, identities, scores, HTML and RS hashes identical")
 
 
