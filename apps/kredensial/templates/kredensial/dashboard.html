@@ -74,4 +74,5 @@
     <p class="muted">{% if per_browser %}Belum ada kredensial yang Anda buat.{% else %}Belum ada kredensial.{% endif %}</p>
   {% endif %}
 </section>
+{% if nav_plkb %}{% include "plkb/_dashboard.html" %}{% endif %}
 {% endblock %}

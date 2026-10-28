@@ -1,0 +1,8 @@
+<section class="card"><h2>{% if per_browser %}Kredensial PLKB Saya{% else %}Kredensial PLKB{% endif %}</h2>
+{% if plkb_halaman %}<div class="table-wrap"><table class="table table--stack"><thead><tr><th>Nama PLKB</th><th>Kanwil</th><th>Kantor Cabang</th><th>Periode</th><th>Status</th></tr></thead><tbody>
+{% for record in plkb_halaman %}<tr><td data-label="Nama PLKB"><a href="{% url 'plkb:hasil' record.pk %}">{{ record.nama }}</a> <span class="badge">PLKB</span></td><td data-label="Kanwil">{{ record.wilayah_snapshot }}</td><td data-label="Kantor Cabang">{{ record.kantor_snapshot }}</td><td data-label="Periode">{{ record.periode }}</td><td data-label="Status"><span class="badge badge--{{ record.status|lower }}">{{ record.get_status_display }}</span></td></tr>{% endfor %}
+</tbody></table></div>
+{% if plkb_halaman.paginator.num_pages > 1 %}<nav class="form-actions form-actions--split" aria-label="Halaman kredensial PLKB">
+{% if plkb_halaman.has_previous %}<a href="?plkb_page={{ plkb_halaman.previous_page_number }}">Sebelumnya</a>{% endif %}<span>Halaman {{ plkb_halaman.number }} dari {{ plkb_halaman.paginator.num_pages }}</span>{% if plkb_halaman.has_next %}<a href="?plkb_page={{ plkb_halaman.next_page_number }}">Berikutnya</a>{% endif %}</nav>{% endif %}
+{% else %}<p class="muted">Belum ada kredensial PLKB{% if per_browser %} yang Anda buat{% endif %}.</p>{% endif %}
+</section>

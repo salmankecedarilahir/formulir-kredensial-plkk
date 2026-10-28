@@ -1,0 +1,104 @@
+from django.conf import settings
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import IntegrityError, transaction
+
+from apps.accounts.aktor import aktor_untuk
+from apps.faskes.models import KantorCabang, Wilayah
+from apps.kredensial import pemilik
+from . import katalog
+from .forms import FormulirPLKBForm
+from .models import KredensialPLKB
+from .scoring import hitung
+from .validators import kunci_nama
+
+
+class DuplikatPLKB(Exception):
+    pass
+
+
+def aktif():
+    return bool(settings.PLKB_AKTIF)
+
+
+def terlihat(request):
+    qs = KredensialPLKB.objects.all()
+    return pemilik.milik(qs, request) if pemilik.fitur_aktif() else qs
+
+
+def dashboard(request):
+    from django.core.paginator import Paginator
+    from django.db.models import Count, Q
+
+    qs = terlihat(request)
+    counts = qs.aggregate(
+        DRAFT=Count("pk", filter=Q(revisi=0, selesai=False)),
+        IN_PROGRESS=Count("pk", filter=Q(revisi__gt=0, selesai=False)),
+        READY_FOR_EXPORT=Count("pk", filter=Q(selesai=True)),
+    )
+    return Paginator(qs, 25).get_page(request.GET.get("plkb_page")), counts
+
+
+@transaction.atomic
+def buat(*, data, request):
+    if not aktif():
+        raise PermissionDenied("Pembuatan PLKB tidak aktif.")
+    # Lock the existing office; never insert into Wilayah, KantorCabang, Faskes or Kredensial.
+    kantor = KantorCabang.objects.select_for_update().get(
+        pk=data["kantor"].pk, wilayah=data["wilayah"], wilayah__in=Wilayah.objects.pilihan())
+    key = dict(kantor=kantor, nama_kunci=kunci_nama(data["nama"]), periode=data["periode"])
+    if KredensialPLKB.objects.filter(**key).exists():
+        raise DuplikatPLKB
+    record = KredensialPLKB(wilayah=data["wilayah"], kantor=kantor, nama=data["nama"],
+                            nama_kunci=key["nama_kunci"], periode=data["periode"],
+                            wilayah_snapshot=data["wilayah"].nama, kantor_snapshot=kantor.nama,
+                            dibuat_oleh=aktor_untuk(request),
+                            pemilik_browser=pemilik.pastikan_pemilik(request) if pemilik.fitur_aktif() else None)
+    record.full_clean(validate_unique=False, validate_constraints=False)
+    try:
+        with transaction.atomic():
+            record.save()
+    except IntegrityError:
+        if KredensialPLKB.objects.filter(**key).exists():
+            raise DuplikatPLKB from None
+        raise
+    return record
+
+
+@transaction.atomic
+def simpan(*, pk, data, request, lengkap):
+    if not aktif():
+        raise PermissionDenied("Pengisian PLKB tidak aktif.")
+    record = terlihat(request).select_for_update().get(pk=pk)
+    if record.versi_katalog != katalog.VERSI:
+        raise ValidationError("Versi katalog PLKB berbeda.")
+    form = FormulirPLKBForm(data, record=record, lengkap=lengkap)
+    if not form.is_valid():
+        return record, form, False, False
+    if form.cleaned_data["revisi"] != record.revisi:
+        form.add_error(None, "Data telah disimpan pada tab lain. Muat ulang sebelum mengubah jawaban.")
+        return record, form, False, True
+    record.identitas, record.jawaban = form.data_simpan()
+    record.selesai = lengkap
+    record.revisi += 1
+    record.disimpan_oleh = aktor_untuk(request)
+    record.full_clean()
+    record.save(update_fields=["identitas", "jawaban", "selesai", "revisi", "disimpan_oleh", "updated_at"])
+    return record, form, True, False
+
+
+def hasil(record):
+    if record.versi_katalog != katalog.VERSI:
+        raise ValidationError("Versi katalog PLKB berbeda; hasil tidak dinilai ulang otomatis.")
+    sections = []
+    for title, items in [("A. ASPEK LEGALITAS", katalog.LEGALITAS), *[(a["label"], a["items"]) for a in katalog.ASPEK]]:
+        rows = []
+        for item in items:
+            option = next((p for p in item["pilihan"] if p["kode"] == record.jawaban.get(item["kode"])), None)
+            rows.append(dict(label=item["label"], kelompok=item.get("kelompok", ""), cell=item["cell"],
+                             jawaban=option["label"] if option else "Belum dijawab", skor=option.get("skor") if option else None))
+        sections.append((title, rows))
+    return dict(record=record, hasil=hitung(record.jawaban), bagian=sections,
+                identitas=[(i["label"], record.identitas.get(i["kode"], "")) for i in katalog.IDENTITAS[:6]],
+                pemilik=[(i["label"], record.identitas.get(i["kode"], "")) for i in katalog.IDENTITAS[6:]],
+                pengesahan=[(i["label"], record.identitas.get(i["kode"], "")) for i in katalog.PENGESAHAN],
+                bisa_edit=aktif(), versi_katalog=record.versi_katalog)
