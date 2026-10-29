@@ -22,7 +22,7 @@ class BerjenjangBase(TestCase):
         cls.url = reverse("kredensial:baru")
 
     def kirim(self, **ubah):
-        data = {"wilayah": self.dki.pk, "kantor": self.pusat.pk, "faskes": self.alfa.pk, "kode_faskes": "FJ09190104693", "periode": 2026}
+        data = {"wilayah": self.dki.pk, "kantor": self.pusat.pk, "faskes": self.alfa.pk, "kode_faskes": "FJ09190104693", "periode": 2027}
         data.update(ubah)
         return self.client.post(self.url, {k: v for k, v in data.items() if v is not None})
 

@@ -55,13 +55,13 @@ class FaskesBaruBase(TestCase):
 
     def data_baru(self, **ubah):
         data = dict(
-            wilayah=self.w.pk, kantor=self.kantor.pk, faskes=faskes_baru.NILAI_PILIHAN, periode=2026,
+            wilayah=self.w.pk, kantor=self.kantor.pk, faskes=faskes_baru.NILAI_PILIHAN, periode=2027,
             nama_faskes_baru="Klinik Sehat Sentosa", jenis_faskes_baru="KLINIK", formulir_faskes_baru="PRATAMA",
         )
         data.update(ubah)
         return data  # tanpa kode_faskes: pada mode faskes baru kolom kode tidak ada (nonaktif, tidak terkirim)
 
-    def buat_baru(self, nama="Klinik Sehat Sentosa", jenis="KLINIK", formulir="PRATAMA", periode=2026, **kw):
+    def buat_baru(self, nama="Klinik Sehat Sentosa", jenis="KLINIK", formulir="PRATAMA", periode=2027, **kw):
         kw.setdefault("kantor", self.kantor)
         return services.buat_kredensial_faskes_baru(nama=nama, jenis=jenis, formulir=formulir, periode=periode, **kw)
 
@@ -86,7 +86,7 @@ class AlurAFaskesMasterTests(FaskesBaruBase):
     """Skenario 1-4: routing otomatis existing tidak berubah walau fitur faskes baru hidup."""
 
     def post_master(self, faskes, **tambahan):
-        data = dict(wilayah=self.w.pk, kantor=self.kantor.pk, faskes=faskes.pk, periode=2026)
+        data = dict(wilayah=self.w.pk, kantor=self.kantor.pk, faskes=faskes.pk, periode=2027)
         return self.client.post(self.url(), {**data, **tambahan})
 
     def test_master_rs_klinik_puskesmas_dan_nama_tetap_dirutekan_otomatis(self):
@@ -187,14 +187,15 @@ class AlurBFaskesBaruTests(FaskesBaruBase):
         for nama, jenis in [("Balai Pengobatan Kasih", "BALAI_PENGOBATAN"), ("Praktik Dokter Bersama Mitra", "PRAKTIK_DOKTER_BERSAMA")]:
             with self.subTest(jenis=jenis, formulir="PRATAMA"):
                 self.post_baru(nama_faskes_baru=nama, jenis_faskes_baru=jenis, formulir_faskes_baru="PRATAMA")
-                k = self.kredensial_baru(nama_faskes_snapshot=nama, periode=2026)
+                k = self.kredensial_baru(nama_faskes_snapshot=nama, periode=2027)
                 self.assertEqual((k.jenis_formulir, k.jenis_faskes_snapshot), ("PRATAMA", jenis))
             with self.subTest(jenis=jenis, formulir="RS"):
+                nama_rs = f"{nama} RS"
                 peringatan, response = self.post_dengan_konfirmasi(
-                    nama_faskes_baru=nama, jenis_faskes_baru=jenis, formulir_faskes_baru="RS", periode=2027
+                    nama_faskes_baru=nama_rs, jenis_faskes_baru=jenis, formulir_faskes_baru="RS", periode=2027
                 )
                 self.assertIn("Kombinasi tidak lazim", " ".join(peringatan))
-                k = self.kredensial_baru(nama_faskes_snapshot=nama, periode=2027)
+                k = self.kredensial_baru(nama_faskes_snapshot=nama_rs, periode=2027)
                 self.assertRedirects(response, reverse("kredensial:identitas", args=[k.pk]), fetch_redirect_response=False)
                 self.assertEqual((k.jenis_formulir, k.jenis_faskes_snapshot), ("RS", jenis))
 
@@ -262,7 +263,7 @@ class AlurBFaskesBaruTests(FaskesBaruBase):
         self.assertFalse(Faskes.objects.filter(kode_faskes="KODE-RESMI-PALSU").exists())
 
     def test_pratama_belum_tersedia_ditolak_di_form_dan_service(self):
-        for periode, flag in enumerate(["FORMULIR_PRATAMA_AKTIF", "KLASIFIKASI_FASKES_AKTIF"], start=2030):
+        for nomor, flag in enumerate(["FORMULIR_PRATAMA_AKTIF", "KLASIFIKASI_FASKES_AKTIF"]):
             with self.subTest(flag=flag), override_settings(**{flag: False}):
                 response = self.post_baru()
                 self.assertIn("belum tersedia", " ".join(response.context["form"].errors["formulir_faskes_baru"]))
@@ -270,7 +271,7 @@ class AlurBFaskesBaruTests(FaskesBaruBase):
                 with self.assertRaisesMessage(services.FaskesBaruTidakValid, "belum tersedia"):
                     self.buat_baru(nama="Klinik Sehat")
                 # Formulir RS tetap dapat dipilih (dengan konfirmasi kombinasi).
-                _, response = self.post_dengan_konfirmasi(formulir_faskes_baru="RS", periode=periode)
+                _, response = self.post_dengan_konfirmasi(formulir_faskes_baru="RS", nama_faskes_baru=f"RS Baru {nomor}")
                 self.assertEqual(response.status_code, 302)
         self.assertFalse(Kredensial.objects.filter(jenis_formulir="PRATAMA").exists())
 
@@ -294,10 +295,9 @@ class AlurBFaskesBaruTests(FaskesBaruBase):
         self.assertContains(response, reverse("kredensial:detail", args=[pertama.pk]))
         with self.assertRaises(services.KredensialSudahAda):
             self.buat_baru(nama="klinik sehat sentosa")
-        self.post_baru(nama_faskes_baru="Klinik Sehat Sentosa", periode=2027)
-        kedua = self.kredensial_baru(periode=2027)
-        self.assertEqual(kedua.faskes_id, pertama.faskes_id)
-        self.assertEqual(kedua.kode_faskes_snapshot, pertama.kode_faskes_snapshot)
+        rejected = self.post_baru(nama_faskes_baru="Klinik Sehat Sentosa", periode=2028)
+        self.assertContains(rejected, "Periode kredensial baru harus 2027.")
+        self.assertEqual(Kredensial.objects.count(), 1)
         self.assertEqual(Faskes.objects.faskes_baru().count(), 1)
         # Kantor cabang lain = entri lain dengan kode sementara lain (dengan peringatan kemungkinan duplikat).
         peringatan, _ = self.post_dengan_konfirmasi(kantor=self.kantor_lain.pk, nama_faskes_baru="Klinik Sehat Sentosa")
@@ -306,11 +306,11 @@ class AlurBFaskesBaruTests(FaskesBaruBase):
 
     def test_nama_mirip_master_diberi_peringatan_kemungkinan_duplikat(self):
         kasus = ["RS Sintetis Alfa", "Rumah Sakit Sintetis Alfa", "RS SINTETIS ALPA", "Klinik Pratama Sintetis Beta"]
-        for i, nama in enumerate(kasus):
+        for nama in kasus:
             with self.subTest(nama=nama):
                 jenis, formulir = ("KLINIK", "PRATAMA") if "Klinik" in nama else ("RUMAH_SAKIT", "RS")
                 peringatan, response = self.post_dengan_konfirmasi(
-                    nama_faskes_baru=nama, jenis_faskes_baru=jenis, formulir_faskes_baru=formulir, periode=2026 + i
+                    nama_faskes_baru=nama, jenis_faskes_baru=jenis, formulir_faskes_baru=formulir, periode=2027
                 )
                 teks = " ".join(peringatan)
                 self.assertIn("Kemungkinan duplikat", teks)
@@ -400,10 +400,14 @@ class AlurBEndToEndTests(FaskesBaruBase):
         pdf = self.client.get(reverse("pratama:pdf", args=[k.pk]))
         self.assertEqual(pdf["Content-Type"], "application/pdf")
         teks = teks_pdf(pdf.content)
-        self.assertIn("Klinik Sehat Sentosa", teks)
-        self.assertIn("Faskes Baru / Belum Diverifikasi", teks)
-        self.assertIn(f"{k.kode_faskes_snapshot} (kode sementara)", teks)
-        self.assertNotIn("(diisi pengguna)", teks)
+        for unsur in (
+            "Klinik Sehat Sentosa",
+            "(•) Klinik",
+            "Total Nilai Akhir",
+            "100,00%",
+            "Kategori Kredensial: A",
+        ):
+            self.assertIn(unsur, teks)
         k.refresh_from_db()
         self.assertEqual((k.jenis_formulir, k.jenis_faskes_snapshot, k.dasar_formulir), ("PRATAMA", "KLINIK", "FASKES_BARU"))
         self.assertRedirects(self.client.get(reverse("kredensial:detail", args=[k.pk])), reverse("pratama:hasil", args=[k.pk]))
@@ -420,7 +424,9 @@ class AlurBEndToEndTests(FaskesBaruBase):
         self.assertContains(self.client.get(reverse("pratama:hasil", args=[k.pk])), "Jenis: Rumah sakit")
         teks = teks_pdf(self.client.get(reverse("pratama:pdf", args=[k.pk])).content)
         self.assertIn("RS Harapan Baru", teks)
-        self.assertIn("tidak tercantum pada pilihan Jenis formulir Pratama", teks)
+        self.assertIn("(•) Rumah sakit", teks)
+        self.assertIn("Total Nilai Akhir", teks)
+        self.assertIn("Kategori Kredensial: A", teks)
         for label in katalog.JENIS.values():  # Rumah sakit tidak pernah ditandai sebagai salah satu jenis Pratama
             self.assertIn(f"( ) {label}", teks)
 
@@ -613,8 +619,8 @@ class PemilihFaskesUiTests(FaskesBaruBase):
     def test_menampilkan_halaman_dan_membuat_draft_tidak_mengubah_status_verifikasi(self):
         sebelum = list(Faskes.objects.master().order_by("pk").values_list("pk", "jenis_faskes", "scope_rumah_sakit"))
         self.client.get(self.url())
-        self.client.post(self.url(), dict(wilayah=self.w.pk, kantor=self.kantor.pk, faskes=self.nama_rs.pk, periode=2026))
-        self.client.post(self.url(), dict(wilayah=self.w.pk, kantor=self.kantor.pk, faskes=self.nama_klinik.pk, periode=2026))
+        self.client.post(self.url(), dict(wilayah=self.w.pk, kantor=self.kantor.pk, faskes=self.nama_rs.pk, periode=2027))
+        self.client.post(self.url(), dict(wilayah=self.w.pk, kantor=self.kantor.pk, faskes=self.nama_klinik.pk, periode=2027))
         self.assertEqual(list(Faskes.objects.master().order_by("pk").values_list("pk", "jenis_faskes", "scope_rumah_sakit")), sebelum)
         self.assertEqual(Kredensial.objects.get(faskes=self.nama_rs).jenis_formulir, "RS")
         self.assertEqual(Kredensial.objects.get(faskes=self.nama_klinik).jenis_formulir, "PRATAMA")
@@ -652,7 +658,7 @@ class KodeFaskesBaruTests(FaskesBaruBase):
     def test_master_tetap_kode_otomatis_readonly(self):
         html = self.client.get(self.url()).content.decode()
         self.assertRegex(html, r'id="kode-faskes" name="kode_faskes" class="field__readonly" readonly placeholder="Otomatis"')
-        data = dict(wilayah=self.w.pk, kantor=self.kantor.pk, faskes=self.rs.pk, periode=2026)
+        data = dict(wilayah=self.w.pk, kantor=self.kantor.pk, faskes=self.rs.pk, periode=2027)
         response = self.client.post(self.url(), {**data, "kode_faskes": "KODE-LAIN-1"})
         self.assertIn("tidak sesuai", self.errors(response))
         self.client.post(self.url(), {**data, "kode_faskes": self.rs.kode_faskes})

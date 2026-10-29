@@ -10,6 +10,7 @@ from apps.faskes.models import AWALAN_KODE_FASKES_BARU, Faskes
 
 PERIODE_MIN = 2000
 PERIODE_MAX = 2100
+PERIODE_KREDENSIAL_BARU = 2027
 
 
 class StatusKredensial(models.TextChoices):

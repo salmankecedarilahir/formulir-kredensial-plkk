@@ -5,7 +5,6 @@ from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase, override_settings
 from django.urls import reverse
-from django.utils import timezone
 
 from apps.accounts.aktor import get_system_actor
 from apps.faskes.models import Faskes, ScopeRumahSakit, Wilayah
@@ -187,7 +186,9 @@ class KredensialBaruViewTests(DataUjiMixin, TestCase):
         self.assertContains(response, "readonly")
         # Kode readonly dikirim hanya untuk diverifikasi server (harus sama dengan kode faskes terpilih).
         self.assertContains(response, 'name="kode_faskes"')
-        self.assertEqual(response.context["form"]["periode"].value(), timezone.localdate().year)
+        self.assertEqual(response.context["form"]["periode"].value(), 2027)
+        self.assertContains(response, 'name="periode"')
+        self.assertContains(response, "readonly")
 
     def test_nama_faskes_ganda_dibedakan_dengan_kode(self):
         self.buat_faskes("K002", "RS Alfa")
@@ -226,13 +227,13 @@ class KredensialBaruViewTests(DataUjiMixin, TestCase):
     def test_submit_membuat_kredensial_draft(self):
         # Alur Tahap 2: setelah Buat Draft pengguna diarahkan ke halaman Identitas (sebelumnya ke detail).
         response = self.client.post(
-            self.url, {"wilayah": self.jakarta.pk, "kantor": self.kantor.pk, "faskes": self.faskes.pk, "kode_faskes": "K001", "periode": 2026}
+            self.url, {"wilayah": self.jakarta.pk, "kantor": self.kantor.pk, "faskes": self.faskes.pk, "kode_faskes": "K001", "periode": 2027}
         )
 
         kredensial = Kredensial.objects.get()
         self.assertRedirects(response, reverse("kredensial:identitas", args=[kredensial.pk]))
         self.assertEqual(kredensial.faskes, self.faskes)
-        self.assertEqual(kredensial.periode, 2026)
+        self.assertEqual(kredensial.periode, 2027)
         self.assertEqual(kredensial.status, StatusKredensial.DRAFT)
         self.assertEqual(kredensial.dibuat_oleh, self.admin)
         self.assertTrue(IdentitasPLKK.objects.filter(kredensial=kredensial).exists())
@@ -243,7 +244,7 @@ class KredensialBaruViewTests(DataUjiMixin, TestCase):
         faskes_lain = self.buat_faskes("K900", "RS Luar", wilayah=lain)
 
         response = self.client.post(
-            self.url, {"wilayah": self.jakarta.pk, "kantor": self.kantor.pk, "faskes": faskes_lain.pk, "periode": 2026}
+            self.url, {"wilayah": self.jakarta.pk, "kantor": self.kantor.pk, "faskes": faskes_lain.pk, "periode": 2027}
         )
 
         self.assertEqual(response.status_code, 200)
@@ -258,16 +259,29 @@ class KredensialBaruViewTests(DataUjiMixin, TestCase):
         self.assertFalse(Kredensial.objects.exists())
 
     def test_faskes_dan_periode_yang_sudah_ada_ditolak_dengan_tautan_ke_kredensial_lama(self):
-        ada = self.buat_kredensial(periode=2026)
+        ada = self.buat_kredensial(periode=2027)
 
         response = self.client.post(
-            self.url, {"wilayah": self.jakarta.pk, "kantor": self.kantor.pk, "faskes": self.faskes.pk, "periode": 2026}
+            self.url, {"wilayah": self.jakarta.pk, "kantor": self.kantor.pk, "faskes": self.faskes.pk, "periode": 2027}
         )
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "sudah ada (versi 1)")
         self.assertContains(response, reverse("kredensial:detail", args=[ada.pk]))
         self.assertEqual(Kredensial.objects.count(), 1)  # tidak ada revisi otomatis
+
+    def test_kredensial_historis_tidak_menghalangi_dan_tidak_diubah_saat_membuat_2027(self):
+        historis = Kredensial.objects.create(faskes=self.faskes, periode=2026, dibuat_oleh=self.admin)
+
+        response = self.client.post(
+            self.url, {"wilayah": self.jakarta.pk, "kantor": self.kantor.pk, "faskes": self.faskes.pk, "periode": 2027}
+        )
+
+        draft_baru = Kredensial.objects.get(periode=2027)
+        historis.refresh_from_db()
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(historis.periode, 2026)
+        self.assertEqual(draft_baru.periode, 2027)
 
     def test_detail_menampilkan_kode_dari_master_faskes(self):
         # Dibuat langsung (tanpa baris identitas) untuk memastikan detail tetap tampil.

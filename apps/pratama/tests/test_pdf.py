@@ -39,7 +39,7 @@ class PdfPratamaTests(TestCase):
         """Halaman Buat Draft existing -> formulir Pratama -> simpan lengkap -> hasil -> PDF."""
         f = self.fs[jenis]
         r = self.client.post(reverse("kredensial:baru"), dict(wilayah=self.w.pk, kantor=self.kantor.pk, faskes=f.pk,
-                                                              periode=2026, jenis_formulir="RS", jenis="RUMAH_SAKIT"))
+                                                              periode=2027, jenis_formulir="RS", jenis="RUMAH_SAKIT"))
         k = Kredensial.objects.get(faskes=f)
         self.assertRedirects(r, reverse("pratama:formulir", args=[k.pk]))
         return k
@@ -108,7 +108,7 @@ class PdfPratamaTests(TestCase):
             k = self.alur_dari_halaman_buat_draft(jenis)
             self.assertEqual(k.jenis_formulir, "PRATAMA")
         f = self.fs["RUMAH_SAKIT"]
-        r = self.client.post(reverse("kredensial:baru"), dict(wilayah=self.w.pk, kantor=self.kantor.pk, faskes=f.pk, periode=2026))
+        r = self.client.post(reverse("kredensial:baru"), dict(wilayah=self.w.pk, kantor=self.kantor.pk, faskes=f.pk, periode=2027))
         rs = Kredensial.objects.get(faskes=f)
         self.assertRedirects(r, reverse("kredensial:identitas", args=[rs.pk]))
         self.assertEqual(self.client.get(reverse("pratama:pdf", args=[rs.pk])).status_code, 404)

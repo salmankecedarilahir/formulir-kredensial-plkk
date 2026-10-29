@@ -1,8 +1,7 @@
 from django import forms
-from django.utils import timezone
 
 from apps.faskes.models import KantorCabang, Wilayah
-from apps.kredensial.models import PERIODE_MAX, PERIODE_MIN, validasi_mengandung_angka
+from apps.kredensial.models import PERIODE_KREDENSIAL_BARU, PERIODE_MAX, PERIODE_MIN, validasi_mengandung_angka
 from . import katalog
 from .validators import nama_bersih, teks_aman
 
@@ -14,11 +13,17 @@ class BuatPLKBForm(forms.Form):
                                     error_messages={"invalid_choice": "Kantor Cabang tidak berada pada Kanwil yang dipilih."})
     nama = forms.CharField(label="Nama PLKB / Faskes", max_length=255, min_length=3,
                            widget=forms.TextInput(attrs={"autocomplete": "organization"}))
-    periode = forms.IntegerField(label="Periode (Tahun)", min_value=PERIODE_MIN, max_value=PERIODE_MAX)
+    periode = forms.IntegerField(label="Periode (Tahun)", min_value=PERIODE_MIN, max_value=PERIODE_MAX,
+                                 widget=forms.NumberInput(attrs={"readonly": True}))
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["periode"].initial = timezone.localdate().year
+        self._submitted_periode = None
+        if self.is_bound:
+            self._submitted_periode = self.data.get(self.add_prefix("periode"))
+            self.data = self.data.copy()
+            self.data[self.add_prefix("periode")] = str(PERIODE_KREDENSIAL_BARU)
+        self.fields["periode"].initial = PERIODE_KREDENSIAL_BARU
         raw = self.data.get("wilayah") if self.is_bound else self.initial.get("wilayah")
         try:
             pk = int(raw)
@@ -34,6 +39,8 @@ class BuatPLKBForm(forms.Form):
 
     def clean(self):
         data = super().clean()
+        if self._submitted_periode not in (None, str(PERIODE_KREDENSIAL_BARU), PERIODE_KREDENSIAL_BARU):
+            self.add_error("periode", f"Periode kredensial baru harus {PERIODE_KREDENSIAL_BARU}.")
         if data.get("kantor") and data["kantor"].wilayah_id != getattr(data.get("wilayah"), "pk", None):
             self.add_error("kantor", "Kantor Cabang tidak berada pada Kanwil yang dipilih.")
         return data

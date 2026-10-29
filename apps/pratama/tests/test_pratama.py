@@ -141,7 +141,7 @@ class AlurTests(TestCase):
             with self.subTest(jenis=jenis):
                 f = self.fs[jenis]
                 response = self.client.post(reverse("kredensial:baru"),
-                    dict(wilayah=self.w.pk, kantor=self.kantor.pk, faskes=f.pk, periode=2026,
+                    dict(wilayah=self.w.pk, kantor=self.kantor.pk, faskes=f.pk, periode=2027,
                          jenis_formulir="RS", jenis="RUMAH_SAKIT"))
                 k = Kredensial.objects.get(faskes=f)
                 target = "kredensial:identitas" if jenis == "RUMAH_SAKIT" else "pratama:formulir"
@@ -161,7 +161,7 @@ class AlurTests(TestCase):
     def test_direct_post_belum_diverifikasi_ditolak(self):
         f = self.fs["BELUM_DIVERIFIKASI"]
         response = self.client.post(reverse("kredensial:baru"),
-            dict(wilayah=self.w.pk, kantor=self.kantor.pk, faskes=f.pk, periode=2026))
+            dict(wilayah=self.w.pk, kantor=self.kantor.pk, faskes=f.pk, periode=2027))
         self.assertContains(response, "belum diverifikasi")
         self.assertFalse(Kredensial.objects.exists())
 

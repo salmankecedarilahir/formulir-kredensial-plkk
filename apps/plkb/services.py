@@ -5,6 +5,7 @@ from django.db import IntegrityError, transaction
 from apps.accounts.aktor import aktor_untuk
 from apps.faskes.models import KantorCabang, Wilayah
 from apps.kredensial import pemilik
+from apps.kredensial.models import PERIODE_KREDENSIAL_BARU
 from . import katalog
 from .forms import FormulirPLKBForm
 from .models import KredensialPLKB
@@ -42,6 +43,8 @@ def dashboard(request):
 def buat(*, data, request):
     if not aktif():
         raise PermissionDenied("Pembuatan PLKB tidak aktif.")
+    if data.get("periode") != PERIODE_KREDENSIAL_BARU:
+        raise ValidationError({"periode": f"Periode kredensial baru harus {PERIODE_KREDENSIAL_BARU}."})
     # Lock the existing office; never insert into Wilayah, KantorCabang, Faskes or Kredensial.
     kantor = KantorCabang.objects.select_for_update().get(
         pk=data["kantor"].pk, wilayah=data["wilayah"], wilayah__in=Wilayah.objects.pilihan())

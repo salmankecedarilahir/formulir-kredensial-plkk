@@ -2,13 +2,13 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.forms.models import ModelChoiceIterator
 from django.urls import reverse
-from django.utils import timezone
 
 from apps.faskes import faskes_baru, klasifikasi
 from apps.faskes.models import Faskes, KantorCabang, Wilayah, nama_faskes_ganda
 
 from . import legalitas
 from .models import (
+    PERIODE_KREDENSIAL_BARU,
     PERIODE_MAX,
     PERIODE_MIN,
     AspekLegalitas,
@@ -128,6 +128,7 @@ class KredensialBaruForm(forms.Form):
         label="Periode (Tahun)",
         min_value=PERIODE_MIN,
         max_value=PERIODE_MAX,
+        widget=forms.NumberInput(attrs={"readonly": True}),
     )
 
     # ALUR B (faskes baru). Pilihan memakai CharField + RadioSelect: nilainya divalidasi di clean HANYA pada ALUR B,
@@ -153,9 +154,14 @@ class KredensialBaruForm(forms.Form):
 
     def __init__(self, *args, boleh_klasifikasi=False, **kwargs):
         super().__init__(*args, **kwargs)
+        self._submitted_periode = None
+        if self.is_bound:
+            self._submitted_periode = self.data.get(self.add_prefix("periode"))
+            self.data = self.data.copy()
+            self.data[self.add_prefix("periode")] = str(PERIODE_KREDENSIAL_BARU)
         self.fields["faskes"].widget.boleh_klasifikasi = boleh_klasifikasi
         self.fields["faskes"].izinkan_faskes_baru = faskes_baru.fitur_aktif()
-        self.fields["periode"].initial = timezone.localdate().year
+        self.fields["periode"].initial = PERIODE_KREDENSIAL_BARU
         if not faskes_baru.pratama_tersedia():
             self.fields["formulir_faskes_baru"].widget = JawabanRadioSelect(
                 choices=faskes_baru.FORMULIR_PILIHAN, opsi_nonaktif={klasifikasi.FORMULIR_PRATAMA}
@@ -195,6 +201,9 @@ class KredensialBaruForm(forms.Form):
         cleaned = super().clean()
         wilayah, kantor = cleaned.get("wilayah"), cleaned.get("kantor")
         faskes, periode = cleaned.get("faskes"), cleaned.get("periode")
+
+        if self._submitted_periode not in (None, str(PERIODE_KREDENSIAL_BARU), PERIODE_KREDENSIAL_BARU):
+            self.add_error("periode", f"Periode kredensial baru harus {PERIODE_KREDENSIAL_BARU}.")
 
         # Pertahanan berlapis (queryset sudah membatasi): rantai master harus konsisten.
         if kantor and wilayah and kantor.wilayah_id != wilayah.pk:
