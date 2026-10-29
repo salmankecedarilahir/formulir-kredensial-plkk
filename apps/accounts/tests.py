@@ -73,14 +73,19 @@ class AktorSistemTests(TestCase):
         self.assertFalse(user.has_usable_password())
         self.assertFalse(Client().login(username=USERNAME_AKTOR_SISTEM, password=""))
 
-    def test_tidak_membuat_user_per_request(self):
+    def test_draft_baru_hanya_menerima_periode_2027(self):
         wilayah = Wilayah.objects.create(nama="DKI JAKARTA")
         kantor = KantorCabang.objects.create(wilayah=wilayah, nama="JAKARTA UJI")
         faskes = Faskes.objects.create(wilayah=wilayah, kantor=kantor, kode_faskes="K001", nama_faskes="RS Alfa")
-        for periode in (2026, 2027, 2028):
+        for periode in (2026, 2028):
             response = self.client.post(reverse("kredensial:baru"), {"wilayah": wilayah.pk, "kantor": kantor.pk, "faskes": faskes.pk, "periode": periode})
-            self.assertEqual(response.status_code, 302)
-        self.assertEqual(Kredensial.objects.count(), 3)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("Periode kredensial baru harus 2027.", response.context["form"].errors["periode"])
+            self.assertEqual(response.context["form"]["periode"].value(), "2027")
+        response = self.client.post(reverse("kredensial:baru"), {"wilayah": wilayah.pk, "kantor": kantor.pk, "faskes": faskes.pk, "periode": 2027})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Kredensial.objects.count(), 1)
+        self.assertEqual(Kredensial.objects.get().periode, 2027)
         self.assertEqual(User.objects.count(), 1)
         self.assertEqual({k.dibuat_oleh for k in Kredensial.objects.all()}, {get_system_actor()})
 

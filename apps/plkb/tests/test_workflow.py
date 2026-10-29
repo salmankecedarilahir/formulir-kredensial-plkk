@@ -28,7 +28,7 @@ class PlkbBase(TestCase):
         cls.url = reverse("plkb:baru")
 
     def create(self, client=None, **changes):
-        data = dict(wilayah=self.w.pk, kantor=self.k.pk, nama="PLKB Latihan Sintetis", periode=2026)
+        data = dict(wilayah=self.w.pk, kantor=self.k.pk, nama="PLKB Latihan Sintetis", periode=2027)
         return (client or self.client).post(self.url, {**data, **changes})
 
     def draft(self):
@@ -51,6 +51,9 @@ class CreationTests(PlkbBase):
         self.assertLess(text.index(">Dashboard</a>"), text.index(">Buat Kredensial Baru</a>"))
         self.assertLess(text.index(">Buat Kredensial Baru</a>"), text.index(">Formulir PLKB</a>"))
         self.assertEqual(set(response.context["form"].fields), {"wilayah", "kantor", "nama", "periode"})
+        self.assertEqual(response.context["form"]["periode"].value(), 2027)
+        self.assertContains(response, 'name="periode"')
+        self.assertContains(response, "readonly")
         self.assertNotContains(response, NAMA_WILAYAH_DEMO)
         self.assertNotContains(response, 'name="faskes"')
         self.assertNotContains(response, 'name="kode_faskes"')
@@ -69,7 +72,7 @@ class CreationTests(PlkbBase):
         record = self.draft()
         self.assertIsInstance(record.pk, uuid.UUID)
         self.assertEqual((record.nama, record.wilayah_snapshot, record.kantor_snapshot, record.periode),
-                         ("PLKB Latihan Sintetis", self.w.nama, self.k.nama, 2026))
+                         ("PLKB Latihan Sintetis", self.w.nama, self.k.nama, 2027))
         self.assertTrue(record.pemilik_browser)
         self.assertEqual(len(record.pemilik_browser), 64)
         self.assertContains(self.client.get(reverse("plkb:formulir", args=[record.pk])), "Formulir Penilaian Kredensial PLKB")
@@ -80,7 +83,7 @@ class CreationTests(PlkbBase):
                        {"wilayah": "bad"}, {"kantor": "99999999999999999999999999"},
                        {"nama": ""}, {"nama": "<script>bad</script>"}, {"nama": "a"}, {"nama": "a" * 256},
                        {"nama": "PLKB\x00Bad"}, {"nama": "PLKB\nBad"}, {"nama": "PLKB\u202eBad"},
-                       {"periode": 1999}, {"periode": 2101}, {"periode": "invalid"}):
+                       {"periode": 1999}, {"periode": 2026}, {"periode": 2028}, {"periode": 2101}, {"periode": "invalid"}):
             with self.subTest(change=change):
                 r = self.create(**change)
                 self.assertEqual(r.status_code, 200)
@@ -95,7 +98,7 @@ class CreationTests(PlkbBase):
             self.assertTrue(r.context["form"].errors)
             self.assertNotContains(r, str(record.pk))
         self.assertEqual(KredensialPLKB.objects.count(), 1)
-        self.assertEqual(self.create(periode=2027).status_code, 302)
+        self.assertEqual(self.create(nama="PLKB Periode Berikutnya", periode=2028).status_code, 200)
         self.assertEqual(self.create(wilayah=self.other.pk, kantor=self.k_other.pk).status_code, 302)
 
     def test_database_constraint_prevents_racing_duplicate(self):

@@ -59,7 +59,7 @@ class PemilikBase(TestCase):
     def setUp(self):
         self.a, self.b = Client(), Client()
 
-    def buat(self, klien, faskes, periode=2026, **ubah):
+    def buat(self, klien, faskes, periode=2027, **ubah):
         data = dict(wilayah=self.w.pk, kantor=self.kantor.pk, faskes=faskes.pk if faskes else faskes_baru.NILAI_PILIHAN,
                     periode=periode, **ubah)
         return klien.post(reverse("kredensial:baru"), data)

@@ -17,7 +17,7 @@ class ConcurrencyTests(TransactionTestCase):
     def setUp(self):
         self.w = Wilayah.objects.create(nama="WILAYAH RACE SINTETIS")
         self.k = KantorCabang.objects.create(wilayah=self.w, nama="KANTOR RACE SINTETIS")
-        self.data = dict(wilayah=self.w.pk, kantor=self.k.pk, nama="PLKB Race Sintetis", periode=2026)
+        self.data = dict(wilayah=self.w.pk, kantor=self.k.pk, nama="PLKB Race Sintetis", periode=2027)
 
     def race(self, url, data, cookies=None):
         barrier = Barrier(2)
