@@ -377,3 +377,22 @@ class MuatTesserocrTests(SimpleTestCase):
             with mock.patch("apps.ocr.engines.muat_tesserocr") as muat:
                 config.ready()
             muat.assert_called_once()
+
+    def test_ready_gagal_muat_tidak_menggagalkan_start_dan_dicatat(self):
+        from django.apps import apps
+
+        config = apps.get_app_config("ocr")
+        for galat in (EngineTidakTersedia("paket belum terpasang"), RuntimeError("galat lain"), OSError("libtesseract.so hilang")):
+            with self.subTest(galat=type(galat).__name__), override_settings(OCR_ENGINE="tesserocr", OCR_DINONAKTIFKAN=False):
+                with mock.patch("apps.ocr.engines.muat_tesserocr", side_effect=galat):
+                    with self.assertLogs("apps.ocr.apps", level="ERROR") as log:
+                        config.ready()  # tidak boleh melempar
+                self.assertIn("OCR tidak dapat dimuat saat start", log.output[0])
+                self.assertIn(type(galat).__name__, log.output[0])
+
+    def test_ocr_tetap_dilaporkan_tidak_tersedia_setelah_gagal_muat(self):
+        from apps.ocr.engines import PESAN_SETUP_TESSEROCR
+
+        with mock.patch.dict(sys.modules, {"tesserocr": None}):  # import tesserocr -> ImportError
+            with self.assertRaisesMessage(EngineTidakTersedia, PESAN_SETUP_TESSEROCR):
+                TesseractLib(tessdata=TESSDATA).baca_gambar(gambar_putih())
