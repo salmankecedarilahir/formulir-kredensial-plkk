@@ -70,8 +70,16 @@ itu). Karena itu di Vercel dipakai engine `OCR_ENGINE=tesserocr` (default otomat
   halaman yang sudah terbaca disimpan dengan catatan "hanya N halaman pertama yang dibaca", atau gagal dengan pesan
   jelas bila belum ada halaman yang selesai. Dokumen yang tertahan "Sedang diproses" lebih dari 5 menit (fungsi
   dihentikan paksa) dapat diproses ulang.
-- Ukuran fungsi bertambah ±27 MB (sebelumnya 72,49 MB). Uji di Linux 1 core: 1 halaman A4 3–5 detik, 3 halaman
-  ±13 detik, memori puncak ±275 MB.
+- **Wajib dimuat saat start:** `import tesserocr` memanggil `signal.signal()` yang hanya boleh dari thread utama,
+  sedangkan runtime Vercel menangani request di thread lain (impor pertama di dalam request gagal dengan
+  "signal only works in main thread" -> HTTP 500). Karena itu `OcrConfig.ready()` memuatnya saat aplikasi start
+  (`engines.muat_tesserocr`); jangan memindahkan impor ke dalam fungsi request.
+- Ukuran fungsi bertambah ±12 MB (84,19 MB vs 72,49 MB pada Preview PR).
+- **Terbukti di runtime Vercel nyata** (proyek probe terpisah `plkk-ocr-probe`: tanpa database/Blob; Python 3.12.15,
+  x86_64, glibc 2.34, 2 vCPU, iad1; modul OCR yang sama): PDF scan 1 halaman 2,3 dtk, 3 halaman 5,5 dtk, foto/PNG
+  1,3-1,8 dtk, halaman kosong 0,7 dtk (teks kosong, tidak ada teks karangan), PDF rusak gagal dengan pesan jelas;
+  memori puncak 218-271 MB. Hasil identik dengan Linux lokal. Pengujian aplikasi Django utuh di Vercel tetap
+  membutuhkan proyek/env terpisah dengan database sendiri (jangan memakai database/Blob Production).
 
 Saklar utama tetap `OCR_DINONAKTIFKAN`:
 

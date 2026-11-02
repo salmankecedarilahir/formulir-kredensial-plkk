@@ -18,6 +18,7 @@ from pathlib import Path
 from unittest import mock, skipUnless
 
 from django.conf import settings
+from PIL import Image
 from django.test import SimpleTestCase, override_settings, tag
 
 from apps.documents.tests.fixtures import KATA_ABSENSI, absensi_gambar, absensi_scan_pdf, pdf_tanpa_teks
@@ -342,3 +343,37 @@ class TesserocrAsliTests(SimpleTestCase):
     def test_halaman_kosong_tidak_menghasilkan_teks_karangan(self):
         hasil = EkstraktorLokal(engine_ocr=self.engine, dpi=100).ekstrak(self.tulis("kosong.pdf", pdf_tanpa_teks()), "PDF")
         self.assertEqual(hasil.teks, "")
+
+    def test_timeout_nyata_pada_halaman_resolusi_tinggi(self):
+        """Recognize() sungguhan dihentikan oleh batas waktu dan dilaporkan sebagai batas waktu, bukan teks kosong."""
+        from apps.documents.tests.fixtures import absensi_gambar
+
+        img = Image.open(io.BytesIO(absensi_gambar("PNG", dpi=400))).convert("RGB")
+        mulai = time.monotonic()
+        with self.assertRaisesMessage(EkstraksiGagal, "batas waktu"):
+            TesseractLib(tessdata=TESSDATA, timeout_detik=60).baca_gambar(img, timeout_detik=1)
+        self.assertLess(time.monotonic() - mulai, 8)  # berhenti, tidak menunggu OCR selesai
+
+
+class MuatTesserocrTests(SimpleTestCase):
+    def test_impor_dari_thread_non_utama_gagal_jelas_bukan_500(self):
+        from apps.ocr.engines import PESAN_TESSEROCR_THREAD, muat_tesserocr
+
+        with mock.patch.dict(sys.modules, {"tesserocr": None}):  # paksa import ulang
+            with mock.patch("builtins.__import__", side_effect=ValueError("signal only works in main thread")):
+                with self.assertRaisesMessage(EngineTidakTersedia, PESAN_TESSEROCR_THREAD):
+                    muat_tesserocr()
+
+    def test_ready_tidak_memuat_bila_ocr_dimatikan_atau_engine_cli(self):
+        from django.apps import apps
+
+        config = apps.get_app_config("ocr")
+        for pengaturan in ({"OCR_DINONAKTIFKAN": True, "OCR_ENGINE": "tesserocr"}, {"OCR_ENGINE": "tesseract-cli"}):
+            with self.subTest(pengaturan=pengaturan), override_settings(**pengaturan):
+                with mock.patch("apps.ocr.engines.muat_tesserocr") as muat:
+                    config.ready()
+                muat.assert_not_called()
+        with override_settings(OCR_ENGINE="tesserocr", OCR_DINONAKTIFKAN=False):
+            with mock.patch("apps.ocr.engines.muat_tesserocr") as muat:
+                config.ready()
+            muat.assert_called_once()

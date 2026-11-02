@@ -38,6 +38,11 @@ PESAN_SETUP_TESSEROCR = (
     "requirements.txt (wheel Linux), atau pakai OCR_ENGINE=tesseract-cli dengan program Tesseract lokal."
 )
 
+PESAN_TESSEROCR_THREAD = (
+    "Library tesserocr tidak dapat dimuat di thread ini (harus dimuat saat aplikasi start). Muat ulang halaman; bila "
+    "berulang, hubungi pengelola aplikasi."
+)
+
 # Kepala kolom TSV Tesseract. Program tesseract menulisnya sendiri; API library (GetTSVText) tidak.
 KEPALA_TSV = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext"
 
@@ -197,6 +202,17 @@ def batas_halaman(timeout_engine, timeout_diminta):
     return max(1, min(timeout_engine, timeout_diminta))
 
 
+def muat_tesserocr():
+    """Impor paket tesserocr. Harus pertama kali dipanggil dari thread utama (lihat OcrConfig.ready)."""
+    try:
+        import tesserocr
+    except ImportError as exc:
+        raise EngineTidakTersedia(PESAN_SETUP_TESSEROCR) from exc
+    except ValueError as exc:  # "signal only works in main thread": diimpor pertama kali dari thread request
+        raise EngineTidakTersedia(PESAN_TESSEROCR_THREAD) from exc
+    return tesserocr
+
+
 class TesseractLib:
     """Adapter OCR memakai library Tesseract di dalam proses Python (paket tesserocr).
 
@@ -217,11 +233,7 @@ class TesseractLib:
 
     @staticmethod
     def _modul():
-        try:
-            import tesserocr
-        except ImportError as exc:
-            raise EngineTidakTersedia(PESAN_SETUP_TESSEROCR) from exc
-        return tesserocr
+        return muat_tesserocr()
 
     def periksa(self):
         """Pastikan tesserocr dan data bahasanya tersedia. Kembalikan label engine (versi + bahasa)."""
