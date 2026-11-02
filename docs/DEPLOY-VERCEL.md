@@ -81,6 +81,29 @@ itu). Karena itu di Vercel dipakai engine `OCR_ENGINE=tesserocr` (default otomat
   memori puncak 218-271 MB. Hasil identik dengan Linux lokal. Pengujian aplikasi Django utuh di Vercel tetap
   membutuhkan proyek/env terpisah dengan database sendiri (jangan memakai database/Blob Production).
 
+**E2E aplikasi Django utuh di Vercel terisolasi (2026-11-02, commit 774a00d).** Proyek uji `plkk-ocr-probe` (bukan
+Production): salinan aplikasi yang sama, hanya ditambah settings uji (SQLite + storage di `/tmp` fungsi, tanpa Neon/Blob,
+`KREDENSIAL_PER_BROWSER_AKTIF=True`, batas upload 4 MB) dan bootstrap master faskes fiktif. Hasil:
+
+- `OcrConfig.ready()` memuat tesserocr saat start; tidak ada error `signal` di request thread (log 41 request: 0
+  Traceback, 0 timeout, 0 5xx). Ukuran fungsi 84,21 MB; cold start termasuk migrate 8,8 dtk.
+- Upload absensi sintetis lewat UI: PDF digital (text layer), PDF scan, JPG, PNG, foto miring kualitas rendah ->
+  teks tampil di kartu dokumen; pesan "teks berhasil dibaca, tetapi data utama ... belum dapat diverifikasi";
+  status tetap "Perlu review admin" (0 badge terverifikasi). Paksa OCR ulang berhasil. Surat Izin fiktif hasil scan:
+  data utama ditemukan, tetap "BELUM terverifikasi".
+- Galat jelas: PNG kosong -> "teks tidak dapat dibaca"; PDF rusak/.txt -> ditolak validasi; file 9,3 MB -> 413
+  platform (di browser sudah dicegah `batas_upload.js`).
+- Batas waktu: Rekap SIP scan 30 halaman -> 23 halaman terbaca, catatan batas waktu 35 dtk, request 39,3 dtk (< 60).
+- Kepemilikan: browser lain -> 404 untuk legalitas, unduh, proses/paksa OCR, upload, SDM; pemilik -> 200.
+
+### Checklist aktivasi OCR saat Production di-resume
+
+1. Resume project (persetujuan pemilik) -> merge PR OCR -> pastikan build Production sukses (fungsi ±84 MB).
+2. Hapus env `OCR_DINONAKTIFKAN` di Production (atau isi `0`) -> redeploy. Tidak ada env/secret/migrasi baru.
+3. Uji dengan dokumen SINTETIS pada draft uji (izin terpisah karena menulis ke Production), lalu cek log fungsi:
+   tidak ada "signal only works in main thread", FUNCTION_INVOCATION_TIMEOUT, atau galat memori.
+4. Rollback cepat: `OCR_DINONAKTIFKAN=1` -> redeploy (data tidak berubah).
+
 Saklar utama tetap `OCR_DINONAKTIFKAN`:
 
 - `1`: OCR **tidak** dijalankan. PDF **digital** (punya text layer) tetap dibaca otomatis; PDF hasil scan dan foto
