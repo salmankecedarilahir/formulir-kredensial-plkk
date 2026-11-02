@@ -304,28 +304,45 @@ EXPORT_PDF_UKURAN_MAKS_MB = float(os.environ.get("EXPORT_PDF_UKURAN_MAKS_MB", "4
 # ---------------------------------------------------------------------------
 # Ekstraksi teks / OCR (LOCAL-FIRST)
 #
-# Semua pemrosesan berjalan di komputer ini: teks digital PDF dibaca dengan
-# pypdf; PDF hasil scan dan gambar di-OCR dengan program Tesseract lokal.
-# Tidak ada layanan cloud/API pihak ketiga. Bila Tesseract belum terpasang,
-# ekstraksi gagal dengan rapi dan admin mengisi data dokumen secara manual.
+# Semua pemrosesan berjalan di server aplikasi ini: teks digital PDF dibaca dengan
+# pypdf; PDF hasil scan dan gambar di-OCR dengan Tesseract (program lokal, atau
+# library tesserocr di dalam proses Python pada Vercel). Tidak ada layanan
+# cloud/API pihak ketiga. Bila Tesseract tidak tersedia, ekstraksi gagal dengan
+# rapi dan admin mengisi data dokumen secara manual.
 # ---------------------------------------------------------------------------
 
 # Adapter ekstraksi (diganti ekstraktor palsu pada test).
 OCR_EKSTRAKTOR = "apps.ocr.pipeline.EkstraktorLokal"
-# Mode demo: Tesseract TIDAK dijalankan (mis. Vercel tidak menyediakan Tesseract). PDF digital (text layer) tetap
-# dibaca; gambar/PDF scan gagal dengan pesan eksplisit dan data diisi/diverifikasi manual. Lokal: 0 (OCR penuh).
+# Saklar utama: 1 = Tesseract TIDAK dijalankan sama sekali. PDF digital (text layer) tetap dibaca; gambar/PDF scan
+# gagal dengan pesan eksplisit dan data diisi/diverifikasi manual. Lokal: 0 (OCR penuh).
 OCR_DINONAKTIFKAN = env_bool("OCR_DINONAKTIFKAN", default=False)
+# Engine OCR:
+#   tesseract-cli : program tesseract yang dipasang terpisah (default localhost; lihat README "OCR lokal").
+#   tesserocr     : library Tesseract di dalam proses Python (paket tesserocr, wheel Linux) + data bahasa yang ikut
+#                   di-deploy di apps/ocr/tessdata. Default di Vercel, yang tidak menyediakan program tesseract.
+OCR_ENGINE = os.environ.get("OCR_ENGINE", "tesserocr" if EM_VERCEL else "tesseract-cli").strip().lower()
+if OCR_ENGINE not in ("tesseract-cli", "tesserocr"):
+    raise ImproperlyConfigured(f"OCR_ENGINE tidak dikenal: {OCR_ENGINE!r} (pilihan: tesseract-cli, tesserocr)")
+# Folder *.traineddata untuk engine tesserocr (ind + eng; lihat apps/ocr/tessdata/README.md).
+OCR_TESSDATA_DIR = os.environ.get("OCR_TESSDATA_DIR", "").strip() or str(BASE_DIR / "apps" / "ocr" / "tessdata")
 # Path program tesseract bila tidak ada di PATH, mis. C:\Program Files\Tesseract-OCR\tesseract.exe
 OCR_TESSERACT_CMD = os.environ.get("OCR_TESSERACT_CMD", "").strip()
 # Bahasa Tesseract: ind (Indonesia) + eng; data bahasa harus terpasang.
 OCR_TESSERACT_BAHASA = os.environ.get("OCR_TESSERACT_BAHASA", "ind+eng").strip() or "ind+eng"
 OCR_TIMEOUT_DETIK = int(os.environ.get("OCR_TIMEOUT_DETIK", "60"))
+# Batas waktu TOTAL OCR satu dokumen (detik; 0 = tanpa batas). Di Vercel fungsi dihentikan paksa setelah maxDuration
+# (vercel.json: 60 detik) sehingga OCR dihentikan lebih dulu dengan pesan jelas, bukan halaman galat platform dan
+# dokumen yang tertahan "Sedang diproses". Halaman yang sudah terbaca tetap disimpan beserta catatan.
+OCR_BATAS_WAKTU_TOTAL_DETIK = int(os.environ.get("OCR_BATAS_WAKTU_TOTAL_DETIK", "35" if EM_VERCEL else "0"))
 # Hanya halaman awal yang diproses (izin/SIP biasanya 1-3 halaman).
 OCR_MAKS_HALAMAN = int(os.environ.get("OCR_MAKS_HALAMAN", "5"))
 # Daftar dokter aktif dapat multi-page. Halaman setelah batas ini tidak dibaca dan
 # halaman SDM menampilkan peringatan agar dokter di halaman tersebut ditambahkan manual.
 OCR_MAKS_HALAMAN_DAFTAR_DOKTER = int(os.environ.get("OCR_MAKS_HALAMAN_DAFTAR_DOKTER", "30"))
 OCR_DPI = 300
+# Rapikan halaman sebelum OCR: luruskan kemiringan kecil + hapus garis tabel (isi sel tabel tidak hilang).
+# Lihat apps/ocr/praproses.py. 0 = kirim gambar apa adanya ke Tesseract (perilaku lama).
+OCR_PRAPROSES = env_bool("OCR_PRAPROSES", default=True)
 # Text layer PDF dianggap usable bila memuat minimal sekian huruf/angka; bila tidak -> OCR.
 OCR_MIN_KARAKTER_TEKS_PDF = 30
 

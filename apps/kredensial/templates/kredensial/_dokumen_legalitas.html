@@ -21,11 +21,17 @@
 
   {% if p.ekstraksi_gagal %}
     <div class="alert alert--warning" role="status">
-      <strong>{{ PESAN_OCR_GAGAL }}</strong>
-      {% if p.ekstraksi.pesan %}<br><span class="muted">Alasan: {{ p.ekstraksi.pesan }}</span>{% endif %}
+      <strong>{{ p.ekstraksi.pesan|default:PESAN_OCR_GAGAL }}</strong>
+      <br><span class="muted">Data dokumen dapat diisi secara manual dari dokumen asli, lalu dikonfirmasi.</span>
     </div>
   {% elif not p.ekstraksi and not p.verifikasi %}
     <p class="muted">Ekstraksi belum dijalankan.</p>
+  {% elif not p.verifikasi %}
+    <p class="note">Teks berhasil dibaca{% if p.data_utama_kosong %}, tetapi nomor dan tanggal berakhir
+      {{ d.get_jenis_display }} tidak ditemukan otomatis: dokumen belum dapat diverifikasi. Pastikan file yang diunggah
+      memang {{ d.get_jenis_display }}{% else %}. Dokumen belum terverifikasi sampai admin mengonfirmasi{% endif %}.
+      Sistem tidak mengenali jenis dokumen secara otomatis.</p>
+    {% if p.ekstraksi.pesan %}<p class="note">{{ p.ekstraksi.pesan }}</p>{% endif %}
   {% endif %}
   {% for catatan in p.catatan_parser %}<p class="note">{{ catatan }}</p>{% endfor %}
   {% if p.verifikasi.berbeda_dari_ekstraksi %}

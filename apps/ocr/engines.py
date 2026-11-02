@@ -6,6 +6,9 @@ Modul ini tidak mengenal kredensial, dokumen, maupun database: hanya
 - PdfTextLayer : mengambil teks digital dari PDF (pypdf), tanpa OCR.
 - TesseractCli : OCR gambar memakai program Tesseract yang terpasang lokal,
                  dipanggil langsung lewat subprocess (dengan timeout).
+- TesseractLib : OCR gambar memakai library Tesseract DI DALAM proses Python (paket
+                 tesserocr) + data bahasa yang ikut di-deploy; untuk server tanpa
+                 program tesseract (Vercel). Hasil disusun dari TSV yang sama.
 - render_halaman_pdf : merender halaman PDF hasil scan menjadi gambar (pypdfium2)
                  agar dapat di-OCR.
 
@@ -15,10 +18,12 @@ Teks dokumen tidak pernah ditulis ke log maupun ke pesan exception.
 """
 
 import importlib.metadata
+import os
 import re
 import shutil
 import subprocess
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -27,6 +32,19 @@ PESAN_SETUP_TESSERACT = (
     "Indonesia 'ind') di komputer ini, lalu pastikan perintah 'tesseract' ada di PATH atau isi "
     "OCR_TESSERACT_CMD di file .env dengan path lengkapnya. Lihat README bagian OCR."
 )
+
+PESAN_SETUP_TESSEROCR = (
+    "Paket tesserocr (library Tesseract untuk Python) belum terpasang di server. Pasang dependency dari "
+    "requirements.txt (wheel Linux), atau pakai OCR_ENGINE=tesseract-cli dengan program Tesseract lokal."
+)
+
+PESAN_TESSEROCR_THREAD = (
+    "Library tesserocr tidak dapat dimuat di thread ini (harus dimuat saat aplikasi start). Muat ulang halaman; bila "
+    "berulang, hubungi pengelola aplikasi."
+)
+
+# Kepala kolom TSV Tesseract. Program tesseract menulisnya sendiri; API library (GetTSVText) tidak.
+KEPALA_TSV = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext"
 
 
 PESAN_OCR_DINONAKTIFKAN = (
@@ -160,19 +178,95 @@ class TesseractCli:
             )
         return f"tesseract {label_versi} ({self.bahasa})"
 
-    def baca_gambar(self, gambar):
+    def baca_gambar(self, gambar, *, timeout_detik=None):
+        """OCR satu gambar. `timeout_detik` (opsional) memperketat batas per halaman, mis. sisa batas waktu total."""
         cmd = self._cmd()
+        batas = batas_halaman(self.timeout_detik, timeout_detik)
         with tempfile.TemporaryDirectory(prefix="plkk-ocr-") as tmp:
             path = Path(tmp) / "halaman.png"
             gambar.save(path, format="PNG")
             hasil = self._jalankan(
                 [cmd, str(path), "stdout", "-l", self.bahasa, "--psm", str(self.psm), "tsv"],
-                timeout=self.timeout_detik,
+                timeout=batas,
             )
         if hasil.returncode != 0:
             # stderr tidak disertakan: cukup kode keluar, tanpa isi dokumen.
             raise EkstraksiGagal(f"Tesseract gagal memproses gambar (kode keluar {hasil.returncode}).")
         return baca_tsv_tesseract(hasil.stdout.decode("utf-8", errors="replace"))
+
+
+def batas_halaman(timeout_engine, timeout_diminta):
+    """Batas waktu OCR satu halaman (detik): batas engine, diperketat oleh `timeout_diminta` bila ada (minimal 1)."""
+    if timeout_diminta is None:
+        return timeout_engine
+    return max(1, min(timeout_engine, timeout_diminta))
+
+
+def muat_tesserocr():
+    """Impor paket tesserocr. Harus pertama kali dipanggil dari thread utama (lihat OcrConfig.ready)."""
+    try:
+        import tesserocr
+    except ImportError as exc:
+        raise EngineTidakTersedia(PESAN_SETUP_TESSEROCR) from exc
+    except ValueError as exc:  # "signal only works in main thread": diimpor pertama kali dari thread request
+        raise EngineTidakTersedia(PESAN_TESSEROCR_THREAD) from exc
+    return tesserocr
+
+
+class TesseractLib:
+    """Adapter OCR memakai library Tesseract di dalam proses Python (paket tesserocr).
+
+    Untuk server yang tidak menyediakan program `tesseract` (mis. Vercel): wheel Linux tesserocr sudah membawa
+    libtesseract + leptonica, sedangkan data bahasa (*.traineddata) dibaca dari folder `tessdata` yang ikut
+    di-deploy (apps/ocr/tessdata). Tidak ada subprocess, file sementara, maupun layanan luar: gambar diserahkan
+    langsung dari memori. Teks disusun dari TSV Tesseract dengan `baca_tsv_tesseract`, sama seperti TesseractCli,
+    sehingga parser menerima format teks yang sama.
+    """
+
+    nama = "tesserocr"
+
+    def __init__(self, tessdata="", bahasa="ind+eng", timeout_detik=60, psm=3):
+        self.tessdata = Path(tessdata) if tessdata else None
+        self.bahasa = bahasa or "ind+eng"
+        self.timeout_detik = timeout_detik
+        self.psm = psm
+
+    @staticmethod
+    def _modul():
+        return muat_tesserocr()
+
+    def periksa(self):
+        """Pastikan tesserocr dan data bahasanya tersedia. Kembalikan label engine (versi + bahasa)."""
+        tesserocr = self._modul()
+        if self.tessdata is None or not self.tessdata.is_dir():
+            raise EngineTidakTersedia("Folder data bahasa Tesseract (OCR_TESSDATA_DIR) tidak ditemukan di server.")
+        kurang = [b for b in self.bahasa.split("+") if b and not (self.tessdata / f"{b}.traineddata").is_file()]
+        if kurang:
+            raise EngineTidakTersedia(
+                f"Data bahasa Tesseract belum tersedia di server: {', '.join(kurang)}. Pastikan file "
+                f"<bahasa>.traineddata ada di folder OCR_TESSDATA_DIR dan ikut di-deploy."
+            )
+        cocok = re.search(r"tesseract\s+v?([\w.\-]+)", tesserocr.tesseract_version(), re.IGNORECASE)
+        label_versi = cocok.group(1) if cocok else "?"
+        return f"tesseract {label_versi} ({self.bahasa}) via tesserocr {versi_paket('tesserocr')}"
+
+    def baca_gambar(self, gambar, *, timeout_detik=None):
+        """OCR satu gambar PIL. `timeout_detik` (opsional) memperketat batas per halaman."""
+        tesserocr = self._modul()
+        batas = batas_halaman(self.timeout_detik, timeout_detik)
+        mulai = time.monotonic()
+        try:
+            # Satu instance API per gambar: aman untuk request serempak (instance tidak dibagi antar-thread).
+            with tesserocr.PyTessBaseAPI(path=f"{self.tessdata}{os.sep}", lang=self.bahasa, psm=self.psm) as api:
+                api.SetImage(gambar)
+                if not api.Recognize(timeout=int(batas * 1000)):
+                    if time.monotonic() - mulai >= batas * 0.9:
+                        raise EkstraksiGagal(f"OCR melebihi batas waktu {batas:g} detik.")
+                    raise EkstraksiGagal("Tesseract gagal memproses gambar.")
+                tsv = api.GetTSVText(0)
+        except RuntimeError as exc:  # gagal inisialisasi (data bahasa rusak/tidak cocok); pesan asli memuat path server
+            raise EngineTidakTersedia("Library Tesseract tidak dapat dimuat dengan data bahasa di server.") from exc
+        return baca_tsv_tesseract(f"{KEPALA_TSV}\n{tsv}")
 
 
 def baca_tsv_tesseract(tsv):
@@ -266,5 +360,5 @@ class OcrDinonaktifkan:
     def periksa(self):
         raise EngineTidakTersedia(PESAN_OCR_DINONAKTIFKAN)
 
-    def baca_gambar(self, gambar):
+    def baca_gambar(self, gambar, *, timeout_detik=None):
         raise EngineTidakTersedia(PESAN_OCR_DINONAKTIFKAN)

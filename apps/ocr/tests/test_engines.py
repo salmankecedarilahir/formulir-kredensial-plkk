@@ -201,7 +201,7 @@ class PipelineTests(SimpleTestCase):
                 hasil = EkstraktorLokal(engine_ocr=engine).ekstrak(path, tipe)
                 self.assertEqual((hasil.metode, hasil.teks, hasil.engine), (pipeline.METODE_OCR_LOKAL, "TEKS OCR FIKTIF", "palsu 1.0"))
 
-    @override_settings(OCR_TESSERACT_CMD="")  # simulasikan: tidak ada di PATH DAN OCR_TESSERACT_CMD kosong
+    @override_settings(OCR_TESSERACT_CMD="", OCR_ENGINE="tesseract-cli")  # tidak ada di PATH DAN OCR_TESSERACT_CMD kosong
     def test_default_tanpa_tesseract_gagal_rapi(self):
         path = self.tulis("g.png", gambar("PNG"))
         with mock.patch("apps.ocr.engines.shutil.which", return_value=None):

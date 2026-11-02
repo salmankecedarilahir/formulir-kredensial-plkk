@@ -15,7 +15,7 @@ import os
 import tempfile
 import time
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, timedelta
 
 from django.conf import settings
 from django.core.exceptions import SuspiciousFileOperation
@@ -49,6 +49,20 @@ from .validators import periksa_file_upload
 logger = logging.getLogger(__name__)
 
 PESAN_OCR_GAGAL = "OCR gagal. Silakan isi data dokumen secara manual."
+
+# Awal pesan HasilEkstraksi GAGAL per penyebab (disimpan di `pesan`, tanpa isi dokumen). Pengguna harus dapat
+# membedakan: OCR tidak tersedia di server, proses gagal secara teknis, file valid tetapi teksnya tidak terbaca, dan
+# file tidak dapat diambil dari storage. Format file yang tidak didukung sudah ditolak saat upload (validators).
+JUDUL_OCR_TIDAK_TERSEDIA = "OCR belum tersedia pada server."
+JUDUL_EKSTRAKSI_GAGAL = "Proses baca teks/OCR gagal; silakan coba lagi."
+PESAN_TEKS_TIDAK_TERBACA = (
+    "File berhasil diunggah, tetapi teks tidak dapat dibaca (halaman kosong, terlalu buram/gelap, atau berisi "
+    "gambar tanpa tulisan)."
+)
+PESAN_FILE_TIDAK_ADA = "File dokumen tidak ditemukan di storage."
+# Dokumen yang tertahan PROCESSING lebih lama dari ini dianggap terputus (mis. fungsi server dihentikan paksa) dan
+# boleh diproses ulang. Jauh di atas batas durasi fungsi Vercel (60 detik).
+PROSES_TERPUTUS_SETELAH = timedelta(minutes=5)
 
 
 PESAN_STORAGE_UPLOAD_GAGAL = (
@@ -225,7 +239,7 @@ def proses_ekstraksi(dokumen, ekstraktor=None, *, paksa_ocr=False):
                 teks_mentah=teks,
                 confidence=mentah.confidence,
                 jumlah_halaman=mentah.jumlah_halaman,
-                pesan="Tidak ada teks yang terbaca dari dokumen.",
+                pesan=PESAN_TEKS_TIDAK_TERBACA,
             )
         else:
             nama_parser, field = parsers.parse(dokumen.jenis, teks)
@@ -240,18 +254,24 @@ def proses_ekstraksi(dokumen, ekstraktor=None, *, paksa_ocr=False):
                 jumlah_halaman=mentah.jumlah_halaman,
                 parser=nama_parser,
                 field_terparsing=field,
+                pesan=getattr(mentah, "catatan", ""),  # mis. hanya sebagian halaman terbaca (batas waktu server)
             )
     except (EngineTidakTersedia, EkstraksiGagal, FileNotFoundError) as exc:
-        pesan = str(exc) if not isinstance(exc, FileNotFoundError) else "File dokumen tidak ditemukan di storage."
+        if isinstance(exc, FileNotFoundError):
+            pesan = PESAN_FILE_TIDAK_ADA
+        else:
+            judul = JUDUL_OCR_TIDAK_TERSEDIA if isinstance(exc, EngineTidakTersedia) else JUDUL_EKSTRAKSI_GAGAL
+            pesan = f"{judul} {exc}"
         hasil = _simpan_hasil(dokumen, mulai, status=StatusEkstraksi.GAGAL, metode=MetodeEkstraksi.TIDAK_ADA, pesan=pesan)
-        logger.warning("Ekstraksi dokumen %s gagal: %s", dokumen.pk, type(exc).__name__)
+        # Pesan engine tidak memuat isi dokumen (lihat apps.ocr.engines), sehingga aman dicatat untuk diagnosis server.
+        logger.warning("Ekstraksi dokumen %s gagal: %s: %s", dokumen.pk, type(exc).__name__, pesan[:300])
     except Exception as exc:  # noqa: BLE001 - kegagalan engine tidak boleh menghilangkan dokumen
         hasil = _simpan_hasil(
             dokumen,
             mulai,
             status=StatusEkstraksi.GAGAL,
             metode=MetodeEkstraksi.TIDAK_ADA,
-            pesan=f"Terjadi galat tak terduga saat ekstraksi ({type(exc).__name__}).",
+            pesan=f"{JUDUL_EKSTRAKSI_GAGAL} Terjadi galat tak terduga saat ekstraksi ({type(exc).__name__}).",
         )
         logger.warning("Ekstraksi dokumen %s gagal tak terduga: %s", dokumen.pk, type(exc).__name__, exc_info=True)
 
@@ -259,14 +279,57 @@ def proses_ekstraksi(dokumen, ekstraktor=None, *, paksa_ocr=False):
     dokumen.save(update_fields=["status_proses", "updated_at"])
     # Hanya metadata; isi teks tidak pernah dicatat.
     logger.info(
-        "Ekstraksi dokumen %s: status=%s metode=%s karakter=%d durasi=%sms",
+        "Ekstraksi dokumen %s: status=%s metode=%s engine=%s halaman=%s karakter=%d durasi=%sms",
         dokumen.pk,
         hasil.status,
         hasil.metode,
+        hasil.engine or "-",
+        hasil.jumlah_halaman,
         len(hasil.teks_mentah),
         hasil.durasi_ms,
     )
     return hasil
+
+
+def sedang_diproses(dokumen):
+    """True bila ekstraksi dokumen masih berjalan. PROCESSING yang lebih lama dari PROSES_TERPUTUS_SETELAH dianggap
+    terputus (fungsi server dihentikan paksa sebelum status diperbarui) sehingga ekstraksi boleh dijalankan ulang."""
+    return (
+        dokumen.status_proses == StatusProses.PROCESSING
+        and dokumen.updated_at is not None
+        and timezone.now() - dokumen.updated_at < PROSES_TERPUTUS_SETELAH
+    )
+
+
+def data_utama_ditemukan(hasil):
+    """True bila parser menemukan minimal satu data utama dokumen legalitas (nomor / tanggal berakhir).
+
+    Hanya untuk pesan ke pengguna: teks yang terbaca belum tentu berasal dari jenis dokumen yang benar. Sistem tidak
+    mengenali jenis dokumen secara otomatis dan tidak pernah memverifikasi tanpa konfirmasi admin.
+    """
+    if hasil is None or hasil.status != StatusEkstraksi.BERHASIL:
+        return False
+    return any(hasil.field_terparsing.get(field) for field in ("nomor", "tanggal_berakhir"))
+
+
+def pesan_hasil_ekstraksi(dokumen, hasil):
+    """Pesan setelah ekstraksi yang memisahkan tiga hal: teks terbaca, data dokumen ditemukan, dan verifikasi.
+
+    (level, teks) untuk django.contrib.messages; level "success" / "warning". Tidak pernah memuat isi dokumen.
+    """
+    if hasil.status != StatusEkstraksi.BERHASIL:
+        return "warning", f"{hasil.pesan or PESAN_OCR_GAGAL} Data dokumen dapat diisi secara manual dari dokumen asli."
+    tambahan = f" {hasil.pesan}" if hasil.pesan else ""
+    if dokumen.jenis in FIELD_DATA and not data_utama_ditemukan(hasil):
+        return "warning", (
+            f"Teks berhasil dibaca, tetapi data utama {dokumen.get_jenis_display()} (nomor dan tanggal berakhir) tidak "
+            "ditemukan otomatis, sehingga dokumen belum dapat diverifikasi. Pastikan file yang diunggah memang "
+            f"{dokumen.get_jenis_display()}, lalu isi dan konfirmasi data secara manual.{tambahan}"
+        )
+    return "success", (
+        "Teks berhasil diekstraksi. Dokumen BELUM terverifikasi: periksa hasil sementara terhadap dokumen asli, "
+        f"koreksi bila perlu, lalu tekan Konfirmasi hasil dokumen.{tambahan}"
+    )
 
 
 def info_durasi_ekstraksi(hasil):

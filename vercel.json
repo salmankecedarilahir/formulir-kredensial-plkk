@@ -12,7 +12,7 @@
   "functions": {
     "config/wsgi.py": {
       "maxDuration": 60,
-      "includeFiles": "{templates/**,apps/**/templates/**,apps/pratama/workbook.json,static/**}"
+      "includeFiles": "{templates/**,apps/**/templates/**,apps/pratama/workbook.json,apps/ocr/tessdata/**,static/**}"
     }
   }
 }

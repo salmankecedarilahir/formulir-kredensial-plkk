@@ -33,6 +33,8 @@ logger = logging.getLogger(__name__)
 
 PESAN_STORAGE_GAGAL = "File tidak dapat dibaca dari penyimpanan saat ini. Silakan coba lagi beberapa saat lagi."
 
+LEVEL_PESAN = {"success": messages.SUCCESS, "warning": messages.WARNING}
+
 JENIS_DARI_SLUG = {"izin-operasional": JenisDokumen.IZIN_OPERASIONAL, "sip": JenisDokumen.SIP}
 PREFIX_UPLOAD = {JenisDokumen.IZIN_OPERASIONAL: "izin", JenisDokumen.SIP: "sip"}
 
@@ -93,14 +95,12 @@ class _AksiDokumenView(View):
         # Ekstraksi lokal langsung dijalankan setelah file tersimpan & tercatat; kegagalannya
         # tidak menghapus file (dokumen tetap ada untuk diisi manual).
         hasil = services.proses_ekstraksi(dokumen)
+        level, pesan = services.pesan_hasil_ekstraksi(dokumen, hasil)
         if hasil.status == StatusEkstraksi.BERHASIL:
-            messages.success(
-                request,
-                "File berhasil diupload dan teks berhasil diekstraksi. Periksa hasil sementara, "
-                "koreksi bila perlu, lalu tekan Konfirmasi hasil dokumen.",
-            )
-        else:
-            messages.warning(request, f"File berhasil diupload. {services.PESAN_OCR_GAGAL}")
+            pesan = f"File berhasil diupload dan {pesan[0].lower()}{pesan[1:]}"
+        elif hasil.pesan != services.PESAN_TEKS_TIDAK_TERBACA:  # pesan itu sudah menyebut file berhasil diunggah
+            pesan = f"File berhasil diupload. {pesan}"
+        messages.add_message(request, LEVEL_PESAN[level], pesan)
         return _kembali(self.kredensial, dokumen)
 
 
@@ -129,10 +129,10 @@ class ProsesUlangDokumenView(_AksiDokumenView):
         except services.DokumenError as exc:
             messages.error(request, str(exc))
             return _kembali(self.kredensial, dokumen)
+        level, pesan = services.pesan_hasil_ekstraksi(dokumen, hasil)
         if hasil.status == StatusEkstraksi.BERHASIL:
-            messages.success(request, "Ekstraksi ulang selesai. Periksa hasil sementara lalu konfirmasi.")
-        else:
-            messages.warning(request, services.PESAN_OCR_GAGAL)
+            pesan = f"Ekstraksi ulang selesai. {pesan}"
+        messages.add_message(request, LEVEL_PESAN[level], pesan)
         return _kembali(self.kredensial, dokumen)
 
 

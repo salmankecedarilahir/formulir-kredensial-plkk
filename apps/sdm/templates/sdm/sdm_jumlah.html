@@ -51,6 +51,8 @@
       {% if rekap.gagal %}
         <div class="alert alert--warning" role="status">Teks tidak terbaca otomatis{% if rekap.ekstraksi.pesan %} <span class="muted">({{ rekap.ekstraksi.pesan }})</span>{% endif %}.
           Tidak masalah: rekap tetap sah dan diperiksa manual dari dokumen asli.</div>
+      {% elif rekap.berhasil and rekap.ekstraksi.pesan %}
+        <p class="note">{{ rekap.ekstraksi.pesan }}</p>
       {% endif %}
       {% for catatan in rekap.catatan %}<p class="note">{{ catatan }}</p>{% endfor %}
       {% if bisa_diedit and rekap.bisa_baca %}

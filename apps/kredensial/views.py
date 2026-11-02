@@ -16,7 +16,7 @@ from django.views.generic import FormView, TemplateView
 from apps.accounts.aktor import aktor_untuk
 from apps.documents.forms import KonfirmasiDokumenForm, UploadDokumenForm
 from apps.documents.models import Dokumen, JenisDokumen, StatusEkstraksi, VerifikasiDokumen
-from apps.documents.services import PESAN_OCR_GAGAL, info_durasi_ekstraksi, nilai_awal_koreksi
+from apps.documents.services import PESAN_OCR_GAGAL, data_utama_ditemukan, info_durasi_ekstraksi, nilai_awal_koreksi
 from apps.faskes import faskes_baru, klasifikasi
 from apps.faskes.models import Faskes, JenisFaskes, ScopeRumahSakit, Wilayah
 from apps.ocr.parsers import LABEL_DASAR
@@ -428,6 +428,10 @@ def _panel_dokumen(dokumen, form_konfirmasi, form_upload):
         "berlaku": dokumen.status_berlaku(),
         "ekstraksi": hasil,
         "ekstraksi_gagal": hasil is not None and hasil.status == StatusEkstraksi.GAGAL,
+        # Teks terbaca, tetapi nomor/tanggal berakhir tidak ditemukan (mis. file bukan dokumen jenis ini).
+        "data_utama_kosong": hasil is not None
+        and hasil.status == StatusEkstraksi.BERHASIL
+        and not data_utama_ditemukan(hasil),
         "catatan_parser": (hasil.field_terparsing.get("catatan") or [])
         if hasil and hasil.status == StatusEkstraksi.BERHASIL
         else [],

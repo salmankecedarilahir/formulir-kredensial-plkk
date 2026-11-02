@@ -98,7 +98,7 @@ class HostVercelTests(SimpleTestCase):
 def jalankan_python(kode, env_tambahan=None, *argumen, hapus=()):
     """Jalankan Python bersih dengan environment terkontrol; kembalikan CompletedProcess."""
     env = {k: v for k, v in os.environ.items() if not k.startswith(("DJANGO_", "VERCEL", "DEMO_", "BLOB_")) and k not in {
-        "DATABASE_URL", "DOKUMEN_STORAGE", "OCR_DINONAKTIFKAN", "CSRF_TRUSTED_ORIGINS", "SESSION_COOKIE_SECURE", "CSRF_COOKIE_SECURE",
+        "DATABASE_URL", "DOKUMEN_STORAGE", "OCR_DINONAKTIFKAN", "OCR_ENGINE", "OCR_BATAS_WAKTU_TOTAL_DETIK", "CSRF_TRUSTED_ORIGINS", "SESSION_COOKIE_SECURE", "CSRF_COOKIE_SECURE",
         "DB_ENGINE", "DB_NAME", "DB_HOST", "DB_USER", "DB_PASSWORD", "DB_PORT", "SECURE_SSL_REDIRECT", "SECURE_HSTS_SECONDS", *hapus}}
     env.update(env_tambahan or {})
     return subprocess.run([sys.executable, *argumen] if not kode else [sys.executable, "-c", kode], cwd=BASE, env=env, capture_output=True, text=True, timeout=120)
@@ -112,6 +112,7 @@ KODE_NILAI = (
     "'DB': {k: s.DATABASES['default'].get(k) for k in ('ENGINE','NAME','HOST','CONN_MAX_AGE','DISABLE_SERVER_SIDE_CURSORS')},"
     "'DB_SSL': s.DATABASES['default'].get('OPTIONS', {}).get('sslmode'),"
     "'STORAGE': s.DOKUMEN_STORAGE, 'OCR_OFF': s.OCR_DINONAKTIFKAN, 'LOGGING': bool(getattr(s, 'LOGGING', {}).get('loggers')),"
+    "'OCR_ENGINE': s.OCR_ENGINE, 'OCR_BATAS': s.OCR_BATAS_WAKTU_TOTAL_DETIK,"
     "'SSL_REDIRECT': s.SECURE_SSL_REDIRECT}, default=str))"
 )
 
@@ -143,6 +144,7 @@ class SettingsProduksiTests(SimpleTestCase):
         self.assertIsNone(n["PROXY"])
         self.assertFalse(n["SESSION_SECURE"] or n["CSRF_SECURE"])
         self.assertEqual((n["STORAGE"], n["OCR_OFF"]), ("filesystem", False))
+        self.assertEqual((n["OCR_ENGINE"], n["OCR_BATAS"]), ("tesseract-cli", 0))  # program Tesseract lokal, tanpa batas total
         self.assertFalse(n["LOGGING"])  # logging default Django tidak diubah di lokal
 
     def test_vercel_production_aman(self):
@@ -156,7 +158,14 @@ class SettingsProduksiTests(SimpleTestCase):
                          ("django.db.backends.postgresql", "ep-contoh.neon.test", 0, True))
         self.assertEqual(n["DB_SSL"], "require")
         self.assertEqual((n["STORAGE"], n["OCR_OFF"]), ("blob", True))
+        # Vercel tidak menyediakan program tesseract: engine library + batas waktu di bawah maxDuration fungsi.
+        self.assertEqual((n["OCR_ENGINE"], n["OCR_BATAS"]), ("tesserocr", 35))
         self.assertTrue(n["LOGGING"])
+
+    def test_ocr_engine_tidak_dikenal_ditolak(self):
+        hasil = jalankan_python(KODE_NILAI, {**ENV_PRODUKSI, "OCR_ENGINE": "layanan-cloud"})
+        self.assertNotEqual(hasil.returncode, 0)
+        self.assertIn("OCR_ENGINE tidak dikenal", hasil.stderr)
 
     def test_debug_tidak_bisa_menyala_di_vercel_production(self):
         self.assertFalse(self.nilai({**ENV_PRODUKSI, "DJANGO_DEBUG": "True"})["DEBUG"])
@@ -255,9 +264,12 @@ class BerkasKonfigurasiTests(SimpleTestCase):
         self.assertGreater(len(baris), 10)
         for b in baris:
             with self.subTest(requirement=b):
-                self.assertRegex(b, r"^[A-Za-z0-9_.\-]+(\[[A-Za-z0-9_,\-]+\])?==[0-9][A-Za-z0-9_.+!\-]*$")
+                # Penanda platform opsional (mis. tesserocr hanya Linux) tetap harus versi persis.
+                self.assertRegex(
+                    b, r'^[A-Za-z0-9_.\-]+(\[[A-Za-z0-9_,\-]+\])?==[0-9][A-Za-z0-9_.+!\-]*( ; sys_platform == "[a-z0-9]+")?$'
+                )
         nama = {b.split("==")[0].split("[")[0].lower().replace("_", "-") for b in baris}
-        for wajib in ("django", "pypdf", "psycopg", "vercel", "pillow", "reportlab", "pypdfium2"):
+        for wajib in ("django", "pypdf", "psycopg", "vercel", "pillow", "reportlab", "pypdfium2", "tesserocr"):
             self.assertIn(wajib, nama)
 
     def test_versi_python_ditetapkan(self):

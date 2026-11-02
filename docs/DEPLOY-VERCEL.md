@@ -28,7 +28,7 @@ Browser ──HTTPS──▶ Vercel (satu Python Function: config/wsgi.py, Djang
 |---|---|---|
 | Database | SQLite `db.sqlite3` | Neon PostgreSQL lewat `DATABASE_URL` (driver `psycopg` 3) |
 | File dokumen / PDF | folder `storage/` | Vercel Blob **private** (`DOKUMEN_STORAGE=blob`) |
-| OCR | Tesseract lokal | **dimatikan eksplisit** (`OCR_DINONAKTIFKAN=1`) |
+| OCR | Tesseract lokal (`OCR_ENGINE=tesseract-cli`) | library `tesserocr` + `apps/ocr/tessdata` (`OCR_ENGINE=tesserocr`, default di Vercel); saklar `OCR_DINONAKTIFKAN` |
 | Static | `runserver` | `collectstatic` otomatis oleh Vercel, disajikan CDN |
 | Batas upload | 10 / 20 MB | 4 MB (env) |
 
@@ -53,15 +53,65 @@ yang berganti, lewat satu pintu `apps.documents.storage.penyimpanan_dokumen()`.
   URL berotorisasi, atau isi file). Tes memakai klien Blob palsu; **perilaku nyata baru terverifikasi setelah provisioning**
   (lihat checklist akseptansi).
 
-### OCR pada deployment demo (keterbatasan)
+### OCR pada Vercel
 
-Vercel tidak menyediakan Tesseract. Dengan `OCR_DINONAKTIFKAN=1`:
+Runtime Python Vercel tidak menyediakan **program** `tesseract` (dan paket pip `pytesseract` hanya pembungkus program
+itu). Karena itu di Vercel dipakai engine `OCR_ENGINE=tesserocr` (default otomatis bila variabel `VERCEL` ada):
 
-- PDF **digital** (punya text layer) tetap dibaca otomatis.
-- PDF hasil scan dan foto **tidak** di-OCR. Ekstraksi dicatat GAGAL dengan pesan eksplisit:
-  *"OCR otomatis tidak tersedia pada deployment demo ini. Lakukan verifikasi/input data secara manual dari dokumen asli."*
-  Tidak ada keberhasilan palsu; admin mengisi/memverifikasi data secara manual (alur yang sama dengan OCR gagal di lokal).
-- Di localhost default-nya `OCR_DINONAKTIFKAN=0` sehingga seluruh fitur OCR tetap berjalan.
+- Paket `tesserocr==2.11.0` (hanya `sys_platform == "linux"` di `requirements.txt`) adalah wheel manylinux_2_28 x86_64
+  untuk Python 3.12 yang **membawa** libtesseract 5.5.1 + leptonica sendiri (±15 MB); tidak perlu paket sistem atau
+  build. Runtime Vercel (Amazon Linux 2023, glibc 2.34, x86_64) memenuhi syarat glibc >= 2.28.
+- Data bahasa `ind` + `eng` (±12 MB) ada di `apps/ocr/tessdata` dan ikut ke fungsi lewat `includeFiles` di
+  `vercel.json`. Isinya identik byte-per-byte dengan instalasi Tesseract lokal (hash di README folder itu).
+- OCR berjalan di dalam proses fungsi: tanpa layanan luar, tanpa biaya API, gambar tidak ditulis ke disk.
+- Setiap halaman dirapikan dulu (`OCR_PRAPROSES`): kemiringan kecil diluruskan dan garis tabel dihapus, sehingga isi
+  sel tabel (absensi/daftar hadir, rekap) tidak hilang.
+- `OCR_BATAS_WAKTU_TOTAL_DETIK` (default 35 di Vercel) menghentikan OCR sebelum `maxDuration` fungsi (60 detik):
+  halaman yang sudah terbaca disimpan dengan catatan "hanya N halaman pertama yang dibaca", atau gagal dengan pesan
+  jelas bila belum ada halaman yang selesai. Dokumen yang tertahan "Sedang diproses" lebih dari 5 menit (fungsi
+  dihentikan paksa) dapat diproses ulang.
+- **Wajib dimuat saat start:** `import tesserocr` memanggil `signal.signal()` yang hanya boleh dari thread utama,
+  sedangkan runtime Vercel menangani request di thread lain (impor pertama di dalam request gagal dengan
+  "signal only works in main thread" -> HTTP 500). Karena itu `OcrConfig.ready()` memuatnya saat aplikasi start
+  (`engines.muat_tesserocr`); jangan memindahkan impor ke dalam fungsi request.
+- Ukuran fungsi bertambah ±12 MB (84,19 MB vs 72,49 MB pada Preview PR).
+- **Terbukti di runtime Vercel nyata** (proyek probe terpisah `plkk-ocr-probe`: tanpa database/Blob; Python 3.12.15,
+  x86_64, glibc 2.34, 2 vCPU, iad1; modul OCR yang sama): PDF scan 1 halaman 2,3 dtk, 3 halaman 5,5 dtk, foto/PNG
+  1,3-1,8 dtk, halaman kosong 0,7 dtk (teks kosong, tidak ada teks karangan), PDF rusak gagal dengan pesan jelas;
+  memori puncak 218-271 MB. Hasil identik dengan Linux lokal. Pengujian aplikasi Django utuh di Vercel tetap
+  membutuhkan proyek/env terpisah dengan database sendiri (jangan memakai database/Blob Production).
+
+**E2E aplikasi Django utuh di Vercel terisolasi (2026-11-02, commit 774a00d).** Proyek uji `plkk-ocr-probe` (bukan
+Production): salinan aplikasi yang sama, hanya ditambah settings uji (SQLite + storage di `/tmp` fungsi, tanpa Neon/Blob,
+`KREDENSIAL_PER_BROWSER_AKTIF=True`, batas upload 4 MB) dan bootstrap master faskes fiktif. Hasil:
+
+- `OcrConfig.ready()` memuat tesserocr saat start; tidak ada error `signal` di request thread (log 41 request: 0
+  Traceback, 0 timeout, 0 5xx). Ukuran fungsi 84,21 MB; cold start termasuk migrate 8,8 dtk.
+- Upload absensi sintetis lewat UI: PDF digital (text layer), PDF scan, JPG, PNG, foto miring kualitas rendah ->
+  teks tampil di kartu dokumen; pesan "teks berhasil dibaca, tetapi data utama ... belum dapat diverifikasi";
+  status tetap "Perlu review admin" (0 badge terverifikasi). Paksa OCR ulang berhasil. Surat Izin fiktif hasil scan:
+  data utama ditemukan, tetap "BELUM terverifikasi".
+- Galat jelas: PNG kosong -> "teks tidak dapat dibaca"; PDF rusak/.txt -> ditolak validasi; file 9,3 MB -> 413
+  platform (di browser sudah dicegah `batas_upload.js`).
+- Batas waktu: Rekap SIP scan 30 halaman -> 23 halaman terbaca, catatan batas waktu 35 dtk, request 39,3 dtk (< 60).
+- Kepemilikan: browser lain -> 404 untuk legalitas, unduh, proses/paksa OCR, upload, SDM; pemilik -> 200.
+
+### Checklist aktivasi OCR saat Production di-resume
+
+1. Resume project (persetujuan pemilik) -> merge PR OCR -> pastikan build Production sukses (fungsi ±84 MB).
+2. Hapus env `OCR_DINONAKTIFKAN` di Production (atau isi `0`) -> redeploy. Tidak ada env/secret/migrasi baru.
+3. Uji dengan dokumen SINTETIS pada draft uji (izin terpisah karena menulis ke Production), lalu cek log fungsi:
+   tidak ada "signal only works in main thread", FUNCTION_INVOCATION_TIMEOUT, atau galat memori.
+4. Rollback cepat: `OCR_DINONAKTIFKAN=1` -> redeploy (data tidak berubah).
+
+Saklar utama tetap `OCR_DINONAKTIFKAN`:
+
+- `1`: OCR **tidak** dijalankan. PDF **digital** (punya text layer) tetap dibaca otomatis; PDF hasil scan dan foto
+  dicatat GAGAL dengan pesan *"OCR belum tersedia pada server. OCR otomatis tidak tersedia pada deployment demo ini…"*.
+  Tidak ada keberhasilan palsu; admin mengisi/memverifikasi data secara manual.
+- dihapus / `0`: OCR aktif dengan engine di atas. Perubahan env membutuhkan redeploy; rollback = set kembali `1` lalu
+  redeploy (tidak ada migrasi, data tidak berubah).
+- Di localhost default-nya `OCR_DINONAKTIFKAN=0` dengan program Tesseract lokal (`OCR_ENGINE=tesseract-cli`).
 
 ### Batas upload 4 MB
 
@@ -84,7 +134,7 @@ PDF bertanda tangan hasil scan yang lebih besar harus dikompres dulu pada demo i
 | `DATABASE_URL` | ya | URL Neon *pooled* (`postgresql://…-pooler…/db?sslmode=require`), **sensitive** |
 | `DOKUMEN_STORAGE` | ya | `blob` |
 | `BLOB_READ_WRITE_TOKEN` | ya | token store Blob private, **sensitive** |
-| `OCR_DINONAKTIFKAN` | ya | `1` |
+| `OCR_DINONAKTIFKAN` | ya | `1` = OCR mati; `0`/dihapus = OCR aktif dengan `tesserocr` (lihat bagian OCR) |
 | `DOKUMEN_UKURAN_MAKS_MB` | ya | `4` |
 | `PDF_BERTANDA_TANGAN_UKURAN_MAKS_MB` | ya | `4` |
 | `DJANGO_ALLOWED_HOSTS` | domain kustom saja | domain tambahan, dipisah koma. Host `*.vercel.app` deployment ditambahkan otomatis dari `VERCEL_URL` / `VERCEL_BRANCH_URL` / `VERCEL_PROJECT_PRODUCTION_URL` |
@@ -146,7 +196,9 @@ sehingga `check --deploy` hanya melaporkan `security.W004` dan `security.W008`.
 - [ ] Generate PDF baru untuk B berhasil (template resmi ditemukan di runtime; file muncul di store Blob, **private**).
 - [ ] Upload PDF bertanda tangan ≤ 4 MB berhasil → status kredensial B menjadi selesai.
 - [ ] Upload > 4 MB ditolak dengan pesan "melebihi batas 4 MB" (atau 413 platform bila > 4,5 MB).
-- [ ] Upload dokumen scan/foto: ekstraksi GAGAL dengan pesan OCR demo; PDF digital terbaca; input manual berfungsi.
+- [ ] Upload dokumen scan/foto: dengan `OCR_DINONAKTIFKAN=1` ekstraksi GAGAL dengan pesan "OCR belum tersedia pada server";
+      dengan OCR aktif teks terbaca (metode "OCR lokal", engine `tesseract 5.5.1 (ind+eng) via tesserocr 2.11.0`).
+      PDF digital terbaca; input manual berfungsi.
 - [ ] URL objek Blob tidak dapat dibuka langsung tanpa otorisasi; halaman tidak pernah menampilkan URL Blob.
 - [ ] Log fungsi tidak memuat token, `DATABASE_URL`, password, atau isi dokumen.
 - [ ] Halaman galat (mis. 404 acak) tidak menampilkan detail internal (DEBUG mati).
@@ -161,7 +213,8 @@ sehingga `check --deploy` hanya melaporkan `security.W004` dan `security.W008`.
 
 ## 7. Keterbatasan yang diketahui
 
-- OCR dimatikan pada demo (bagian 1); verifikasi manual diperlukan untuk dokumen scan/foto.
+- OCR hanya membaca teks; sistem tidak mengenali jenis dokumen dan tidak memverifikasi otomatis (konfirmasi admin).
+  Dokumen panjang hasil scan dapat terbaca sebagian karena batas waktu fungsi (lihat bagian OCR).
 - Batas upload 4 MB karena batas body Vercel Function (4,5 MB).
 - SDK Python Blob memakai token statis dan membaca file penuh ke memori; cocok untuk file kecil pada demo.
 - **F2 (SQLite lokal saja):** penulisan serempak dari beberapa proses/tab pada SQLite dapat memunculkan

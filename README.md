@@ -136,9 +136,13 @@ Butir 1 (Surat Izin Operasional) dan 2 (SIP) memiliki dokumen:
 
 1. **Upload** PDF/JPG/JPEG/PNG (maks. 10 MB; file kosong, format lain, atau isi yang tidak cocok
    dengan ekstensinya ditolak). Upload ulang tidak menghapus file lama (tampil di "Histori").
-2. **Ekstraksi otomatis di komputer ini**: PDF digital dibaca teksnya; PDF hasil scan dan foto
-   di-OCR dengan Tesseract lokal. Bila OCR gagal/belum terpasang: *"OCR gagal. Silakan isi data
-   dokumen secara manual."* — file tetap tersimpan.
+2. **Ekstraksi otomatis di server aplikasi**: PDF digital dibaca teksnya; PDF hasil scan dan foto
+   di-OCR dengan Tesseract (program lokal, atau library `tesserocr` di Vercel) setelah halaman dirapikan
+   (kemiringan kecil diluruskan, garis tabel dihapus). Bila gagal, alasannya ditampilkan terpisah: OCR belum
+   tersedia pada server / proses gagal (coba lagi) / file terunggah tetapi teks tidak terbaca / file tidak
+   ditemukan di storage — file tetap tersimpan dan data dapat diisi manual. Teks yang terbaca **belum** berarti
+   jenis dokumen dikenali atau terverifikasi: bila nomor/tanggal berakhir tidak ditemukan (mis. yang diunggah
+   ternyata daftar hadir), sistem menyatakan dokumen belum dapat diverifikasi.
 3. **Hasil sementara** (nomor, tanggal terbit/mulai/berakhir, nama dokter untuk SIP) tampil
    dalam kolom yang dapat dikoreksi. Hasil OCR **bukan** data final.
    - Bila dokumen hanya mencantumkan durasi (mis. "berlaku 5 tahun") dan tanggal dasarnya jelas
@@ -375,6 +379,9 @@ Tanpa Tesseract, PDF digital tetap terbaca dan dokumen scan/foto diisi manual.
    Bahasa dapat diubah lewat `OCR_TESSERACT_BAHASA` (default `ind+eng`).
 4. Dokumen yang gagal sebelum Tesseract terpasang dapat diproses lagi dengan tombol
    **Jalankan ulang ekstraksi/OCR** (selama belum dikonfirmasi).
+5. Server tanpa program `tesseract` (Vercel): `OCR_ENGINE=tesserocr` (default bila `VERCEL` ada) memakai paket
+   `tesserocr` (wheel Linux berisi libtesseract) dan data bahasa `apps/ocr/tessdata` (identik dengan instalasi
+   lokal di atas). Paket ini hanya dipasang di Linux; lihat docs/DEPLOY-VERCEL.md.
 
 ## 3b. Klasifikasi cakupan rumah sakit (perlu diverifikasi admin)
 
@@ -479,7 +486,9 @@ ekstraktor palsu (tidak bergantung pada OCR engine). Test export PDF (Tahap 8) m
 hash dicek sebelum/sesudah), menulis PDF hasil export dan "scan" sintetis hanya ke folder temporary, dan memeriksa
 posisi mapping terhadap teks template dengan pypdfium2. Test daftar dokter hanya memakai nama dokter
 **fiktif** (mis. "dr. Andi Fiktif"). Test bertag `ocr_engine` memakai Tesseract
-asli dan otomatis dilewati bila belum terpasang.
+asli dan otomatis dilewati bila belum terpasang; termasuk absensi/daftar hadir **sintetis** (PDF scan, JPG/PNG, foto
+miring). Engine Vercel diuji di Linux: `OCR_ENGINE=tesserocr python manage.py test apps.ocr apps.documents`
+(butuh `pip install -r requirements.txt` di Linux, yang memasang `tesserocr`).
 
 ---
 
@@ -537,8 +546,9 @@ pooler PostgreSQL serverless.
 
 **Deployment demo (Vercel + Neon PostgreSQL + Vercel Blob private):** lihat
 [docs/DEPLOY-VERCEL.md](docs/DEPLOY-VERCEL.md). Ringkasnya: `DOKUMEN_STORAGE=blob` memindahkan semua file (dokumen
-upload, PDF hasil export, PDF bertanda tangan) ke Blob **private** tanpa URL publik; `OCR_DINONAKTIFKAN=1` mematikan
-OCR secara eksplisit (PDF digital tetap terbaca, dokumen scan/foto diisi manual); batas upload diturunkan ke 4 MB
+upload, PDF hasil export, PDF bertanda tangan) ke Blob **private** tanpa URL publik; OCR di Vercel memakai engine
+`tesserocr` (tanpa layanan luar) dan dapat dimatikan eksplisit dengan `OCR_DINONAKTIFKAN=1` (PDF digital tetap
+terbaca, dokumen scan/foto diisi manual); batas upload diturunkan ke 4 MB
 lewat `DOKUMEN_UKURAN_MAKS_MB` / `PDF_BERTANDA_TANGAN_UKURAN_MAKS_MB`. Data demo dibuat oleh
 `manage.py seed_demo` (sintetis, tidak membaca Excel; aktor audit = `system-demo`). `ensure_demo_admin` tidak lagi
 berguna selama `/admin/` tidak dipasang (disimpan untuk kemungkinan pemasangan ulang).

@@ -7,7 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from apps.documents.models import Dokumen, HasilEkstraksi, JenisDokumen, StatusProses, StatusVerifikasi, VerifikasiDokumen
-from apps.documents.services import PESAN_OCR_GAGAL
+from apps.documents.services import JUDUL_OCR_TIDAK_TERSEDIA, PESAN_OCR_GAGAL
 from apps.kredensial.models import Kredensial, StatusKredensial
 
 from .fixtures import (
@@ -129,9 +129,13 @@ class UploadViewTests(DokumenViewTestBase):
         response = self.upload(berkas=unggah("scan.png", gambar("PNG")), follow=True)
 
         dokumen = self.dokumen_terakhir()
-        self.assertEqual(pesan(response), [f"File berhasil diupload. {PESAN_OCR_GAGAL}"])
-        self.assertContains(response, "OCR gagal. Silakan isi data dokumen secara manual.")
-        self.assertContains(response, "Tesseract OCR belum terpasang (uji).")
+        alasan = f"{JUDUL_OCR_TIDAK_TERSEDIA} Tesseract OCR belum terpasang (uji)."
+        self.assertEqual(
+            pesan(response),
+            [f"File berhasil diupload. {alasan} Data dokumen dapat diisi secara manual dari dokumen asli."],
+        )
+        self.assertContains(response, f"<strong>{alasan}</strong>", html=False)
+        self.assertNotContains(response, PESAN_OCR_GAGAL)
         self.assertEqual(dokumen.status_proses, StatusProses.FAILED)
         self.assertTrue((Path(self.media_root) / dokumen.file.name).is_file())
         # Form manual tersedia (kosong) dan dapat dikonfirmasi.
