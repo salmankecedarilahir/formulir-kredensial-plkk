@@ -1,4 +1,8 @@
+import logging
+
 from django.apps import AppConfig
+
+logger = logging.getLogger(__name__)
 
 
 class OcrConfig(AppConfig):
@@ -20,7 +24,8 @@ class OcrConfig(AppConfig):
 
         `import tesserocr` memanggil signal.signal(), yang hanya boleh dari thread utama. Runtime Vercel menangani
         request di thread lain, sehingga impor pertama di dalam request gagal ("signal only works in main thread").
-        Kegagalan di sini tidak menghentikan aplikasi: engine melaporkannya sebagai OCR tidak tersedia.
+        Kegagalan di sini tidak menghentikan aplikasi (OCR hanya satu fitur; seluruh situs tidak boleh gagal start):
+        galat dicatat di log dan engine melaporkannya sebagai OCR tidak tersedia saat dipakai.
         """
         from django.conf import settings
 
@@ -28,4 +33,8 @@ class OcrConfig(AppConfig):
             return
         from .engines import muat_tesserocr
 
-        muat_tesserocr()
+        try:
+            muat_tesserocr()
+        except Exception as exc:  # noqa: BLE001 - apa pun yang salah pada OCR tidak boleh menggagalkan start aplikasi
+            # Hanya nama kelas dan pesan engine (tanpa path server/isi dokumen) yang dicatat untuk diagnosis.
+            logger.error("OCR tidak dapat dimuat saat start: %s: %s", type(exc).__name__, str(exc)[:200])
