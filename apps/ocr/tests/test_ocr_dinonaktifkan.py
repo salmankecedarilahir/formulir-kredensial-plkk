@@ -27,6 +27,7 @@ def tulis_temp(isi, ekstensi):
 
 
 class PengaturanTests(SimpleTestCase):
+    @override_settings(OCR_ENGINE="tesseract-cli")  # lingkungan uji Linux dapat memakai OCR_ENGINE=tesserocr
     def test_default_lokal_ocr_aktif(self):
         self.assertIs(settings.OCR_DINONAKTIFKAN, False)
         self.assertIsInstance(EkstraktorLokal().engine_ocr, TesseractCli)
@@ -105,7 +106,8 @@ class AlurDokumenModeDemoTests(WorkflowTestBase):
         dokumen = self.upload(berkas=unggah("scan.pdf", pdf_tanpa_teks(), "application/pdf"))
         hasil = services.proses_ekstraksi(dokumen)
         self.assertEqual(hasil.status, StatusEkstraksi.GAGAL)
-        self.assertEqual(hasil.pesan, PESAN_OCR_DINONAKTIFKAN)
+        # Penyebab dibedakan: OCR tidak tersedia di server (bukan galat teknis / teks tidak terbaca).
+        self.assertEqual(hasil.pesan, f"{services.JUDUL_OCR_TIDAK_TERSEDIA} {PESAN_OCR_DINONAKTIFKAN}")
         self.assertEqual(hasil.teks_mentah, "")
         self.assertEqual(hasil.field_terparsing, {})  # tidak ada data karangan
         dokumen.refresh_from_db()
@@ -121,7 +123,8 @@ class AlurDokumenModeDemoTests(WorkflowTestBase):
         dokumen = self.upload(berkas=unggah("foto.png", gambar("PNG"), "image/png"))
         hasil = services.proses_ekstraksi(dokumen)
         self.assertEqual(hasil.status, StatusEkstraksi.GAGAL)
-        self.assertEqual(hasil.pesan, PESAN_OCR_DINONAKTIFKAN)
+        # Penyebab dibedakan: OCR tidak tersedia di server (bukan galat teknis / teks tidak terbaca).
+        self.assertEqual(hasil.pesan, f"{services.JUDUL_OCR_TIDAK_TERSEDIA} {PESAN_OCR_DINONAKTIFKAN}")
 
 
 def jalankan_env(**env):

@@ -70,6 +70,91 @@ def gambar(format_="PNG", ukuran=(40, 20)):
     return buffer.getvalue()
 
 
+# Dokumen absensi/daftar hadir FIKTIF (skenario presentasi: dokumen di luar jenis yang didukung, hasil scan/foto).
+PESERTA_ABSENSI = (
+    ("Andi Contoh", "Staf Kepesertaan", "Hadir"),
+    ("Rina Fiktif", "Kepala Bidang", "Hadir"),
+    ("Dewi Sampel", "Verifikator", "Izin"),
+    ("Joko Ujicoba", "Petugas Pelayanan", "Hadir"),
+)
+KATA_ABSENSI = ("DAFTAR", "HADIR", "Sosialisasi", "Kredensialing", "Oktober", "2026", "Jabatan", "Kehadiran",
+                "Andi", "Rina", "Dewi", "Joko", "Verifikator")  # fmt: skip
+
+
+def _pdf_absensi(jumlah_halaman=1):
+    """PDF digital (reportlab) berisi tabel daftar hadir fiktif; paraf berupa coretan contoh, bukan tanda tangan."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+
+    buffer = io.BytesIO()
+    c = canvas.Canvas(buffer, pagesize=A4)
+    lebar, tinggi = A4
+    for halaman in range(1, jumlah_halaman + 1):
+        c.setFont("Helvetica-Bold", 18)
+        c.drawCentredString(lebar / 2, tinggi - 70, "DAFTAR HADIR")
+        c.setFont("Helvetica", 12)
+        c.drawCentredString(lebar / 2, tinggi - 92, "Sosialisasi Kredensialing Fasilitas Kesehatan")
+        c.drawString(60, tinggi - 125, "Hari/Tanggal : Selasa, 14 Oktober 2026")
+        c.drawString(60, tinggi - 143, f"Halaman {halaman} dari {jumlah_halaman}")
+        kolom, y, tinggi_baris = [60, 90, 230, 360, 450, 535], tinggi - 180, 34
+        baris = len(PESERTA_ABSENSI) + 1
+        for r in range(baris + 1):
+            c.line(kolom[0], y - r * tinggi_baris, kolom[-1], y - r * tinggi_baris)
+        for x in kolom:
+            c.line(x, y, x, y - baris * tinggi_baris)
+        c.setFont("Helvetica-Bold", 11)
+        for x, judul in zip(kolom, ("No", "Nama", "Jabatan", "Kehadiran", "Paraf")):
+            c.drawString(x + 5, y - 21, judul)
+        c.setFont("Helvetica", 11)
+        for r, (nama, jabatan, hadir) in enumerate(PESERTA_ABSENSI, start=1):
+            yy = y - r * tinggi_baris - 21
+            for x, teks in zip(kolom, (str(r), nama, jabatan, hadir)):
+                c.drawString(x + 5, yy, teks)
+            if hadir == "Hadir":
+                c.line(kolom[4] + 10, yy, kolom[4] + 60, yy + 8)  # paraf contoh (coretan)
+        c.showPage()
+    c.save()
+    return buffer.getvalue()
+
+
+def _scan(pdf_bytes, dpi, miring=0.0):
+    """Render PDF menjadi gambar abu-abu seperti hasil scanner (opsional miring), satu gambar per halaman."""
+    import pypdfium2 as pdfium
+    from PIL import Image, ImageFilter
+
+    pdf = pdfium.PdfDocument(pdf_bytes)
+    try:
+        halaman = [pdf[i].render(scale=dpi / 72).to_pil().convert("L") for i in range(len(pdf))]
+    finally:
+        pdf.close()
+    if miring:
+        halaman = [h.rotate(miring, expand=True, fillcolor=235, resample=Image.BICUBIC) for h in halaman]
+    return [h.filter(ImageFilter.GaussianBlur(0.6)) for h in halaman]
+
+
+def absensi_digital_pdf():
+    return _pdf_absensi(1)
+
+
+def absensi_scan_pdf(jumlah_halaman=1, dpi=150):
+    """PDF hasil scan: hanya gambar, TANPA text layer (harus di-OCR)."""
+    halaman = _scan(_pdf_absensi(jumlah_halaman), dpi)
+    buffer = io.BytesIO()
+    halaman[0].save(buffer, format="PDF", resolution=dpi, save_all=True, append_images=halaman[1:])
+    return buffer.getvalue()
+
+
+def absensi_gambar(format_="PNG", dpi=150, miring=0.0, kualitas=75):
+    """Foto/scan absensi sebagai JPG/PNG (opsional miring dan berkualitas rendah)."""
+    gambar_ = _scan(_pdf_absensi(1), dpi, miring)[0]
+    buffer = io.BytesIO()
+    if format_ == "JPEG":
+        gambar_.convert("RGB").save(buffer, format="JPEG", quality=kualitas)
+    else:
+        gambar_.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
 def unggah(nama, isi, content_type="application/octet-stream"):
     return SimpleUploadedFile(nama, isi, content_type=content_type)
 

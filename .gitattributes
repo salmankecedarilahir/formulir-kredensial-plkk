@@ -3,6 +3,8 @@
 *.xlsx binary
 *.png binary
 *.jpg binary
+# Data bahasa Tesseract (apps/ocr/tessdata): byte harus identik dengan hash di README-nya
+*.traineddata binary
 
 # Versi katalog Pratama memakai SHA-256 byte file; pertahankan persis lintas OS.
 apps/pratama/workbook.json -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

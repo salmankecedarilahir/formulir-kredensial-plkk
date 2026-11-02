@@ -624,8 +624,10 @@ upload ─ validasi (ekstensi, kosong, ukuran, signature isi, struktur pypdf/Pil
        ─ simpan file legalitas/<jenis>/<uuid>.<ext>  (gagal DB → file dihapus, tidak ada file yatim)
        ─ Dokumen baru (UPLOADED, NEEDS_REVIEW); dokumen lama is_current=False (file & data tetap)
        ─ PROCESSING → PDF: text layer (pypdf) ── usable? ── ya ─→ TEXT_LAYER_PDF
-                                              └─ tidak → render (pypdfium2) → Tesseract → OCR_LOKAL
-                      JPG/PNG: Tesseract → OCR_LOKAL
+                                              └─ tidak → render (pypdfium2) → rapikan* → Tesseract → OCR_LOKAL
+                      JPG/PNG: rapikan* → Tesseract → OCR_LOKAL
+         (* ocr.praproses: luruskan kemiringan kecil + hapus garis tabel; Tesseract = program lokal atau
+            library tesserocr di Vercel; batas waktu total OCR_BATAS_WAKTU_TOTAL_DETIK)
        ─ parser field (usulan) → HasilEkstraksi (append-only) → EXTRACTED | FAILED
        ─ admin koreksi di form → Konfirmasi → VerifikasiDokumen baru → VERIFIED
 ```
@@ -694,8 +696,9 @@ tercatat di `Dokumen.diupload_oleh/diupload_pada`.
 kredensial dan dokumen dicari dengan `pk` **dan** `kredensial` (lain → 404); nilai kredensial di
 body POST tidak dibaca. Storage `PenyimpananDokumenPrivat` tidak punya URL publik; unduh lewat
 `documents:unduh` (`Cache-Control: no-store`, `nosniff`, content-type dari tipe hasil deteksi).
-OCR hanya Tesseract lokal via subprocess (timeout, gambar sementara langsung dihapus); tidak ada
-layanan cloud. Log hanya berisi metadata (id, status, metode, jumlah karakter, durasi).
+OCR hanya Tesseract di server aplikasi: program lokal via subprocess (timeout, gambar sementara langsung
+dihapus) atau, di Vercel, library `tesserocr` di dalam proses (gambar dari memori, data bahasa
+`apps/ocr/tessdata`); tidak ada layanan cloud. Log hanya berisi metadata (id, status, metode, jumlah karakter, durasi).
 
 **Integrasi Tahap SDM.** Disiapkan di Tahap 4 sebagai FK nullable `KandidatDokter.dokumen_sip` (disalin ke
 `DokterTerverifikasi.dokumen_sip`); belum ada UI dan tidak pernah diisi otomatis berdasarkan nama.

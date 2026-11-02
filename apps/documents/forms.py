@@ -1,4 +1,5 @@
 from django import forms
+from django.conf import settings
 
 from apps.ocr.parsers import TAHUN_MAKS, TAHUN_MIN
 
@@ -17,6 +18,12 @@ class UploadDokumenForm(forms.Form):
         error_messages={"required": "Pilih file yang akan diupload.", "empty": "File kosong (0 byte) tidak dapat diupload."},
         allow_empty_file=True,  # file kosong ditolak oleh validator dengan pesan yang konsisten
     )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Dibaca static/js/batas_upload.js: file di atas batas ditolak di browser dengan pesan yang sama dengan server,
+        # karena di Vercel body di atas 4,5 MB ditolak platform (HTTP 413) sebelum sampai ke aplikasi.
+        self.fields["berkas"].widget.attrs["data-maks-byte"] = settings.DOKUMEN_UKURAN_MAKS_BYTE
 
     def clean_berkas(self):
         berkas = self.cleaned_data["berkas"]

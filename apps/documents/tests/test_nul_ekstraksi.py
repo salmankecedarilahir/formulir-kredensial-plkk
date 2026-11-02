@@ -48,7 +48,7 @@ class EkstraksiDenganNulTests(WorkflowTestBase):
         hasil = services.proses_ekstraksi(dokumen)
 
         self.assertEqual(hasil.status, StatusEkstraksi.GAGAL)
-        self.assertEqual(hasil.pesan, "Tidak ada teks yang terbaca dari dokumen.")  # bukan "galat tak terduga (DataError)"
+        self.assertEqual(hasil.pesan, services.PESAN_TEKS_TIDAK_TERBACA)  # bukan "galat tak terduga (DataError)"
         self.assertNotIn("\x00", HasilEkstraksi.objects.get(pk=hasil.pk).teks_mentah)
 
     def test_ekstraktor_nyata_pypdf_pdf_dengan_nul(self):

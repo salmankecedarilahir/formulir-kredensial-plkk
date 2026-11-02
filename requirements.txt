@@ -23,9 +23,13 @@ vercel==0.11.6            # SDK Python Vercel: Blob private (BlobClient, BLOB_RE
 authlib==1.9.1            # klien OAuth/OIDC (state, nonce, verifikasi ID token)
 requests==2.34.2          # transport HTTP yang dipakai Authlib
 
-# OCR memakai program Tesseract yang dipasang terpisah di komputer ini (bukan paket pip),
-# beserta data bahasa Indonesia "ind". Lihat README bagian "OCR lokal". Tanpa Tesseract,
+# OCR lokal (localhost, OCR_ENGINE=tesseract-cli) memakai program Tesseract yang dipasang terpisah di komputer ini
+# (bukan paket pip), beserta data bahasa Indonesia "ind". Lihat README bagian "OCR lokal". Tanpa Tesseract,
 # aplikasi tetap berjalan: ekstraksi gagal dengan rapi dan data dokumen diisi manual.
+# Vercel tidak menyediakan program tesseract: di Linux dipasang tesserocr, wheel manylinux yang MEMBAWA libtesseract
+# 5.5.1 + leptonica sendiri (tanpa paket sistem), dipakai engine OCR_ENGINE=tesserocr dengan data bahasa di
+# apps/ocr/tessdata. 2.11.0 = rilis 2026-08-04 (2.12.0 terlalu baru); tidak ada wheel Windows 2.11.0, jadi hanya Linux.
+tesserocr==2.11.0 ; sys_platform == "linux"
 
 # --- Dependensi transitif (di-PIN; hasil `pip freeze` lingkungan bersih yang lolos seluruh test) ---
 annotated-types==0.8.0

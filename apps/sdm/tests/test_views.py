@@ -132,7 +132,10 @@ class HalamanSDMTests(SDMViewTestBase):
         self.mode_alur_lama()
         self.ekstraksi_gagal()
         response = self.upload_view(follow=True)
-        self.assertIn("OCR gagal. Silakan isi data dokumen secara manual.", " ".join(pesan(response)))
+        self.assertIn(
+            "OCR belum tersedia pada server. Engine uji tidak tersedia. Tambahkan dokter secara manual dari dokumen asli.",
+            " ".join(pesan(response)),
+        )
         self.assertContains(response, "Tambah dokter yang tidak terbaca OCR")
 
 

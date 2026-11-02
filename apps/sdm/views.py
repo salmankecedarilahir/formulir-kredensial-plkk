@@ -33,7 +33,7 @@ from django.views import View
 from apps.accounts.aktor import aktor_untuk
 from apps.documents.forms import UploadDokumenForm
 from apps.documents.models import Dokumen, JenisDokumen, StatusEkstraksi, StatusProses
-from apps.documents.services import PESAN_OCR_GAGAL, DokumenError
+from apps.documents.services import PESAN_OCR_GAGAL, DokumenError, sedang_diproses
 from apps.kredensial.steps import susun_langkah
 from apps.kredensial.views import AKSI_DRAFT, AKSI_LANJUT, _ambil_kredensial, tolak_bila_formulir_terkunci
 from apps.scoring import sdm as aturan
@@ -90,7 +90,7 @@ def _panel_dokumen(dokumen, jumlah_kandidat, bisa_diedit):
         "halaman_total": total,
         "halaman_terpotong": bool(total and dibaca and total > dibaca),
         "bisa_proses": bisa_diedit
-        and dokumen.status_proses != StatusProses.PROCESSING
+        and not sedang_diproses(dokumen)  # PROCESSING yang terputus boleh diproses ulang
         and not jumlah_kandidat.get(dokumen.pk, 0),
     }
 
@@ -260,7 +260,7 @@ def _panel_rekap(dokumen):
         "gagal": hasil is not None and hasil.status == StatusEkstraksi.GAGAL,
         "catatan": (hasil.field_terparsing.get("catatan") or []) if berhasil else [],
         "halaman_total": _jumlah_halaman_pdf(dokumen),
-        "bisa_baca": dokumen.status_proses != StatusProses.PROCESSING,
+        "bisa_baca": not sedang_diproses(dokumen),  # PROCESSING yang terputus boleh dibaca ulang
     }
 
 
@@ -453,7 +453,7 @@ class _AksiSDMView(View):
 
 def _pesan_ekstraksi(request, hasil, kandidat):
     if hasil.status != StatusEkstraksi.BERHASIL:
-        messages.warning(request, f"{PESAN_OCR_GAGAL} Tambahkan dokter secara manual dari dokumen asli.")
+        messages.warning(request, f"{hasil.pesan or PESAN_OCR_GAGAL} Tambahkan dokter secara manual dari dokumen asli.")
     elif kandidat:
         messages.success(
             request,
@@ -507,11 +507,13 @@ class BacaTeksRekapSipView(_AksiSDMView):
             messages.error(request, str(exc))
         else:
             if hasil.status == StatusEkstraksi.BERHASIL:
-                messages.info(request, "Teks Rekap SIP Dokter terbaca (hanya informasi pendukung).")
+                catatan = f" {hasil.pesan}" if hasil.pesan else ""
+                messages.info(request, f"Teks Rekap SIP Dokter terbaca (hanya informasi pendukung).{catatan}")
             else:
                 messages.warning(
                     request,
-                    "Teks tidak terbaca otomatis. Tidak masalah: rekap tetap tersimpan dan diperiksa manual dari dokumen asli.",
+                    f"Teks tidak terbaca otomatis: {hasil.pesan or PESAN_OCR_GAGAL} Tidak masalah: rekap tetap tersimpan "
+                    "dan diperiksa manual dari dokumen asli.",
                 )
         return _kembali_rekap(self.kredensial)
 
