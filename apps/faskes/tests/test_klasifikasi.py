@@ -23,7 +23,7 @@ from apps.faskes.models import (
     Wilayah,
 )
 from apps.kredensial import services as kredensial_services
-from apps.kredensial.models import Kredensial
+from apps.kredensial.models import PERIODE_KREDENSIAL_BARU, Kredensial
 
 from .test_import_faskes import ImportFaskesTestBase
 
@@ -509,7 +509,7 @@ class BuatKredensialBase(KlasifikasiBase):
             scope_rumah_sakit=ScopeRumahSakit.NON_RUMAH_SAKIT,
         )
 
-    def kirim(self, faskes, periode=2026):
+    def kirim(self, faskes, periode=PERIODE_KREDENSIAL_BARU):
         return self.client.post(
             reverse("kredensial:baru"),
             {"wilayah": self.wilayah.pk, "kantor": self.kantor.pk, "faskes": faskes.pk, "kode_faskes": faskes.kode_faskes, "periode": periode},

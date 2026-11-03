@@ -17,7 +17,7 @@ from django.urls import reverse
 from apps.faskes import klasifikasi
 from apps.faskes.models import Faskes, JenisFaskes, KantorCabang, LogKlasifikasiFaskes, Wilayah
 from apps.kredensial import services as kredensial_services
-from apps.kredensial.models import Kredensial
+from apps.kredensial.models import PERIODE_KREDENSIAL_BARU, Kredensial
 from apps.kredensial.tests.test_hapus_konkurensi import Jeda, _RaceBase
 
 from .test_klasifikasi import petugas
@@ -103,7 +103,7 @@ class KlasifikasiBersamaanTests(TransactionTestCase):
             # Form "Buat Kredensial" masih melihat RS (belum dikunci); service mengunci baris dan memeriksa ulang.
             b = self.post("buat", self.dua, reverse("kredensial:baru"), {
                 "wilayah": self.faskes.wilayah_id, "kantor": self.kantor.pk, "faskes": self.faskes.pk,
-                "kode_faskes": "UJI-001", "periode": 2026,
+                "kode_faskes": "UJI-001", "periode": PERIODE_KREDENSIAL_BARU,
             })
             self.assertTrue(self.menunggu_lock(), "buat kredensial seharusnya menunggu kunci baris faskes")
             jeda.lanjut.set()
@@ -125,7 +125,7 @@ class KlasifikasiBersamaanTests(TransactionTestCase):
         with mock.patch.object(kredensial_services, "_kredensial_terakhir", jeda.fungsi(asli)):
             b = self.post("buat", self.dua, reverse("kredensial:baru"), {
                 "wilayah": self.faskes.wilayah_id, "kantor": self.kantor.pk, "faskes": self.faskes.pk,
-                "kode_faskes": "UJI-001", "periode": 2026,
+                "kode_faskes": "UJI-001", "periode": PERIODE_KREDENSIAL_BARU,
             })
             self.assertTrue(jeda.masuk.wait(15))
             a = self.post(
