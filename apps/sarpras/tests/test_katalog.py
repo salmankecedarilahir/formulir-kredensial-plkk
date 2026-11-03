@@ -28,6 +28,8 @@ def baca_bagian_sarpras_pdf(teks):
     """
     awal = teks.index("C. ASPEK SARANA DAN PRASARANA")
     bagian = teks[awal : teks.index("Nilai Aspek (b)", awal)]
+    # pypdf >= 6.20 menulis beberapa pilihan dalam satu baris ("Tidak 0: Ya 2"); pecah sebelum setiap ":" setelah angka.
+    bagian = re.sub(r"(?<=\d):", "\n:", bagian)
     hasil = []
     butir = None
     for baris in bagian.splitlines()[2:]:  # lewati judul bagian dan header tabel

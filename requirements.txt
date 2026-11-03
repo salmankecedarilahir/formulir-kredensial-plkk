@@ -6,10 +6,10 @@
 # --- Dependensi langsung ---
 Django==5.2.18            # LTS, didukung hingga April 2028
 openpyxl==3.1.5           # membuat file Excel sintetis untuk test
-# pypdf: 6.20.x/6.21.x mengubah keluaran ekstraksi teks template (2 test katalog PDF gagal); 6.19.0 lolos seluruh suite.
-pypdf==6.19.0             # membaca/validasi template PDF resmi, teks digital PDF dokumen, menempel overlay export
+# pypdf 6.21.4: menutup 18 advisori DoS pada PDF buatan penyerang (pip-audit atas 6.19.0). Seluruh suite export_pdf/documents/ocr/sdm lolos.
+pypdf==6.21.4             # membaca/validasi template PDF resmi, teks digital PDF dokumen, menempel overlay export
 python-dotenv==1.2.4      # membaca konfigurasi dari file .env (opsional)
-Pillow==12.3.0            # validasi file JPG/PNG yang diupload & input gambar untuk OCR lokal
+Pillow==13.0.0            # validasi file JPG/PNG yang diupload & input gambar untuk OCR lokal
 pypdfium2==5.14.0         # merender halaman PDF hasil scan menjadi gambar untuk OCR lokal (wheel, tanpa dependency OS)
 reportlab==5.0.1          # menggambar lapisan isian (overlay) PDF resmi; font standar PDF, tanpa file font
 
