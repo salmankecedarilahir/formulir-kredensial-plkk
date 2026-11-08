@@ -114,7 +114,7 @@ class PdfView(MilikMixin, View):
         try:
             content = bangun_pdf(self.record)
         except PdfBelumLengkap:
-            messages.error(request, "PDF belum tersedia. Lengkapi formulir lalu pilih Simpan isian lengkap.")
+            messages.error(request, "PDF belum tersedia. Lengkapi formulir lalu tekan Simpan.")
             return redirect("plkb:hasil", pk=pk)
         response = HttpResponse(content, content_type="application/pdf")
         response["Content-Disposition"] = f'inline; filename="kredensial-plkb-{self.record.periode}.pdf"'

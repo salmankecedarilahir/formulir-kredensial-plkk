@@ -4,6 +4,7 @@ Layout contains no scoring rules: every printed weight/value comes from the
 existing catalogue/result supplied by the two PDF adapters.
 """
 import io
+from datetime import date
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -16,6 +17,18 @@ from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import BaseDocTemplate, CondPageBreak, Frame, KeepTogether, PageTemplate, Paragraph, Spacer, Table, TableStyle
+
+BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober",
+         "November", "Desember"]
+
+
+def tanggal_panjang(iso):
+    """Tanggal pengesahan "2026-11-10" -> "10 November 2026" (nilai bukan tanggal ISO dicetak apa adanya)."""
+    try:
+        d = date.fromisoformat(iso)
+    except (TypeError, ValueError):
+        return iso or ""
+    return f"{d.day} {BULAN[d.month - 1]} {d.year}"
 
 
 class FormLayout:

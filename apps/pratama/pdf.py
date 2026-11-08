@@ -1,28 +1,15 @@
 """Filled official Pratama form; all data/scoring remain owned by existing services."""
-from datetime import date
 from types import SimpleNamespace
 
 from apps.export_pdf import lampiran
-from apps.export_pdf.form_layout import FormLayout
+from apps.export_pdf.form_layout import FormLayout, tanggal_panjang
 from apps.sdm.models import DokterRekapSIP
 from . import dokumen, katalog
 from .scoring import hitung
 from .services import jenis_sah, label_jenis
 
-BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober",
-         "November", "Desember"]
-
-
 class PdfTidakBisaDibuat(Exception):
     """Isian belum lengkap atau jenis tidak sesuai."""
-
-
-def _tanggal(iso):
-    try:
-        d = date.fromisoformat(iso)
-    except (TypeError, ValueError):
-        return iso or ""
-    return f"{d.day} {BULAN[d.month - 1]} {d.year}"
 
 
 def bangun_pdf(kredensial):
@@ -69,5 +56,5 @@ def _formulir(kredensial, record, hasil):
     for aspect, result, letter in zip(katalog.ASPEK, hasil["aspek"], "abc"):
         layout.aspect(aspect, result, record.jawaban, letter)
     layout.recap(hasil)
-    layout.approval(ident, _tanggal(ident.get("tanggal_penilaian", "")))
+    layout.approval(ident, tanggal_panjang(ident.get("tanggal_penilaian", "")))
     return layout.build()

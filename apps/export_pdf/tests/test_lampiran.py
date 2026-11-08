@@ -108,6 +108,42 @@ class GabungkanTests(SDMTestMixin, TestCase):
         self.assertEqual([d["dokumen_id"] for d in hasil.snapshot()["dokumen"]], [izin.pk, None, bukti.pk, sertifikat.pk])
         self.assertIn("dr. Fiktif Satu", teks(hasil.data, 7))
 
+    def test_teks_panjang_dibungkus_tidak_dipotong(self):
+        """Audit PDF 8 Nov 2026: nomor SIP dan nama jenis dokumen yang panjang dulu terpotong "..."."""
+        from apps.sdm.models import DokterRekapSIP, SumberRekap
+
+        self.upload(JenisDokumen.BPJS_KETENAGAKERJAAN, "bpjs.pdf", unggah_pdf("bpjs.pdf", "BPJS UJI").read())
+        DokterRekapSIP.objects.create(
+            kredensial=self.kredensial, sumber=SumberRekap.MANUAL, kategori="DOKTER_SPESIALIS", spesialisasi="LAINNYA",
+            nama="dr. Nama Dokter Fiktif Yang Sangat Panjang Sekali Untuk Uji Bungkus, Sp.OG", spesialisasi_lainnya="Obstetri dan Ginekologi",
+            nomor_sip="446/0101/SIP/DINKES-KOTA-CONTOH/2024/LANJUTAN")
+        hasil = self.gabung()
+        daftar, tabel = " ".join(teks(hasil.data, 5).split()), "".join(teks(hasil.data, 6).split())
+        self.assertIn("Sertifikat Kepesertaan BPJS Ketenagakerjaan", daftar)
+        self.assertNotIn("...", daftar + tabel)
+        self.assertIn("446/0101/SIP/DINKES-KOTA-CONTOH/2024/LANJUTAN", tabel)  # dibungkus, utuh setelah spasi dibuang
+        self.assertIn("UjiBungkus,Sp.OG", tabel)
+
+    def test_tabel_panjang_berpindah_halaman_dengan_nomor_konsisten(self):
+        from apps.sdm.models import DokterRekapSIP, SumberRekap
+
+        DokterRekapSIP.objects.bulk_create(
+            DokterRekapSIP(kredensial=self.kredensial, sumber=SumberRekap.MANUAL, kategori="DOKTER_UMUM",
+                           nama=f"dr. Dokter Fiktif Nomor {i} Dengan Nama Panjang Untuk Uji Halaman",
+                           nomor_sip=f"446/{i:04d}/SIP/DINKES/2024")
+            for i in range(1, 121))
+        for i in range(60):
+            self.upload(JenisDokumen.SERTIFIKAT_ACLS if i == 0 else JenisDokumen.SIP, f"lampiran-{i}.pdf",
+                        unggah_pdf(f"lampiran-{i}.pdf", f"LAMPIRAN {i}").read())
+        hasil = self.gabung()  # penjaga di gabungkan(): jumlah halaman daftar & total harus sesuai perhitungan
+        tabel = next(item for item in hasil.lampiran if item.dokumen.jenis == "REKAP_SIP_TABEL")
+        self.assertGreater(hasil.halaman_daftar, 1)
+        self.assertGreater(tabel.jumlah_halaman, 2)
+        isi = " ".join(teks(hasil.data, n) for n in range(tabel.halaman_awal, tabel.halaman_akhir + 1))
+        self.assertIn("Nomor 120 Dengan", isi)
+        self.assertIn(f"Rekap SIP Dokter - halaman {tabel.jumlah_halaman} dari {tabel.jumlah_halaman}", isi)
+        self.assertIn("Jumlah dokter: 120.", isi)
+
     def test_daftar_dokter_aktif_masuk_kelompok_dua(self):
         sip = self.upload(JenisDokumen.SIP, "sip.pdf", unggah_pdf().read())
         daftar = self.upload(JenisDokumen.DAFTAR_DOKTER_AKTIF, "daftar.pdf", unggah_pdf().read())
