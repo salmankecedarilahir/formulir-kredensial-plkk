@@ -87,24 +87,39 @@ class GabungkanTests(SDMTestMixin, TestCase):
         lanskap, potret = gabung.pages[7].mediabox, gabung.pages[8].mediabox
         self.assertGreater(float(lanskap.width), float(lanskap.height))  # JPG melebar -> halaman lanskap
         self.assertLess(float(potret.width), float(potret.height))  # PNG meninggi -> halaman potret
-        # Daftar lampiran: nomor, jenis, nama file asli, jumlah halaman, status/halaman
+        # Daftar lampiran: nomor, jenis, nama file asli, jumlah halaman, halaman pada file gabungan
         daftar = teks(hasil.data, 5)
-        for isi in ("DAFTAR LAMPIRAN", "Surat Izin Operasional", "izin.pdf", "Rekap SIP Dokter", "rekap-sip.pdf",
-                    "sip-satu.jpg", "sip-dua.png", "Tergabung, hlm. 6", "Tergabung, hlm. 9", "Jumlah lampiran: 4"):
+        for isi in ("DAFTAR LAMPIRAN", "RS Alfa - Periode", "Surat Izin Operasional", "izin.pdf", "Rekap SIP Dokter",
+                    "rekap-sip.pdf", "sip-satu.jpg", "sip-dua.png", "Jumlah lampiran: 4"):
             self.assertIn(isi, daftar)
+        self.assertNotIn("dilampirkan tanpa perubahan", daftar)
+
+    def test_bukti_dan_tabel_rekap_ikut_lampiran_excel_tidak(self):
+        from apps.sdm.models import DokterRekapSIP, SumberRekap
+
+        bukti = self.upload(JenisDokumen.NPWP, "npwp.pdf", unggah_pdf("npwp.pdf", "NPWP UJI").read())
+        sertifikat = self.upload(JenisDokumen.SERTIFIKAT_ACLS, "acls.pdf", unggah_pdf("acls.pdf", "ACLS UJI").read())
+        izin = self.upload(JenisDokumen.IZIN_OPERASIONAL, "izin.pdf", unggah_pdf("izin.pdf", "IZIN UJI").read())
+        DokterRekapSIP.objects.create(kredensial=self.kredensial, sumber=SumberRekap.MANUAL, nama="dr. Fiktif Satu",
+                                      nomor_sip="446/0009/SIP/UJI", kategori="DOKTER_UMUM")
+        hasil = self.gabung()
+        jenis = [d["jenis"] for d in hasil.snapshot()["dokumen"]]
+        self.assertEqual(jenis, ["IZIN_OPERASIONAL", "REKAP_SIP_TABEL", "NPWP", "SERTIFIKAT_ACLS"])
+        self.assertEqual([d["dokumen_id"] for d in hasil.snapshot()["dokumen"]], [izin.pk, None, bukti.pk, sertifikat.pk])
+        self.assertIn("dr. Fiktif Satu", teks(hasil.data, 7))
 
     def test_daftar_dokter_aktif_masuk_kelompok_dua(self):
         sip = self.upload(JenisDokumen.SIP, "sip.pdf", unggah_pdf().read())
         daftar = self.upload(JenisDokumen.DAFTAR_DOKTER_AKTIF, "daftar.pdf", unggah_pdf().read())
         self.assertEqual([d.pk for d in lampiran.dokumen_lampiran(self.kredensial)], [daftar.pk, sip.pk])
 
-    def test_dokumen_yang_diganti_tidak_dilampirkan_tetapi_disebut(self):
+    def test_dokumen_yang_diganti_tidak_dilampirkan(self):
         lama = self.upload(JenisDokumen.IZIN_OPERASIONAL, "izin-lama.pdf", unggah_pdf().read())
         baru = self.upload(JenisDokumen.IZIN_OPERASIONAL, "izin-baru.pdf", unggah_pdf("b.pdf", "BARU").read())
         hasil = self.gabung()
         self.assertEqual([d["dokumen_id"] for d in hasil.snapshot()["dokumen"]], [baru.pk])
-        self.assertEqual(hasil.tidak_dilampirkan, 1)
-        self.assertIn("sudah diganti", teks(hasil.data, 5))
+        self.assertEqual(hasil.tidak_dilampirkan, 1)  # tetap tercatat di snapshot, tidak dicetak di Daftar Lampiran
+        self.assertNotIn("sudah diganti", teks(hasil.data, 5))
         self.assertNotIn("izin-lama.pdf", teks(hasil.data, 5))
         self.assertTrue(Dokumen.objects.filter(pk=lama.pk).exists())  # riwayat tetap ada
 

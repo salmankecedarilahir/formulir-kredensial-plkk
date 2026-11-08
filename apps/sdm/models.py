@@ -184,6 +184,9 @@ class AspekSDM(TimeStampedModel):
     dinilai_pada = models.DateTimeField("dinilai pada", null=True, blank=True)
     dinilai_oleh = _fk_user("dinilai oleh")
     diperbarui_oleh = _fk_user("terakhir diperbarui oleh")
+    # Rekap SIP Dokter (baris DokterRekapSIP) yang sudah diperiksa admin; dikosongkan lagi bila baris berubah.
+    rekap_dikonfirmasi_pada = models.DateTimeField("rekap SIP dikonfirmasi pada", null=True, blank=True)
+    rekap_dikonfirmasi_oleh = _fk_user("rekap SIP dikonfirmasi oleh")
 
     class Meta:
         verbose_name = "aspek SDM"
@@ -423,6 +426,65 @@ class KandidatDokter(TimeStampedModel):
         if self.spesialisasi_saran == katalog.SPESIALISASI_LAINNYA:
             return self.spesialisasi_lainnya_saran or "Spesialisasi lain"
         return katalog.LABEL_SPESIALISASI_RESMI.get(self.spesialisasi_saran, "")
+
+
+class SumberRekap(models.TextChoices):
+    SIP = "SIP", "Dibaca dari SIP"
+    EXCEL = "EXCEL", "Dari file Excel"
+    MANUAL = "MANUAL", "Ditambah manual"
+
+
+class DokterRekapSIP(TimeStampedModel):
+    """Satu baris Rekap SIP Dokter (alur input jumlah): nama, jenis dokter, nomor SIP, masa berlaku.
+
+    Dibuat dari SIP yang diupload pada Aspek Legalitas (satu SIP per halaman, dibaca otomatis), dari file Excel rekap,
+    atau ditambah manual; seluruh isian dapat dikoreksi admin. Teks hasil baca asli tetap di HasilEkstraksi
+    (append-only). Setelah dikonfirmasi (`AspekSDM.rekap_dikonfirmasi_pada`), jumlah per jenis mengisi jumlah dokter
+    Aspek SDM. Data ini juga menjadi dasar master dokter per faskes (nama, nomor SIP, masa berlaku).
+    """
+
+    kredensial = models.ForeignKey(
+        Kredensial, verbose_name="kredensial", on_delete=models.CASCADE, related_name="rekap_sip"
+    )
+    dokumen = models.ForeignKey(
+        Dokumen,
+        verbose_name="dokumen sumber",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="baris_rekap_sip",
+    )
+    halaman = models.PositiveIntegerField("halaman pada dokumen sumber", null=True, blank=True)
+    sumber = models.CharField("sumber", max_length=10, choices=SumberRekap.choices)
+    nama = models.CharField("nama dokter", max_length=200, blank=True)
+    nomor_sip = models.CharField("nomor SIP", max_length=150, blank=True)
+    berlaku_sampai = models.DateField("berlaku sampai", null=True, blank=True)
+    kategori = _kategori_field("jenis dokter", default=katalog.BELUM_TERKLASIFIKASI)
+    spesialisasi = _spesialisasi_field("spesialisasi")
+    spesialisasi_lainnya = models.CharField("spesialisasi lain (sebutkan)", max_length=100, blank=True, default="")
+    catatan = models.JSONField("catatan hasil baca", default=list, blank=True)
+    diubah_oleh = _fk_user("terakhir diubah oleh")
+
+    class Meta:
+        ordering = ["pk"]
+        verbose_name = "baris rekap SIP dokter"
+        verbose_name_plural = "rekap SIP dokter"
+        indexes = [models.Index(fields=["kredensial", "dokumen"], name="rekapsip_kred_dok")]
+        constraints = [
+            *_constraint_klasifikasi("rekapsip"),
+            models.CheckConstraint(condition=models.Q(sumber__in=SumberRekap.values), name="rekapsip_sumber_valid"),
+        ]
+
+    def __str__(self):
+        return f"{self.nama or '(tanpa nama)'} - {self.nomor_sip or '-'}"
+
+    @property
+    def label_jenis(self):
+        if self.kategori != katalog.DOKTER_SPESIALIS:
+            return dict(katalog.KATEGORI_DOKTER).get(self.kategori, "")
+        if self.spesialisasi == katalog.SPESIALISASI_LAINNYA:
+            return f"Spesialis {self.spesialisasi_lainnya or 'lain'}"
+        return f"Spesialis {katalog.LABEL_SPESIALISASI_RESMI.get(self.spesialisasi, '').lower()}".strip()
 
 
 class VerifikasiDaftarDokter(_AppendOnlyModel):

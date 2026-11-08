@@ -4,10 +4,6 @@
 <div class="page-head"><div><h1>Formulir Kredensialing PLKK Pratama</h1>
 <p>{{ kredensial.nama_faskes_snapshot }}{% if kredensial.is_faskes_baru %} <span class="badge badge--faskes-baru">Faskes Baru / Belum Diverifikasi</span>{% endif %} · {{ kredensial.kode_faskes_snapshot }}{% if kredensial.is_faskes_baru %} ({% if kredensial.kode_sementara %}kode sementara{% else %}kode diisi pengguna{% endif %}){% endif %} · {{ kredensial.wilayah_snapshot }} · {{ kredensial.periode }}</p><p><strong>{% if kredensial.is_faskes_baru %}Jenis dipilih pengguna (faskes baru, belum diverifikasi): {% elif dasar_nama %}Jenis dari nama faskes (bukan klasifikasi resmi): {% else %}Jenis terverifikasi: {% endif %}{{ jenis }}</strong></p></div>
 <a class="btn btn--ghost" href="{% url 'pratama:hasil' kredensial.pk %}">Lihat hasil tersimpan</a></div>
-<p class="note">{% if kredensial.is_faskes_baru %}Faskes ini tidak ada di daftar master: nama, {% if not kredensial.kode_sementara %}kode, {% endif %}jenis faskes, dan Formulir Pratama diisi pengguna saat draft dibuat, belum diverifikasi, dan tidak mengubah master faskes.{% if jenis_di_luar_pilihan %} Jenis {{ jenis }} tidak tercantum pada pilihan Jenis formulir Pratama; kombinasi ini dikonfirmasi saat draft dibuat.{% endif %}{% elif dasar_nama %}Jenis diarahkan dari penanda pada nama faskes karena jenis belum diverifikasi; ini bukan klasifikasi resmi dan tidak mengubah master faskes. Klasifikasi resmi hanya melalui petugas berwenang.{% else %}Jenis mengikuti klasifikasi terverifikasi, bukan nama faskes. Koreksi jenis hanya melalui petugas berwenang.{% endif %}
-Formulir ini digunakan bersama untuk Klinik, Pusat kesehatan masyarakat, Balai pengobatan, dan Praktik dokter bersama.</p>
-<div class="alert alert--warning">Formulir sumber tidak mencantumkan label untuk salah satu pilihan butir Pendingin ruangan.
-Pilihan tersebut ditampilkan sebagai “(tanpa label pada formulir sumber)”. Tidak ada asumsi label tambahan.</div>
 <form method="post" data-sekali novalidate>
 {% csrf_token %}{{ form.revisi }}
 {% if form.non_field_errors or form.revisi.errors %}<div class="alert alert--error" role="alert">{{ form.non_field_errors }}{{ form.revisi.errors }}</div>{% endif %}
@@ -18,7 +14,7 @@ Pilihan tersebut ditampilkan sebagai “(tanpa label pada formulir sumber)”. T
 {% for error in field.errors %}<p class="field__error" role="alert">{{ error }}</p>{% endfor %}</div>{% endfor %}
 {% for nama_kelompok, baris in kelompok %}
 {% if nama_kelompok %}<h3>{{ nama_kelompok }}</h3>{% endif %}
-<div class="table-wrap"><table class="table table--sdm table--stack">
+<div class="table-wrap" data-pilih-semua><table class="table table--sdm table--stack">
 <thead><tr><th>No</th><th>Kategori</th><th>Pemantauan</th></tr></thead>
 <tbody>{% for nomor, field in baris %}
 <tr class="{% if field.errors %}baris--error{% endif %}"><td data-label="No">{{ nomor }}</td>
@@ -28,11 +24,9 @@ Pilihan tersebut ditampilkan sebagai “(tanpa label pada formulir sumber)”. T
 {% for error in field.errors %}<p class="field__error" role="alert">{{ error }}</p>{% endfor %}</td></tr>
 {% endfor %}</tbody></table></div>
 {% endfor %}
-{% if forloop.last %}<p class="note">Menyetujui: Kepala Kantor Cabang (jabatan: Kepala). Isian ini belum merupakan tanda tangan atau persetujuan resmi.</p>{% endif %}
+{% if forloop.last %}<p class="note">Isian pengesahan tercetak pada PDF di bawah ruang tanda tangan; bila dikosongkan, tempatnya dibiarkan kosong untuk ditulis tangan.</p>{% endif %}
 </section>{% endfor %}
-<section class="card"><p>Draft boleh belum lengkap. “Simpan isian lengkap” mewajibkan identitas, lima jawaban legalitas, dan seluruh 38 butir penilaian.
-Nilai kredensial dihitung otomatis oleh sistem dari jawaban dan ditampilkan pada halaman hasil.</p>
-<div class="form-actions"><button type="submit" class="btn btn--ghost" name="aksi" value="draft">Simpan draft</button>
-<button type="submit" class="btn btn--primary" name="aksi" value="selesai">Simpan isian lengkap &amp; lihat hasil</button></div></section>
+<section class="card">
+<div class="form-actions"><button type="submit" class="btn btn--primary" name="aksi" value="simpan">Simpan</button></div></section>
 </form>
 {% endblock %}

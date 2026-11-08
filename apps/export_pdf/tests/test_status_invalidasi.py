@@ -53,7 +53,7 @@ class DataBerubahBase(StatusBase):
         self.post_identitas(**{"plkk-nomor_telepon": "(021) 999-0000"})
 
     def ubah_legalitas(self):
-        self.isi_legalitas(npwp=JawabanLegalitas.YA)  # butir 3 hanya keputusan admin (tanpa dokumen)
+        self.isi_legalitas(npwp=JawabanLegalitas.YA)  # butir 3: Ya disertai file NPWP (diupload helper)
 
     def ubah_sdm(self):
         sdm_services.simpan_aspek_sdm(self.segar(), jawaban_manual(apoteker="TIDAK"), oleh=self.admin, lengkap=True)

@@ -34,6 +34,7 @@ def pesan_terakhir(response):
 class DokumenViewTestBase(DokumenTestMixin, TestCase):
     def setUp(self):
         super().setUp()
+        self.sip_per_dokumen()  # aturan SIP per dokumen; alur Rekap SIP diuji di apps/sdm/tests/test_rekap_sip.py
         self.client.force_login(self.admin)
         self.kredensial = self.buat_kredensial()
         self.url_legalitas = reverse("kredensial:legalitas", args=[self.kredensial.pk])
@@ -208,7 +209,7 @@ class KonfirmasiViewTests(DokumenViewTestBase):
         self.assertEqual(verifikasi.tanggal_berakhir, date(2029, 6, 30))
         self.assertIn("tanggal_berakhir", verifikasi.field_dikoreksi)
         self.assertEqual(HasilEkstraksi.objects.get(pk=hasil.pk).field_terparsing["tanggal_berakhir"], "2030-12-31")
-        self.assertContains(response, "Dikoreksi admin dari hasil OCR")
+        self.assertContains(response, "Dikoreksi dari hasil baca")
         self.assertContains(response, "Perbarui konfirmasi")
         self.assertContains(response, "berlaku sampai 30-06-2029")
 
@@ -267,7 +268,7 @@ class InfoDurasiViewTests(DokumenViewTestBase):
         self.assertContains(response, "Durasi terdeteksi")
         self.assertContains(response, "5 tahun")
         self.assertContains(response, "BELUM TERVERIFIKASI")
-        self.assertContains(response, "sistem tidak menghitungnya")
+        self.assertContains(response, "Dokumen hanya mencantumkan durasi masa berlaku")
         # Tidak ada tanggal hasil perhitungan, tidak ada tombol/saran, dan kolom tanggal berakhir kosong.
         for terlarang in ("Saran tanggal berakhir", "js-pakai-saran", "2030-01-09", "2030-01-10", "09-01-2030", "10-01-2030"):
             self.assertNotContains(response, terlarang)

@@ -163,6 +163,16 @@ def unggah_pdf(nama="izin.pdf", *baris):
     return unggah(nama, pdf_teks(*(baris or ("Dokumen uji fiktif",))), "application/pdf")
 
 
+def unggah_bukti(kredensial, *jenis, oleh=None):
+    """Upload file bukti jawaban Ya FIKTIF (tanpa jenis = lima sertifikat SDM) bila belum ada."""
+    from apps.documents import services
+    from apps.documents.models import JENIS_BUKTI_SERTIFIKASI, Dokumen
+
+    for j in jenis or JENIS_BUKTI_SERTIFIKASI:
+        if not Dokumen.objects.filter(kredensial=kredensial, jenis=j, is_current=True).exists():
+            services.upload_dokumen(kredensial=kredensial, jenis=j, berkas=unggah_pdf(f"{j.lower()}.pdf"), oleh=oleh)
+
+
 def teks_izin(berakhir=date(2030, 12, 31), nomor="503/0001/IO/UJI/2025"):
     """Teks Surat Izin Operasional FIKTIF."""
     return (
@@ -249,6 +259,13 @@ class DokumenTestMixin(DataUjiMixin):
             patch_tanggal = mock.patch("apps.documents.masa_berlaku.hari_ini", return_value=self.hari_ini)
             patch_tanggal.start()
             self.addCleanup(patch_tanggal.stop)
+
+    def sip_per_dokumen(self):
+        """Uji alur SIP per dokumen (konfirmasi tiap file SIP; credential alur daftar dokter lama), bukan Rekap SIP."""
+        for target in ("apps.kredensial.legalitas.memakai_rekap_sip", "apps.documents.views.memakai_rekap_sip"):
+            patch = mock.patch(target, return_value=False)
+            patch.start()
+            self.addCleanup(patch.stop)
 
     def ekstraksi_gagal(self, pesan="Engine uji tidak tersedia."):
         from apps.ocr.engines import EngineTidakTersedia

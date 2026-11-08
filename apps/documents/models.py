@@ -31,13 +31,42 @@ class JenisDokumen(models.TextChoices):
     DAFTAR_DOKTER_AKTIF = "DAFTAR_DOKTER_AKTIF", "Daftar Dokter Aktif"
     # Aspek SDM (input jumlah): SATU dokumen rekap berisi nama dokter + nomor SIP, bukan SIP per dokter.
     REKAP_SIP_DOKTER = "REKAP_SIP_DOKTER", "Rekap SIP Dokter"
+    # Bukti jawaban "Ya" (upload saja, tanpa OCR/verifikasi field; dilampirkan pada PDF export).
+    NPWP = "NPWP", "Nomor Pokok Wajib Pajak (NPWP)"
+    BPJS_KETENAGAKERJAAN = "BPJS_KETENAGAKERJAAN", "Sertifikat Kepesertaan BPJS Ketenagakerjaan"
+    SERTIFIKAT_HIPERKES = "SERTIFIKAT_HIPERKES", "Sertifikat Hiperkes"
+    SERTIFIKAT_AK3 = "SERTIFIKAT_AK3", "Sertifikat Ahli K3 (AK3)"
+    SERTIFIKAT_ACLS = "SERTIFIKAT_ACLS", "Sertifikat ACLS"
+    SERTIFIKAT_ATLS = "SERTIFIKAT_ATLS", "Sertifikat ATLS"
+    SERTIFIKAT_BTLS = "SERTIFIKAT_BTLS", "Sertifikat BTLS"
 
 
 # Jenis dokumen yang dikelola halaman Aspek Legalitas (upload/koreksi/konfirmasi field).
 JENIS_LEGALITAS = (JenisDokumen.IZIN_OPERASIONAL, JenisDokumen.SIP)
 
+# Bukti jawaban "Ya": satu file per jenis, tanpa OCR. Legalitas (NPWP, BPJS) dan sertifikasi SDM.
+JENIS_BUKTI_LEGALITAS = (JenisDokumen.NPWP, JenisDokumen.BPJS_KETENAGAKERJAAN)
+JENIS_BUKTI_SERTIFIKASI = (
+    JenisDokumen.SERTIFIKAT_HIPERKES,
+    JenisDokumen.SERTIFIKAT_AK3,
+    JenisDokumen.SERTIFIKAT_ACLS,
+    JenisDokumen.SERTIFIKAT_ATLS,
+    JenisDokumen.SERTIFIKAT_BTLS,
+)
+JENIS_BUKTI = (*JENIS_BUKTI_LEGALITAS, *JENIS_BUKTI_SERTIFIKASI)
+# Slug URL upload bukti (/legalitas/dokumen/bukti/<slug>/upload/) dan anchor halaman (#bukti-<slug>).
+SLUG_BUKTI = {
+    JenisDokumen.NPWP: "npwp",
+    JenisDokumen.BPJS_KETENAGAKERJAAN: "bpjs-ketenagakerjaan",
+    JenisDokumen.SERTIFIKAT_HIPERKES: "hiperkes",
+    JenisDokumen.SERTIFIKAT_AK3: "ak3",
+    JenisDokumen.SERTIFIKAT_ACLS: "acls",
+    JenisDokumen.SERTIFIKAT_ATLS: "atls",
+    JenisDokumen.SERTIFIKAT_BTLS: "btls",
+}
+
 # Jenis yang hanya boleh punya SATU dokumen current: upload baru menggantikan yang lama (file lama tetap disimpan).
-JENIS_SATU_CURRENT = (JenisDokumen.IZIN_OPERASIONAL, JenisDokumen.REKAP_SIP_DOKTER)
+JENIS_SATU_CURRENT = (JenisDokumen.IZIN_OPERASIONAL, JenisDokumen.REKAP_SIP_DOKTER, *JENIS_BUKTI)
 
 # Subfolder storage per jenis (sesuai struktur storage/ di README).
 SUBFOLDER_JENIS = {
@@ -45,6 +74,13 @@ SUBFOLDER_JENIS = {
     JenisDokumen.SIP: "legalitas/sip",
     JenisDokumen.DAFTAR_DOKTER_AKTIF: "daftar_dokter",
     JenisDokumen.REKAP_SIP_DOKTER: "rekap_sip_dokter",
+    JenisDokumen.NPWP: "legalitas/npwp",
+    JenisDokumen.BPJS_KETENAGAKERJAAN: "legalitas/bpjs_ketenagakerjaan",
+    JenisDokumen.SERTIFIKAT_HIPERKES: "sertifikasi/hiperkes",
+    JenisDokumen.SERTIFIKAT_AK3: "sertifikasi/ak3",
+    JenisDokumen.SERTIFIKAT_ACLS: "sertifikasi/acls",
+    JenisDokumen.SERTIFIKAT_ATLS: "sertifikasi/atls",
+    JenisDokumen.SERTIFIKAT_BTLS: "sertifikasi/btls",
 }
 
 
@@ -54,10 +90,17 @@ class TipeFile(models.TextChoices):
     PDF = "PDF", "PDF"
     JPEG = "JPEG", "JPEG"
     PNG = "PNG", "PNG"
+    # Hanya untuk Rekap SIP Dokter (tabel Excel): dibaca menjadi baris rekap, tidak di-OCR dan tidak digabung ke PDF.
+    XLSX = "XLSX", "Excel (XLSX)"
 
 
-MIME_TIPE_FILE = {TipeFile.PDF: "application/pdf", TipeFile.JPEG: "image/jpeg", TipeFile.PNG: "image/png"}
-EKSTENSI_TIPE_FILE = {TipeFile.PDF: "pdf", TipeFile.JPEG: "jpg", TipeFile.PNG: "png"}
+MIME_TIPE_FILE = {
+    TipeFile.PDF: "application/pdf",
+    TipeFile.JPEG: "image/jpeg",
+    TipeFile.PNG: "image/png",
+    TipeFile.XLSX: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+}
+EKSTENSI_TIPE_FILE = {TipeFile.PDF: "pdf", TipeFile.JPEG: "jpg", TipeFile.PNG: "png", TipeFile.XLSX: "xlsx"}
 
 
 class StatusProses(models.TextChoices):
@@ -177,6 +220,11 @@ class Dokumen(TimeStampedModel):
                 fields=["kredensial"],
                 condition=models.Q(jenis=JenisDokumen.REKAP_SIP_DOKTER, is_current=True),
                 name="dokumen_rekap_sip_current_unik",
+            ),
+            models.UniqueConstraint(
+                fields=["kredensial", "jenis"],
+                condition=models.Q(jenis__in=JENIS_BUKTI, is_current=True),
+                name="dokumen_bukti_current_unik",
             ),
             models.CheckConstraint(condition=models.Q(jenis__in=JenisDokumen.values), name="dokumen_jenis_valid"),
             models.CheckConstraint(condition=models.Q(tipe_file__in=TipeFile.values), name="dokumen_tipe_valid"),

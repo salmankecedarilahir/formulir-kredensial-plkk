@@ -38,16 +38,28 @@ class FormulirView(View):
             initial={**record.identitas, **record.jawaban, "revisi": record.revisi}))
 
     def post(self, request, pk):
-        if request.POST.get("aksi") not in {"draft", "selesai"}:
+        aksi = request.POST.get("aksi")
+        if aksi not in {"draft", "selesai", "simpan"}:
             raise Http404("Aksi tidak dikenal.")
         try:
             form, saved = services.simpan(pk=pk, data=request.POST,
-                lengkap=request.POST["aksi"] == "selesai", user=aktor_untuk(request))
+                lengkap=aksi in {"selesai", "simpan"}, user=aktor_untuk(request))
+            if aksi == "simpan" and not saved and request.POST.get("revisi") == str(self.kredensial.pratama.revisi):
+                # Satu tombol "Simpan": belum lengkap -> disimpan sebagai draft, butir yang kurang tetap ditandai.
+                draft, saved_draft = services.simpan(pk=pk, data=request.POST, lengkap=False, user=aktor_untuk(request))
+                if not saved_draft:
+                    return self.halaman(request, draft)
+                data = request.POST.copy()
+                data["revisi"] = str(type(self.kredensial.pratama).objects.get(kredensial_id=pk).revisi)
+                form = FormulirPratamaForm(data, kredensial=self.kredensial, lengkap=True)
+                form.is_valid()
+                messages.warning(request, "Isian Pratama tersimpan, tetapi belum lengkap. Lengkapi butir yang bertanda merah.")
+                return self.halaman(request, form)
         except ValidationError:
             raise Http404("Data tidak sesuai katalog; penyimpanan ditolak.") from None
         if not saved:
             return self.halaman(request, form)
-        messages.success(request, "Isian Pratama tersimpan. Skor dihitung di server dari jawaban.")
+        messages.success(request, "Isian Pratama tersimpan.")
         return redirect("pratama:hasil", pk=pk)
 
 

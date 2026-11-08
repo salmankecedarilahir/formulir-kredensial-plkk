@@ -34,7 +34,7 @@ hal. 3-4): tanda tetap di baris pilihan masing-masing; nilai ditulis di potongan
 
 from dataclasses import dataclass
 
-VERSI_MAPPING = "2026-10-12.1"
+VERSI_MAPPING = "2026-10-30.1"
 
 LEBAR_HALAMAN = 595.0
 TINGGI_HALAMAN = 842.0
@@ -334,3 +334,13 @@ def semua_elemen():
             yield kunci, item
     for nomor, teks in enumerate(FOOTER, start=1):
         yield f"footer.{nomor}", teks
+
+# Pengesahan RS: anchor Tm pada template immutable, dan kotak cetak (point PDF).
+# Hanya placeholder administratif diganti; ruang tanda tangan y=158..198 tetap kosong.
+PENGESAHAN_ANCHOR = {
+    "lokasi": (75, 3932.9114), "tim": (91, 4034.9114),
+    "jabatan": (120, 4051.9114), "kepala": (517, 4034.9114),
+    "jabatan_kepala": (573, 4051.9114),
+}
+PENGESAHAN_KOLOM = {"tim": (72, 153, 188, 98), "kepala": (343, 153, 180, 98),
+                     "lokasi": (72, 231, 188, 18)}

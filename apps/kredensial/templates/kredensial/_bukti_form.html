@@ -1,0 +1,2 @@
+{# Form kosong untuk upload bukti (_bukti.html); diletakkan di luar form utama halaman. #}
+<form id="form-bukti-{{ bukti.slug }}" method="post" action="{{ bukti.url_upload }}" enctype="multipart/form-data" class="js-form-lain" novalidate>{% csrf_token %}</form>

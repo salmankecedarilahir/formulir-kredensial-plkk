@@ -43,8 +43,8 @@ class HalamanSarprasTests(SarprasViewTestBase):
                 self.assertContains(response, f'name="sarpras-{b.kode}"', count=len(b.pilihan))
         self.assertNotContains(response, "Nilai Aspek (b)")  # nilai scoring tidak tampil pada halaman pengisian
         self.assertNotContains(response, "maks. 57")
-        self.assertContains(response, "Simpan Draft")
-        self.assertContains(response, "Simpan &amp; Lanjutkan")
+        self.assertContains(response, 'name="aksi" value="simpan"', count=1)  # satu tombol Simpan
+        self.assertNotContains(response, "Simpan Draft")
 
     def test_urutan_butir_sesuai_katalog_formulir(self):
         html = self.client.get(self.url).content.decode()
@@ -122,7 +122,7 @@ class SimpanDraftTests(SarprasViewTestBase):
         self.assertEqual(hasil.subtotal_sementara, 5)
         self.assertNotContains(response, "subtotal sementara")  # subtotal tidak tampil di halaman pengisian
         self.assertNotContains(response, "Subtotal")
-        self.assertContains(response, "39 dari 42 butir belum dijawab")
+        self.assertEqual(response.context["jumlah_belum_dijawab"], 39)  # hitungan tetap, teksnya tidak ditampilkan
         self.assertFalse(response.context["langkah"][3]["selesai"])
         # pilihan tersimpan tampil terpilih
         self.assertRegex(response.content.decode(), r'name="sarpras-genset" value="YA"[^>]*checked')

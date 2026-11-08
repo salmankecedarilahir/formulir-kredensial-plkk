@@ -14,17 +14,17 @@
 {% for error in field.errors %}<p class="field__error" role="alert">{{ error }}</p>{% endfor %}</div>{% endfor %}
 {% for group, rows in groups %}
 {% if group %}<h3>{{ group }}</h3>{% endif %}
+<div data-pilih-semua>
 {% for field in rows %}
 <fieldset class="field butir{% if field.errors %} butir--error{% endif %}">
   <legend>{{ field.label }}{% if field.field.required %} *{% endif %}</legend>
-  <div class="radio-group radio-group--kolom">{% for radio in field %}<label class="radio">{{ radio.tag }} <span>{{ radio.choice_label }}</span></label>{% endfor %}</div>
+  <div class="radio-group radio-group--kolom" role="radiogroup" aria-label="{{ field.label }}">{% for radio in field %}<label class="radio">{{ radio.tag }} <span>{{ radio.choice_label }}</span></label>{% endfor %}</div>
   {% for error in field.errors %}<p class="field__error" role="alert">{{ error }}</p>{% endfor %}
 </fieldset>
-{% endfor %}{% endfor %}
-{% if forloop.last %}<p class="note">Menyetujui: Kepala Kantor Cabang (jabatan: Kepala). Nama dan tanggal diisi sesuai penilaian; ruang tanda tangan tersedia pada PDF.</p>{% endif %}
+{% endfor %}</div>{% endfor %}
+{% if forloop.last %}<p class="note">Isian pengesahan tercetak pada PDF di bawah ruang tanda tangan; bila dikosongkan, tempatnya dibiarkan kosong untuk ditulis tangan.</p>{% endif %}
 </section>{% endfor %}
-<section class="card plkb-form"><p>Draft boleh belum lengkap. “Simpan isian lengkap” mewajibkan identitas, sembilan jawaban legalitas, dan seluruh 37 butir penilaian. Pengesahan dapat diisi sesuai pelaksanaan penilaian.</p>
-<div class="form-actions form-actions--split"><button type="submit" class="btn btn--ghost" name="aksi" value="draft">Simpan draft</button>
-<button type="submit" class="btn btn--primary" name="aksi" value="selesai">Simpan isian lengkap &amp; lihat hasil</button></div></section>
+<section class="card plkb-form">
+<div class="form-actions form-actions--split"><span></span><button type="submit" class="btn btn--primary" name="aksi" value="simpan">Simpan</button></div></section>
 </form>
 {% endblock %}

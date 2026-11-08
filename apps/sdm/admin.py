@@ -7,7 +7,14 @@ tahap, aturan nilai, dan jejak audit selalu diterapkan. Histori tidak dapat diha
 from django.contrib import admin
 
 from . import katalog
-from .models import AspekSDM, DokterTerverifikasi, KandidatDokter, LogDaftarDokter, VerifikasiDaftarDokter
+from .models import (
+    AspekSDM,
+    DokterRekapSIP,
+    DokterTerverifikasi,
+    KandidatDokter,
+    LogDaftarDokter,
+    VerifikasiDaftarDokter,
+)
 
 
 class _HanyaBacaAdmin(admin.ModelAdmin):
@@ -19,6 +26,14 @@ class _HanyaBacaAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(DokterRekapSIP)
+class DokterRekapSIPAdmin(_HanyaBacaAdmin):
+    list_display = ["nama", "nomor_sip", "berlaku_sampai", "kategori", "spesialisasi", "sumber", "kredensial"]
+    list_filter = ["sumber", "kategori"]
+    search_fields = ["nama", "nomor_sip", "kredensial__nama_faskes_snapshot", "kredensial__kode_faskes_snapshot"]
+    list_select_related = ["kredensial"]
 
 
 @admin.register(AspekSDM)

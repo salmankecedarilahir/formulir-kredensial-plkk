@@ -14,7 +14,14 @@ from apps.export_pdf.models import ExportPDF
 from apps.faskes import faskes_baru, klasifikasi
 from apps.faskes.models import Faskes, KantorCabang, SumberFaskes
 from apps.sarpras.models import AspekSarpras, LogSarpras
-from apps.sdm.models import AspekSDM, DokterTerverifikasi, KandidatDokter, LogDaftarDokter, VerifikasiDaftarDokter
+from apps.sdm.models import (
+    AspekSDM,
+    DokterRekapSIP,
+    DokterTerverifikasi,
+    KandidatDokter,
+    LogDaftarDokter,
+    VerifikasiDaftarDokter,
+)
 
 from . import pin
 from .models import AspekLegalitas, IdentitasPemilik, IdentitasPLKK, Kredensial, StatusKredensial
@@ -331,6 +338,8 @@ def _hapus_isian_dan_jejak(kredensial):
 
     Baris dengan CASCADE (identitas, legalitas, SDM, Sarpras, Aspek Lainnya) ikut terhapus bersama kredensial.
     """
+    # Rekap SIP Dokter mengacu dokumen sumber; dihapus sebelum dokumen.
+    _hapus(DokterRekapSIP.objects.filter(kredensial=kredensial))
     # Alur daftar dokter lama: AspekSDM mengacu snapshot verifikasi, jadi harus lebih dulu.
     _hapus(AspekSDM.objects.filter(kredensial=kredensial))
     _hapus(LogDaftarDokter.objects.filter(kredensial=kredensial))

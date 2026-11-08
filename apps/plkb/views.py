@@ -72,15 +72,28 @@ class FormulirView(MilikMixin, AktifMixin, View):
 
     def post(self, request, pk):
         action = request.POST.get("aksi")
-        if action not in {"draft", "selesai"}:
+        if action not in {"draft", "selesai", "simpan"}:
             raise Http404("Aksi tidak dikenal.")
         try:
-            record, form, saved, stale = services.simpan(pk=pk, data=request.POST, request=request, lengkap=action == "selesai")
+            record, form, saved, stale = services.simpan(
+                pk=pk, data=request.POST, request=request, lengkap=action in {"selesai", "simpan"})
+            if action == "simpan" and not saved and not stale:
+                # Satu tombol "Simpan": belum lengkap -> disimpan sebagai draft, butir yang kurang tetap ditandai.
+                record, draft, saved_draft, stale = services.simpan(pk=pk, data=request.POST, request=request, lengkap=False)
+                if not saved_draft:
+                    return render(request, "plkb/formulir.html", {"form": draft, "record": record},
+                                  status=409 if stale else 200)
+                data = request.POST.copy()
+                data["revisi"] = str(record.revisi)
+                form = FormulirPLKBForm(data, record=record, lengkap=True)
+                form.is_valid()
+                messages.warning(request, "Isian PLKB tersimpan, tetapi belum lengkap. Lengkapi butir yang bertanda merah.")
+                return render(request, "plkb/formulir.html", {"form": form, "record": record})
         except ValidationError:
             raise Http404("Data tidak sesuai katalog PLKB.") from None
         if not saved:
             return render(request, "plkb/formulir.html", {"form": form, "record": record}, status=409 if stale else 200)
-        messages.success(request, "Isian PLKB tersimpan. Nilai dihitung otomatis dari jawaban tersimpan.")
+        messages.success(request, "Isian PLKB tersimpan.")
         return redirect("plkb:hasil", pk=pk)
 
 

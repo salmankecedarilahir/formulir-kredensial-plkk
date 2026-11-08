@@ -111,15 +111,10 @@
       <div class="stat"><span class="stat__label">Nilai Kredensial</span><span class="stat__value" data-persentase>{{ hasil.persentase_tampil }}%</span></div>
       <div class="stat"><span class="stat__label">Kategori</span><span class="stat__value hasil-akhir__kategori" data-kategori>{{ hasil.kategori }}</span></div>
     </div>
-    <p class="muted kecil">Nilai Kredensial = (Total Nilai Akhir / {{ hasil.maksimum }}) &times; 100%. Persentase ditampilkan
-      2 desimal; kategori ditentukan dari nilai eksak (tidak dibulatkan).</p>
     <div class="alert alert--success"><strong>Siap untuk proses dokumen akhir.</strong>
-      Buat PDF resmi pada bagian <a href="#dokumen-akhir">Dokumen Akhir / Arsip</a> di bawah, lalu cetak, tandatangani
-      secara manual, dan upload hasil scan-nya.</div>
+      Lanjutkan ke <a href="#dokumen-akhir">Dokumen Akhir / Arsip</a>.</div>
   {% else %}
     <p class="hasil-akhir__belum"><strong>BELUM SIAP DINILAI</strong></p>
-    <p>Total Nilai Akhir, Nilai Kredensial, dan Kategori belum dihitung karena prasyarat berikut belum terpenuhi.
-      Bagian yang belum lengkap <strong>tidak</strong> dianggap bernilai 0.</p>
     <p><strong>Alasan:</strong></p>
     <ul class="daftar-masalah" data-alasan>
       {% for a in hasil.alasan_belum_siap %}<li>{{ a }}</li>{% endfor %}
@@ -135,7 +130,6 @@
       </tbody>
     </table>
   </div>
-  <p class="muted kecil">Rentang B "50% - 75%" mencakup tepat 50% dan tepat 75%.</p>
 </section>
 
 {% include "export_pdf/_arsip.html" %}

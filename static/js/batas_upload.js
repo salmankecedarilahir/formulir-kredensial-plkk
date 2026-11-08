@@ -42,7 +42,10 @@
 
   // Fase capture: berjalan sebelum handler form lain (mis. yang mengubah tombol menjadi "Memproses...").
   document.addEventListener("submit", function (event) {
-    var inputs = event.target.querySelectorAll("input[type=file][data-maks-byte]");
+    // form.elements juga memuat input di luar <form> yang memakai atribut form= (upload bukti).
+    var inputs = Array.prototype.filter.call(event.target.elements || [], function (el) {
+      return el.matches && el.matches("input[type=file][data-maks-byte]");
+    });
     for (var i = 0; i < inputs.length; i++) {
       var pesan = pesanTerlaluBesar(inputs[i]);
       if (pesan) {

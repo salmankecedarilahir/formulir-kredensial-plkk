@@ -61,7 +61,22 @@ JUMLAH_BATAS_TEKNIS = 2**63 - 1
 # Pesan yang TAMPIL ke pengguna untuk dokter umum 0/6. Kondisi backend yang memerlukan konfirmasi (scoring/sdm.py) tidak
 # berubah; hanya redaksinya dinetralkan agar tidak menyebut angka batas maupun alasan penilaian.
 PESAN_JUMLAH_UMUM_KONFIRMASI = "Jumlah dokter umum perlu dikonfirmasi sebelum dapat dilanjutkan."
-PESAN_REKAP_BELUM_ADA = "Rekap SIP Dokter belum diunggah. Unggah satu dokumen rekap berisi nama dokter dan nomor SIP."
+PESAN_REKAP_BELUM_ADA = (
+    "Rekap SIP Dokter belum ada. Upload SIP dokter pada Aspek Legalitas, atau upload file rekap pada bagian Rekap SIP "
+    "Dokter."
+)
+PESAN_REKAP_BELUM_DIKONFIRMASI = (
+    "Rekap SIP Dokter belum dikonfirmasi. Periksa tabel rekap lalu tekan Konfirmasi rekap & isi jumlah dokter."
+)
+# Sertifikasi yang dijawab Ya wajib disertai file sertifikatnya (dilampirkan pada PDF export; tanpa OCR).
+JENIS_BUKTI_SERTIFIKASI = {
+    "sertifikasi_hiperkes": JenisDokumen.SERTIFIKAT_HIPERKES,
+    "sertifikasi_ak3": JenisDokumen.SERTIFIKAT_AK3,
+    "sertifikasi_acls": JenisDokumen.SERTIFIKAT_ACLS,
+    "sertifikasi_atls": JenisDokumen.SERTIFIKAT_ATLS,
+    "sertifikasi_btls": JenisDokumen.SERTIFIKAT_BTLS,
+}
+PESAN_BUKTI_SERTIFIKASI = "Jawaban Ya memerlukan file sertifikat. Upload sertifikatnya atau pilih Tidak."
 PESAN_JUMLAH_KOSONG = "Isi jumlah (isi 0 bila tidak ada)."
 PESAN_ALUR_JUMLAH_TERPAKAI = (
     "Credential ini sudah memakai input jumlah dokter; daftar dokter per orang tidak digunakan lagi."
@@ -750,9 +765,14 @@ def bersihkan_jumlah(jumlah):
 
 def _masalah_input_jumlah(kredensial, aspek, jumlah):
     """{field: [pesan]} syarat "Simpan & Lanjutkan" alur input jumlah (kosong = terpenuhi)."""
+    from .rekap import status_rekap  # rekap.py memakai modul ini
+
     errors = {}
     umum = []
-    if rekap_sip_current(kredensial) is None:
+    ada_baris, dikonfirmasi = status_rekap(kredensial, aspek)
+    if ada_baris and not dikonfirmasi:
+        umum.append(PESAN_REKAP_BELUM_DIKONFIRMASI)
+    elif not ada_baris and rekap_sip_current(kredensial) is None:
         umum.append(PESAN_REKAP_BELUM_ADA)
     for nama in jumlah_belum_diisi(aspek, jumlah):
         errors[nama] = [PESAN_JUMLAH_KOSONG]
@@ -768,6 +788,26 @@ def _masalah_input_jumlah(kredensial, aspek, jumlah):
 # ---------------------------------------------------------------------------
 # Penilaian & pilihan manual
 # ---------------------------------------------------------------------------
+
+
+def bukti_sertifikasi(kredensial):
+    """{field sertifikasi: Dokumen current} untuk sertifikat yang sudah diupload."""
+    per_jenis = {
+        d.jenis: d
+        for d in Dokumen.objects.filter(
+            kredensial=kredensial, jenis__in=JENIS_BUKTI_SERTIFIKASI.values(), is_current=True
+        ).select_related("diupload_oleh")
+    }
+    return {nama: per_jenis[jenis] for nama, jenis in JENIS_BUKTI_SERTIFIKASI.items() if jenis in per_jenis}
+
+
+def bukti_sertifikasi_kurang(kredensial, jawaban):
+    """Field sertifikasi yang dijawab Ya tetapi belum ada file sertifikatnya."""
+    ya = [nama for nama in JENIS_BUKTI_SERTIFIKASI if jawaban.get(nama) == JawabanSDM.YA]
+    if not ya:
+        return []
+    ada = bukti_sertifikasi(kredensial)
+    return [nama for nama in ya if nama not in ada]
 
 
 def label_ya(nama):
@@ -819,6 +859,9 @@ def validasi_jawaban(jawaban, kredensial, *, lengkap, aspek=None, jumlah=None):
 
     aspek = aspek or aspek_sdm(kredensial)
     if not aspek.memakai_daftar_dokter:
+        # Alur input jumlah: sertifikasi Ya wajib disertai file sertifikat (alur daftar dokter lama tidak diubah).
+        for nama in bukti_sertifikasi_kurang(kredensial, jawaban):
+            errors.setdefault(nama, []).append(PESAN_BUKTI_SERTIFIKASI)
         for nama, pesan in _masalah_input_jumlah(kredensial, aspek, jumlah).items():
             errors[nama] = [*errors.get(nama, []), *pesan]
         return errors

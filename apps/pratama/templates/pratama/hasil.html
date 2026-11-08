@@ -14,16 +14,11 @@
 {% for row in hasil.aspek %}<tr><td>{{ row.label }}</td><td>{{ row.nilai|default_if_none:"Belum lengkap" }}</td><td>{{ row.maksimum }}</td><td>{{ row.bobot }}</td><td>{{ row.berbobot|default_if_none:"—" }}</td></tr>{% endfor %}
 </tbody></table></div>
 {% if hasil.lengkap %}<p><strong>Total {{ hasil.total }} / {{ hasil.maksimum }} · {{ hasil.persentase }}% · Kategori {{ hasil.kategori }}</strong></p>
-{% else %}<p>Nilai akhir belum tersedia. Jawaban kosong tidak dihitung sebagai nol.</p>{% endif %}
-<p class="note">Nilai = (SDM × 4 + Sarana/Prasarana × 3 + Lainnya × 2) / 140 × 100%.
-A: &gt;75%; B: 50–75% inklusif; C: &lt;50%. Kategori dihitung sebelum pembulatan.
-Ini hasil penilaian, bukan keputusan kelayakan, verifikasi dokumen, atau PDF resmi.</p></section>
+{% else %}<p>Nilai akhir belum tersedia.</p>{% endif %}</section>
 <section class="card"><h2>Identitas dan pengesahan tersimpan</h2><dl>{% for label, value in identitas %}<dt>{{ label }}</dt><dd>{{ value|default:"Belum diisi"|linebreaksbr }}</dd>{% endfor %}</dl></section>
 {% for judul, rows in bagian %}<section class="card"><h2>{{ judul }}</h2><div class="table-wrap"><table class="table"><thead><tr><th>Butir</th><th>Jawaban</th><th>Skor</th></tr></thead><tbody>
 {% for row in rows %}<tr><td>{{ row.label }}</td><td>{{ row.jawaban }}</td><td>{{ row.skor|default_if_none:"—" }}</td></tr>{% endfor %}
 </tbody></table></div></section>{% endfor %}
-<p class="note">Sumber: formulir-kredensialing-2025-puskes-klinik.xlsx, sheet PLKK Pratama.
-Legalitas dicatat terpisah tanpa bobot. C91: label pilihan skor 0 kosong pada sumber.
-Versi katalog {{ record.versi_katalog }}.</p>
+<p class="note">Legalitas adalah prasyarat dan tidak memiliki bobot nilai.</p>
 <a class="btn btn--ghost" href="{% url 'kredensial:dashboard' %}">Kembali ke dashboard</a>
 {% endblock %}

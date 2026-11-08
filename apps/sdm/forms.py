@@ -2,11 +2,70 @@ import re
 
 from django import forms
 
-from . import katalog, services
+from apps.documents.forms import FORMAT_TANGGAL_INPUT
+
+from . import katalog, rekap, services
 from .models import AspekSDM, JawabanSDM
 
 ID_FORM_SDM = "form-sdm"
 ID_FORM_KANDIDAT = "form-kandidat"
+ID_FORM_REKAP = "form-rekap"
+JUMLAH_BARIS_BARU = 3
+
+
+class BarisRekapForm(forms.Form):
+    """Satu baris tabel Rekap SIP Dokter (koreksi admin). Baris baru yang dibiarkan kosong diabaikan."""
+
+    use_required_attribute = False
+
+    nama = forms.CharField(label="Nama dokter", max_length=200, required=False)
+    jenis = forms.ChoiceField(label="Jenis dokter", choices=rekap.PILIHAN_JENIS, required=False)
+    spesialisasi_lainnya = forms.CharField(label="Spesialisasi lain", max_length=100, required=False)
+    nomor_sip = forms.CharField(label="Nomor SIP", max_length=150, required=False)
+    berlaku_sampai = forms.DateField(
+        label="Berlaku sampai",
+        required=False,
+        input_formats=FORMAT_TANGGAL_INPUT,
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+    )
+    hapus = forms.BooleanField(label="Hapus", required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs.setdefault("aria-label", field.label)
+        self.fields["jenis"].widget.attrs["class"] = "js-jenis-dokter"
+        self.fields["spesialisasi_lainnya"].widget.attrs.update(
+            {"class": "js-spesialisasi-lainnya", "placeholder": "Sebutkan spesialisasi"}
+        )
+
+    @classmethod
+    def untuk_baris(cls, baris, data=None):
+        initial = {
+            "nama": baris.nama,
+            "jenis": rekap.nilai_jenis(baris),
+            "spesialisasi_lainnya": baris.spesialisasi_lainnya,
+            "nomor_sip": baris.nomor_sip,
+            "berlaku_sampai": baris.berlaku_sampai,
+        }
+        return cls(data, initial=initial, prefix=f"r{baris.pk}")
+
+    def data_baris(self):
+        kategori, spesialisasi, lainnya = rekap.klasifikasi_dari_jenis(
+            self.cleaned_data.get("jenis") or "", self.cleaned_data.get("spesialisasi_lainnya") or ""
+        )
+        return {
+            "nama": " ".join((self.cleaned_data.get("nama") or "").split())[:200],
+            "nomor_sip": (self.cleaned_data.get("nomor_sip") or "").strip()[:150],
+            "berlaku_sampai": self.cleaned_data.get("berlaku_sampai"),
+            "kategori": kategori,
+            "spesialisasi": spesialisasi,
+            "spesialisasi_lainnya": lainnya,
+        }
+
+    def kosong(self):
+        data = self.cleaned_data
+        return not (data.get("nama") or data.get("nomor_sip") or data.get("berlaku_sampai") or data.get("jenis"))
 
 
 class KandidatForm(forms.Form):

@@ -10,21 +10,14 @@
 {% endif %}
 
 <section class="card">
-  <h2>Aspek Sarana dan Prasarana <span class="muted">(bagian C formulir resmi)</span></h2>
-  <p class="field__help">
-    {{ jumlah_butir }} butir dalam {{ kelompok|length }} kelompok, urut sesuai formulir resmi. Pilih satu jawaban per butir.
-  </p>
+  <h2>Aspek Sarana dan Prasarana</h2>
   <nav aria-label="Kelompok sarana dan prasarana">
     <ol class="daftar-kelompok">
       {% for g in kelompok %}
-        <li><a href="#kelompok-{{ g.kelompok.kode }}">{{ g.kelompok.label }}</a>
-          <span class="muted">({{ g.kelompok.butir|length }} butir)</span></li>
+        <li><a href="#kelompok-{{ g.kelompok.kode }}">{{ g.kelompok.label }}</a></li>
       {% endfor %}
     </ol>
   </nav>
-  {% if jumlah_belum_dijawab %}
-    <p class="field__help">Tersimpan: {{ jumlah_belum_dijawab }} dari {{ jumlah_butir }} butir belum dijawab.</p>
-  {% endif %}
 </section>
 
 <form method="post" id="{{ ID_FORM_SARPRAS }}" novalidate>
@@ -35,7 +28,7 @@
       <div class="card__head">
         <h2>{{ g.kelompok.label }}</h2>
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap" data-pilih-semua>
         <table class="table table--sdm table--stack">
           <thead><tr><th>No</th><th>Kategori</th><th>Pemantauan</th></tr></thead>
           <tbody>
@@ -73,13 +66,10 @@
     </section>
   {% endif %}
 
-  <p class="field__help"><strong>Simpan Draft</strong> boleh dengan butir yang belum dijawab.
-    <strong>Simpan &amp; Lanjutkan</strong> mewajibkan semua {{ jumlah_butir }} butir dijawab.</p>
   <div class="form-actions form-actions--split">
     <a class="btn btn--ghost" href="{% url 'kredensial:detail' kredensial.pk %}">Kembali ke ringkasan</a>
     <div class="form-actions__kanan">
-      <button type="submit" name="aksi" value="{{ AKSI_DRAFT }}" class="btn btn--ghost">Simpan Draft</button>
-      <button type="submit" name="aksi" value="{{ AKSI_LANJUT }}" class="btn btn--primary">Simpan &amp; Lanjutkan</button>
+      <button type="submit" name="aksi" value="{{ AKSI_SIMPAN }}" class="btn btn--primary">Simpan</button>
     </div>
   </div>
 </form>

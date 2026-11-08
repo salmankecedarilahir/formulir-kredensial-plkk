@@ -34,7 +34,17 @@ from .models import AspekLegalitas, JawabanLegalitas
 
 BUTIR_IZIN = "izin_operasional"
 BUTIR_SIP = "surat_izin_praktik"
+BUTIR_NPWP = "npwp"
+BUTIR_BPJS = "peserta_bpjs_ketenagakerjaan"
 JENIS_DOKUMEN_BUTIR = {BUTIR_IZIN: JenisDokumen.IZIN_OPERASIONAL, BUTIR_SIP: JenisDokumen.SIP}
+# Butir 3 (NPWP) dan 4 (BPJS Ketenagakerjaan): jawaban Ya wajib disertai file bukti (upload saja, tanpa OCR).
+JENIS_BUKTI_BUTIR = {BUTIR_NPWP: JenisDokumen.NPWP, BUTIR_BPJS: JenisDokumen.BPJS_KETENAGAKERJAAN}
+DOKUMEN_YA = {
+    BUTIR_IZIN: "Surat Izin Operasional",
+    BUTIR_SIP: "minimal satu SIP",
+    BUTIR_NPWP: "file NPWP",
+    BUTIR_BPJS: "file sertifikat kepesertaan BPJS Ketenagakerjaan",
+}
 
 PESAN_WAJIB = "Pilih Ya atau Tidak."
 
@@ -92,8 +102,45 @@ def evaluasi_izin_operasional(kredensial, *, tanggal_acuan=None, dokumen=None):
     return EvaluasiDokumen(True, f"Berlaku sampai {_tgl(berakhir)}.", dokumen=daftar)
 
 
+def memakai_rekap_sip(kredensial):
+    """True bila SIP dinilai lewat Rekap SIP Dokter (alur SDM input jumlah); alur daftar dokter lama: per dokumen."""
+    from apps.sdm.models import AspekSDM
+
+    aspek = AspekSDM.objects.filter(kredensial=kredensial).first()
+    return aspek is None or not aspek.memakai_daftar_dokter
+
+
 def evaluasi_sip(kredensial, *, tanggal_acuan=None, dokumen=None):
+    """SIP: minimal satu SIP terverifikasi dan berlaku (per dokumen, alur lama), atau Rekap SIP Dokter yang sudah
+    dikonfirmasi admin dengan minimal satu SIP yang masih berlaku (SIP gabungan dibaca per halaman, alur baru)."""
     daftar = dokumen if dokumen is not None else dokumen_current(kredensial, JenisDokumen.SIP)
+    lama = _evaluasi_sip_per_dokumen(daftar, tanggal_acuan)
+    if lama.dasar_ya or not memakai_rekap_sip(kredensial):
+        return lama
+    from apps.sdm.rekap import evaluasi_legalitas
+
+    rekap = evaluasi_legalitas(kredensial, tanggal_acuan=tanggal_acuan)
+    if not daftar and not rekap["jumlah"]:
+        return EvaluasiDokumen(False, "Belum ada dokumen SIP yang diupload.")
+    if not rekap["dikonfirmasi"]:
+        return EvaluasiDokumen(
+            False, "Rekap SIP Dokter belum dikonfirmasi. Periksa dan konfirmasi rekap pada Aspek SDM.", dokumen=daftar
+        )
+    if rekap["berlaku"]:
+        return EvaluasiDokumen(True, f"Rekap SIP Dokter dikonfirmasi: {rekap['berlaku']} SIP masih berlaku.", dokumen=daftar)
+    if rekap["kedaluwarsa"] and not rekap["tanpa_tanggal"]:
+        return EvaluasiDokumen(
+            False,
+            "Semua SIP pada Rekap SIP Dokter sudah kedaluwarsa. Jawaban wajib Tidak; opsi Ya tidak dapat digunakan.",
+            ya_dilarang=True,
+            dokumen=daftar,
+        )
+    return EvaluasiDokumen(
+        False, "Belum ada SIP pada Rekap SIP Dokter dengan tanggal berlaku sampai yang masih berlaku.", dokumen=daftar
+    )
+
+
+def _evaluasi_sip_per_dokumen(daftar, tanggal_acuan):
     if not daftar:
         return EvaluasiDokumen(False, "Belum ada dokumen SIP yang diupload.")
     status = [(sip, sip.status_berlaku(tanggal_acuan)) for sip in daftar if sip.terverifikasi]
@@ -117,10 +164,19 @@ def evaluasi_sip(kredensial, *, tanggal_acuan=None, dokumen=None):
     )
 
 
+def evaluasi_bukti(kredensial, jenis, *, dokumen=None):
+    """NPWP / BPJS Ketenagakerjaan: cukup ada file current (tanpa OCR dan tanpa konfirmasi field)."""
+    daftar = dokumen if dokumen is not None else dokumen_current(kredensial, jenis)
+    if not daftar:
+        return EvaluasiDokumen(False, f"Belum ada file {JenisDokumen(jenis).label} yang diupload.")
+    return EvaluasiDokumen(True, "File sudah diupload.", dokumen=daftar)
+
+
 def evaluasi_dokumen(kredensial, *, tanggal_acuan=None):
     return {
         BUTIR_IZIN: evaluasi_izin_operasional(kredensial, tanggal_acuan=tanggal_acuan),
         BUTIR_SIP: evaluasi_sip(kredensial, tanggal_acuan=tanggal_acuan),
+        **{nama: evaluasi_bukti(kredensial, jenis) for nama, jenis in JENIS_BUKTI_BUTIR.items()},
     }
 
 
@@ -147,10 +203,13 @@ def validasi_jawaban(jawaban, kredensial, *, lengkap, tanggal_acuan=None, evalua
         if hasil.ya_dilarang:
             errors[nama] = [hasil.pesan]
         elif lengkap and not hasil.dasar_ya:
-            dokumen = "Surat Izin Operasional" if nama == BUTIR_IZIN else "minimal satu SIP"
-            errors[nama] = [
-                f"Jawaban Ya memerlukan {dokumen} yang sudah dikonfirmasi admin dan masih berlaku. {hasil.pesan}"
-            ]
+            if nama in JENIS_BUKTI_BUTIR:
+                errors[nama] = [f"Jawaban Ya memerlukan {DOKUMEN_YA[nama]}. Upload filenya atau pilih Tidak."]
+            else:
+                errors[nama] = [
+                    f"Jawaban Ya memerlukan {DOKUMEN_YA[nama]} yang sudah dikonfirmasi admin dan masih berlaku. "
+                    f"{hasil.pesan}"
+                ]
     return errors
 
 

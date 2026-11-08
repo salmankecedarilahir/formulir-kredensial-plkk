@@ -14,7 +14,7 @@ from django.urls import reverse
 
 from apps.accounts.aktor import get_system_actor
 from apps.documents.models import Dokumen, HasilEkstraksi, JenisDokumen, StatusEkstraksi, StatusProses
-from apps.documents.tests.fixtures import EkstraktorPalsu, gambar, unggah
+from apps.documents.tests.fixtures import EkstraktorPalsu, gambar, unggah, unggah_bukti
 from apps.kredensial import review
 from apps.kredensial.steps import susun_langkah
 from apps.kredensial.tests.test_review import ReviewTestBase
@@ -69,6 +69,8 @@ class JumlahTestBase(ReviewTestBase):
         return services.upload_rekap_sip(kredensial=self.segar(), berkas=unggah_rekap(**kwargs), oleh=self.admin)
 
     def simpan(self, jumlah=None, manual=None, lengkap=True):
+        if lengkap:
+            unggah_bukti(self.segar(), oleh=self.admin)  # sertifikasi Ya wajib disertai file sertifikat (fiktif)
         return services.simpan_aspek_sdm(
             self.segar(), manual or jawaban_manual(), oleh=self.admin, lengkap=lengkap, jumlah=JUMLAH_STANDAR if jumlah is None else jumlah
         )
@@ -85,6 +87,7 @@ class JumlahTestBase(ReviewTestBase):
         self.isi_lainnya()
 
     def post_sdm(self, aksi, jumlah=None, manual=None, **kwargs):
+        unggah_bukti(self.segar(), oleh=self.admin)  # sertifikasi Ya wajib disertai file sertifikat (fiktif)
         data = {"aksi": aksi}
         data.update({f"sdm-{k}": "" if v is None else str(v) for k, v in (JUMLAH_STANDAR if jumlah is None else jumlah).items()})
         data.update({f"sdm-{k}": v for k, v in (manual or jawaban_manual()).items()})
@@ -98,7 +101,7 @@ class HalamanBaruTests(JumlahTestBase):
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "sdm/sdm_jumlah.html")
         for teks in ("Rekap SIP Dokter", "Jumlah dokter umum", "Penyakit dalam", "Gizi klinik", "Tenaga Kesehatan Lain",
-                     "Tenaga Lainnya", "Sertifikasi", "Simpan &amp; Lanjutkan"):  # fmt: skip
+                     "Tenaga Lainnya", "Sertifikasi", 'name="aksi" value="simpan"'):  # fmt: skip
             self.assertContains(response, teks)
         for teks in ("Verifikasi Tahap", "Review Final", "Tambah dokter", "Daftar Dokter Aktif", "Daftar dokter aktif",
                      "kandidat", "maks."):  # fmt: skip
@@ -107,7 +110,8 @@ class HalamanBaruTests(JumlahTestBase):
     def test_sdm_tanpa_dropdown_dan_input_jumlah_numerik_tanpa_max(self):
         html = self.client.get(self.url_sdm).content.decode()
 
-        self.assertNotIn("<select", html)
+        # Dropdown hanya pada tabel Rekap SIP Dokter (jenis dokter); isian SDM utama tanpa dropdown.
+        self.assertNotRegex(html, r'<select[^>]*name="sdm-')
         inputs = re.findall(r'<input[^>]*name="sdm-jumlah_[a-z_]+"[^>]*>', html)
         self.assertEqual(len(inputs), 18)  # dokter umum + 17 spesialis
         for tag in inputs:
@@ -251,7 +255,7 @@ class FormulirHttpTests(JumlahTestBase):
         self.assertIsNone(self.aspek().jumlah_dokter_umum)  # tidak ada yang tersimpan
 
     def test_post_non_numerik_ditolak(self):
-        for nilai in ("abc", "1.000", "1,5", "5.5", "1e3", "5 6", "--1", "+3", "٣"):
+        for nilai in ("abc", "1.000", "1,5", "5.5", "1e3", "5 6", "--1", "+3", "Ù£"):
             with self.subTest(nilai=nilai):
                 response = self.post_sdm("simpan_draft", jumlah={**JUMLAH_STANDAR, "jumlah_mata": nilai})
                 self.assertEqual(response.status_code, 200)
@@ -279,7 +283,7 @@ class FormulirHttpTests(JumlahTestBase):
     def test_lanjut_tanpa_rekap_ditolak_dengan_pesan(self):
         response = self.post_sdm("simpan_lanjut")
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Rekap SIP Dokter belum diunggah")
+        self.assertContains(response, "Rekap SIP Dokter belum ada")
         self.assertIsNone(self.aspek().nilai_aspek_a)
 
     def test_lanjut_dokter_umum_0_dan_0_tetap_perlu_konfirmasi(self):
@@ -355,8 +359,7 @@ class RekapSipTests(JumlahTestBase):
         self.assertEqual(dokumen.status_proses, StatusProses.UPLOADED)  # tidak diekstraksi otomatis
         self.assertFalse(HasilEkstraksi.objects.exists())
         halaman = self.client.get(self.url_sdm)
-        self.assertContains(halaman, "Sudah diunggah")
-        self.assertContains(halaman, "3 halaman")
+        self.assertContains(halaman, "File rekap diupload")
         self.assertContains(halaman, dokumen.nama_file_asli)
 
     def test_upload_gambar_png_dan_jpeg_diterima(self):
@@ -384,7 +387,11 @@ class RekapSipTests(JumlahTestBase):
 
     def test_tidak_ada_upload_sip_per_dokter_di_halaman_sdm(self):
         html = self.client.get(self.url_sdm).content.decode()
-        self.assertEqual(html.count('type="file"'), 1)  # hanya satu kolom upload: Rekap SIP Dokter
+        # Kolom upload: satu Rekap SIP Dokter + lima file sertifikat (tampil saat sertifikasi dijawab Ya). SIP per dokter
+        # diupload pada Aspek Legalitas.
+        self.assertEqual(html.count('type="file"'), 6)
+        self.assertEqual(html.count('name="rekap-berkas"'), 1)
+        self.assertNotIn("/legalitas/dokumen/sip/upload/", html)
 
     def test_unggah_rekap_tidak_membuat_dokter_individual_dan_tidak_menilai(self):
         self.upload_rekap()
@@ -434,7 +441,7 @@ class OcrRekapTests(JumlahTestBase):
         self.assertEqual(DokterTerverifikasi.objects.count(), 0)
         self.assertEqual(self.aspek().nilai_aspek_a, nilai_sebelum)
         self.assertEqual(services.evaluasi_sdm(self.segar()).nilai_aspek, nilai_sebelum)
-        self.assertContains(response, "hanya dibaca sebagai teks pendukung")
+        self.assertContains(response, "hanya informasi pendukung")
         self.assertNotContains(response, "memengaruhi nilai")  # tidak menyinggung mekanisme penilaian
 
     def test_raw_ocr_append_only_setiap_percobaan_baris_baru(self):
@@ -455,7 +462,7 @@ class OcrRekapTests(JumlahTestBase):
         hasil = HasilEkstraksi.objects.get(dokumen=dokumen)
         self.assertEqual(hasil.status, StatusEkstraksi.GAGAL)
         self.assertContains(response, "Tidak masalah")
-        self.assertContains(response, "Tidak terbaca otomatis")
+        self.assertContains(response, "Teks tidak terbaca otomatis")
         # Alur manual tetap bisa diselesaikan sampai nilai tercatat dan Review.
         self.simpan()
         self.isi_sarpras()
@@ -522,7 +529,7 @@ class ReviewBaruTests(JumlahTestBase):
         bagian = review.susun_review(self.segar()).per_kode["sdm"]
         self.assertEqual(bagian.status, review.STATUS_BELUM_LENGKAP)
         teks = " ".join(bagian.alasan)
-        self.assertIn("Rekap SIP Dokter belum diunggah", teks)
+        self.assertIn("Rekap SIP Dokter belum ada", teks)
         self.assertIn("jumlah dokter belum diisi", teks)
         self.assertNotIn("Verifikasi", teks)
         self.assertNotIn("daftar dokter", teks.lower())
@@ -673,10 +680,11 @@ class LegalitasTanpaReferensiTests(JumlahTestBase):
 
     def test_aturan_bisnis_legalitas_dan_item_npwp_tetap_ada(self):
         response = self.client.get(reverse("kredensial:legalitas", args=[self.kredensial.pk]))
-        self.assertContains(response, "dikonfirmasi admin")
-        self.assertContains(response, "masih berlaku")
+        # Aturan dokumen tetap tampil sebagai keterangan per butir (teks pengantar halaman dihapus).
+        self.assertContains(response, "Belum ada dokumen Surat Izin Operasional yang diupload.")
         self.assertContains(response, "NPWP")  # butir Legalitas NPWP (Ya/Tidak) tetap
         self.assertContains(response, 'name="legalitas-npwp"')
+        self.assertContains(response, 'id="bukti-npwp"')  # upload file NPWP saat dijawab Ya
 
     def test_npwp_di_identitas_tetap_ada(self):
         response = self.client.get(reverse("kredensial:identitas", args=[self.kredensial.pk]))

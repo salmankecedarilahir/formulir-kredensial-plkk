@@ -1,0 +1,15 @@
+{# Upload bukti jawaban Ya (tanpa OCR), tampil bila radio `untuk` bernilai Ya. Konteks: bukti, untuk, maks_byte. #}
+{# Input memakai atribut form= ke form kosong dari _bukti_form.html, sehingga dapat berada di dalam form lain. #}
+<div class="bukti" id="bukti-{{ bukti.slug }}" data-bukti-untuk="{{ untuk }}"{% if not bukti.tampil %} hidden{% endif %}>
+  {% if bukti.dokumen %}
+    <p class="bukti__file">{{ bukti.label }}: <a href="{% url 'documents:unduh' kredensial.pk bukti.dokumen.pk %}" target="_blank" rel="noopener">{{ bukti.dokumen.nama_file_asli }}</a></p>
+  {% else %}
+    <p class="bukti__file muted">Upload {{ bukti.label }}.</p>
+  {% endif %}
+  <div class="upload upload--inline">
+    <label for="berkas-bukti-{{ bukti.slug }}">{% if bukti.dokumen %}Ganti file{% else %}Pilih file{% endif %}</label>
+    <input type="file" id="berkas-bukti-{{ bukti.slug }}" name="berkas" form="form-bukti-{{ bukti.slug }}"
+           accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" data-maks-byte="{{ maks_byte }}">
+    <button type="submit" form="form-bukti-{{ bukti.slug }}" class="btn btn--ghost btn--sm js-sibuk">Upload</button>
+  </div>
+</div>

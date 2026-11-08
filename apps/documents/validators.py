@@ -19,14 +19,20 @@ from .models import TipeFile
 
 EKSTENSI_DIIZINKAN = {"pdf": TipeFile.PDF, "jpg": TipeFile.JPEG, "jpeg": TipeFile.JPEG, "png": TipeFile.PNG}
 ACCEPT_HTML = ".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+# Excel hanya untuk Rekap SIP Dokter (izinkan_xlsx=True).
+EKSTENSI_XLSX = {"xlsx": TipeFile.XLSX}
+ACCEPT_HTML_REKAP = f"{ACCEPT_HTML},.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 SIGNATURE = (
     (b"%PDF-", TipeFile.PDF),
     (b"\xff\xd8\xff", TipeFile.JPEG),
     (b"\x89PNG\r\n\x1a\n", TipeFile.PNG),
+    (b"PK\x03\x04", TipeFile.XLSX),  # arsip ZIP; isi workbook diperiksa _periksa_xlsx
 )
 
 PESAN_FORMAT = "Format file tidak didukung. Gunakan PDF, JPG, JPEG, atau PNG."
+PESAN_FORMAT_REKAP = "Format file tidak didukung. Gunakan PDF, JPG, JPEG, PNG, atau Excel (.xlsx)."
+XLSX_UKURAN_ISI_MAKS = 50 * 1024 * 1024  # total isi arsip setelah diekstrak: cegah zip bomb
 
 
 @dataclass(frozen=True)
@@ -112,6 +118,25 @@ def _periksa_gambar(berkas, tipe):
         raise ValidationError("File gambar rusak atau tidak dapat dibaca.", code="gambar_rusak")
 
 
+def _periksa_xlsx(berkas):
+    import zipfile
+
+    berkas.seek(0)
+    try:
+        with zipfile.ZipFile(berkas) as arsip:
+            daftar = arsip.infolist()
+            if "xl/workbook.xml" not in {info.filename for info in daftar}:
+                raise ValidationError("File .xlsx tidak berisi workbook Excel.", code="xlsx_rusak")
+            if sum(info.file_size for info in daftar) > XLSX_UKURAN_ISI_MAKS:
+                raise ValidationError("Isi file Excel terlalu besar.", code="terlalu_besar")
+    except ValidationError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - zipfile melempar berbagai error untuk file rusak
+        raise ValidationError("File Excel rusak atau tidak dapat dibaca.", code="xlsx_rusak") from exc
+    finally:
+        berkas.seek(0)
+
+
 def _sha256(berkas):
     digest = hashlib.sha256()
     berkas.seek(0)
@@ -121,15 +146,16 @@ def _sha256(berkas):
     return digest.hexdigest()
 
 
-def periksa_file_upload(berkas, ukuran_maks=None):
+def periksa_file_upload(berkas, ukuran_maks=None, *, izinkan_xlsx=False):
     """Validasi file upload; kembalikan InfoFile atau lempar ValidationError (pesan Bahasa Indonesia)."""
     if berkas is None:
         raise ValidationError("Pilih file yang akan diupload.", code="wajib")
 
     nama = nama_file_aman(getattr(berkas, "name", ""))
     ekstensi = ekstensi_file(nama)
-    if ekstensi not in EKSTENSI_DIIZINKAN:
-        raise ValidationError(PESAN_FORMAT, code="format")
+    diizinkan = {**EKSTENSI_DIIZINKAN, **EKSTENSI_XLSX} if izinkan_xlsx else EKSTENSI_DIIZINKAN
+    if ekstensi not in diizinkan:
+        raise ValidationError(PESAN_FORMAT_REKAP if izinkan_xlsx else PESAN_FORMAT, code="format")
 
     ukuran = getattr(berkas, "size", None)
     if not ukuran:
@@ -141,7 +167,7 @@ def periksa_file_upload(berkas, ukuran_maks=None):
         )
 
     tipe = deteksi_tipe(_baca_kepala(berkas))
-    if tipe is None or tipe != EKSTENSI_DIIZINKAN[ekstensi]:
+    if tipe is None or tipe != diizinkan[ekstensi]:
         raise ValidationError(
             f"Isi file tidak sesuai dengan format .{ekstensi}. File mungkin rusak atau bukan PDF/JPG/PNG.",
             code="isi_tidak_sesuai",
@@ -149,6 +175,8 @@ def periksa_file_upload(berkas, ukuran_maks=None):
 
     if tipe == TipeFile.PDF:
         _periksa_pdf(berkas)
+    elif tipe == TipeFile.XLSX:
+        _periksa_xlsx(berkas)
     else:
         _periksa_gambar(berkas, tipe)
 

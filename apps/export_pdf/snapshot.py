@@ -148,6 +148,7 @@ def susun_snapshot(kredensial, review, *, tanggal_acuan):
         },
         "identitas_plkk": {"nama": kredensial.nama_faskes_snapshot, **plkk},
         "identitas_pemilik": pemilik,
+        "pengesahan": dict(bagian["identitas"].data["pengesahan"]),
         "legalitas": {"jawaban": jawaban_legalitas, "dokumen": _dokumen_legalitas(bagian["legalitas"].evaluasi, tanggal_acuan)},
         "sdm": {
             "daftar_final_id": sdm.data["daftar_final_id"],

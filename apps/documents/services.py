@@ -31,6 +31,7 @@ from apps.ocr.pipeline import bersihkan_nul, teks_usable
 from .models import (
     EKSTENSI_TIPE_FILE,
     FIELD_DATA,
+    JENIS_BUKTI,
     JENIS_LEGALITAS,
     JENIS_SATU_CURRENT,
     SUBFOLDER_JENIS,
@@ -108,7 +109,8 @@ def upload_dokumen(*, kredensial, jenis, berkas, oleh, menggantikan=None):
     ):
         raise DokumenError("Dokumen yang akan diganti tidak ditemukan pada kredensial ini atau sudah tidak aktif.")
 
-    info = periksa_file_upload(berkas)  # ValidationError diteruskan ke pemanggil; belum ada yang ditulis
+    # ValidationError diteruskan ke pemanggil; belum ada yang ditulis. Excel hanya untuk Rekap SIP Dokter.
+    info = periksa_file_upload(berkas, izinkan_xlsx=jenis == JenisDokumen.REKAP_SIP_DOKTER)
     penyimpanan = penyimpanan_dokumen()
     berkas.seek(0)
     try:
@@ -141,9 +143,9 @@ def upload_dokumen(*, kredensial, jenis, berkas, oleh, menggantikan=None):
                 diupload_pada=sekarang,
                 menggantikan=lama[0] if lama else None,
             )
-            # Dokumen legalitas baru memengaruhi dukungan jawaban Ya; Rekap SIP memengaruhi kelengkapan SDM.
+            # Dokumen legalitas/bukti baru memengaruhi dukungan jawaban Ya; Rekap SIP memengaruhi kelengkapan SDM.
             # (Daftar dokter lama: tidak.)
-            if jenis in JENIS_LEGALITAS or jenis == JenisDokumen.REKAP_SIP_DOKTER:
+            if jenis in JENIS_LEGALITAS or jenis in JENIS_BUKTI or jenis == JenisDokumen.REKAP_SIP_DOKTER:
                 kredensial_services.tandai_data_berubah(kredensial)
     except IntegrityError as exc:
         _hapus_file_yatim(penyimpanan, nama_tersimpan)

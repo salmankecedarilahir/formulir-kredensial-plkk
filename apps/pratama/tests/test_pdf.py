@@ -157,7 +157,8 @@ class PdfPratamaTests(TestCase):
         k = self.alur_dari_halaman_buat_draft("KLINIK")
         self.isi(k, kota_penilaian="", tanggal_penilaian="", tim_penilai="", jabatan_tim="", kepala_kantor="")
         _, teks = teks_pdf(self.ambil_pdf(k))
-        self.assertIn("(Nama Tim Penilai)", teks)
+        self.assertNotIn("(Nama Tim Penilai)", teks)  # kosong: dibiarkan kosong untuk ditulis tangan
+        self.assertNotIn("(Nama Kepala Kantor Cabang)", teks)
         self.assertIn("Menyetujui,", teks)
         self.assertIn("Kepala", teks)
         self.assertNotIn("Kepala Sintetis", teks)

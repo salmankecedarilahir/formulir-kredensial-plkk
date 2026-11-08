@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 
 from django.conf import settings
 
-from apps.documents.models import Dokumen, JenisDokumen, TipeFile
+from apps.documents.models import JENIS_BUKTI_SERTIFIKASI, Dokumen, JenisDokumen, TipeFile
 
 from . import overlay
 
@@ -31,8 +31,12 @@ KELOMPOK_JENIS = {
     JenisDokumen.REKAP_SIP_DOKTER: 2,
     JenisDokumen.DAFTAR_DOKTER_AKTIF: 2,
     JenisDokumen.SIP: 3,
+    JenisDokumen.NPWP: 4,
+    JenisDokumen.BPJS_KETENAGAKERJAAN: 4,
+    **{jenis: 5 for jenis in JENIS_BUKTI_SERTIFIKASI},
 }
-KELOMPOK_LAIN = 4
+KELOMPOK_LAIN = 6
+BARIS_REKAP_PER_HALAMAN = 42
 
 A4 = (595.2756, 841.8898)
 MARGIN = 42
@@ -95,9 +99,83 @@ def batas_byte():
 
 
 def dokumen_lampiran(kredensial):
-    """Dokumen CURRENT milik kredensial ini dalam urutan lampiran yang deterministik."""
-    daftar = list(Dokumen.objects.filter(kredensial=kredensial, is_current=True))
+    """Dokumen CURRENT milik kredensial ini dalam urutan lampiran yang deterministik.
+
+    File Excel rekap tidak digabung (bukan PDF/gambar); isinya tercetak pada tabel Rekap SIP Dokter (rekap_tabel).
+    """
+    daftar = list(Dokumen.objects.filter(kredensial=kredensial, is_current=True).exclude(tipe_file=TipeFile.XLSX))
     return sorted(daftar, key=lambda d: (KELOMPOK_JENIS.get(d.jenis, KELOMPOK_LAIN), d.diupload_pada, d.pk))
+
+
+@dataclass
+class TabelRekapSIP:
+    """Lampiran buatan sistem: tabel Rekap SIP Dokter dari baris rekap (pengganti "dokumen" pada daftar lampiran)."""
+
+    data: bytes
+    pk: None = None
+    jenis: str = "REKAP_SIP_TABEL"
+    tipe_file: str = TipeFile.PDF
+    nama_file_asli: str = "Tabel Rekap SIP Dokter"
+
+    @property
+    def sha256(self):
+        return hashlib.sha256(self.data).hexdigest()
+
+    @property
+    def ukuran_byte(self):
+        return len(self.data)
+
+    def get_jenis_display(self):
+        return "Rekap SIP Dokter"
+
+
+def rekap_tabel(kredensial):
+    """Lampiran tabel Rekap SIP Dokter (nama, jenis dokter, nomor SIP, berlaku sampai), atau None bila tidak ada baris."""
+    from pypdf import PdfReader
+    from reportlab.pdfgen import canvas
+
+    from apps.sdm.models import DokterRekapSIP
+
+    baris = list(DokterRekapSIP.objects.filter(kredensial=kredensial).order_by("pk"))
+    if not baris:
+        return None
+    keluaran = io.BytesIO()
+    c = canvas.Canvas(keluaran, pagesize=A4, pageCompression=1)
+    lebar, tinggi = A4
+    kolom = [("No", 26), ("Nama dokter", 175), ("Jenis dokter", 140), ("Nomor SIP", 105), ("Berlaku sampai", 65)]
+    potongan = [baris[i:i + BARIS_REKAP_PER_HALAMAN] for i in range(0, len(baris), BARIS_REKAP_PER_HALAMAN)]
+    for indeks, isi_halaman in enumerate(potongan):
+        y = tinggi - MARGIN
+        c.setFont(FONT_TEBAL, 14)
+        c.drawString(MARGIN, y, "REKAP SIP DOKTER")
+        y -= 16
+        c.setFont(FONT, 9)
+        c.drawString(MARGIN, y, _teks(f"{kredensial.nama_faskes_snapshot} - Periode {kredensial.periode}", FONT, 9, lebar - 2 * MARGIN))
+        y -= 22
+        c.setFont(FONT_TEBAL, 9)
+        x = MARGIN
+        for judul, lebar_kolom in kolom:
+            c.drawString(x, y, judul)
+            x += lebar_kolom
+        y -= 5
+        c.line(MARGIN, y, lebar - MARGIN, y)
+        y -= 13
+        c.setFont(FONT, 8.5)
+        for nomor, b in enumerate(isi_halaman, start=indeks * BARIS_REKAP_PER_HALAMAN + 1):
+            nilai = [str(nomor), b.nama or "-", b.label_jenis or "-", b.nomor_sip or "-",
+                     b.berlaku_sampai.strftime("%d-%m-%Y") if b.berlaku_sampai else "-"]
+            x = MARGIN
+            for (_, lebar_kolom), teks in zip(kolom, nilai):
+                c.drawString(x, y, _teks(teks, FONT, 8.5, lebar_kolom - 6))
+                x += lebar_kolom
+            y -= 15
+        if indeks == len(potongan) - 1:
+            y -= 6
+            c.drawString(MARGIN, y, f"Jumlah dokter: {len(baris)}.")
+        c.showPage()
+    c.save()
+    data = keluaran.getvalue()
+    return Lampiran(dokumen=TabelRekapSIP(data), reader=PdfReader(io.BytesIO(data)), jumlah_halaman=len(potongan))
 
 
 def _nama(dokumen):
@@ -200,11 +278,8 @@ def _halaman_daftar(kredensial, versi, lampiran, tidak_dilampirkan, jumlah_halam
     keluaran = io.BytesIO()
     c = canvas.Canvas(keluaran, pagesize=A4, pageCompression=1)
     lebar, tinggi = A4
-    kolom = [("No", 28), ("Jenis dokumen", 130), ("Nama file asli", 205), ("Hal.", 36), ("Status", 112)]
-    kepala = (
-        f"{kredensial.nama_faskes_snapshot} ({kredensial.kode_faskes_snapshot}) - Periode {kredensial.periode} - "
-        f"Dokumen export v{versi}"
-    )
+    kolom = [("No", 28), ("Jenis dokumen", 150), ("Nama file", 233), ("Jumlah hal.", 50), ("Halaman", 50)]
+    kepala = f"{kredensial.nama_faskes_snapshot} - Periode {kredensial.periode}"
     potongan = [lampiran[i:i + BARIS_PER_HALAMAN] for i in range(0, len(lampiran), BARIS_PER_HALAMAN)] or [[]]
     for indeks, baris_halaman in enumerate(potongan):
         y = tinggi - MARGIN
@@ -213,8 +288,6 @@ def _halaman_daftar(kredensial, versi, lampiran, tidak_dilampirkan, jumlah_halam
         y -= 16
         c.setFont(FONT, 9)
         c.drawString(MARGIN, y, _teks(kepala, FONT, 9, lebar - 2 * MARGIN))
-        y -= 13
-        c.drawString(MARGIN, y, "Dokumen asli yang diupload pada kredensial ini, dilampirkan tanpa perubahan setelah halaman ini.")
         y -= 22
         c.setFont(FONT_TEBAL, 9)
         x = MARGIN
@@ -226,12 +299,11 @@ def _halaman_daftar(kredensial, versi, lampiran, tidak_dilampirkan, jumlah_halam
         y -= 13
         c.setFont(FONT, 9)
         if not lampiran:
-            c.drawString(MARGIN, y, "Tidak ada dokumen lampiran yang diupload untuk kredensial ini.")
+            c.drawString(MARGIN, y, "Tidak ada dokumen lampiran.")
             y -= 15
         for nomor, item in enumerate(baris_halaman, start=indeks * BARIS_PER_HALAMAN + 1):
             hal = f"{item.halaman_awal}" if item.jumlah_halaman == 1 else f"{item.halaman_awal}-{item.halaman_akhir}"
-            nilai = [str(nomor), item.dokumen.get_jenis_display(), item.dokumen.nama_file_asli, str(item.jumlah_halaman),
-                     f"Tergabung, hlm. {hal}"]
+            nilai = [str(nomor), item.dokumen.get_jenis_display(), item.dokumen.nama_file_asli, str(item.jumlah_halaman), hal]
             x = MARGIN
             for (_, lebar_kolom), isi in zip(kolom, nilai):
                 c.drawString(x, y, _teks(isi, FONT, 9, lebar_kolom - 6))
@@ -240,12 +312,10 @@ def _halaman_daftar(kredensial, versi, lampiran, tidak_dilampirkan, jumlah_halam
         if indeks == len(potongan) - 1:
             y -= 6
             c.setFont(FONT, 8.5)
-            if tidak_dilampirkan:
-                c.drawString(MARGIN, y, f"Dokumen versi lama yang sudah diganti (riwayat upload) tidak dilampirkan: {tidak_dilampirkan} file.")
-                y -= 12
             c.drawString(MARGIN, y, f"Jumlah lampiran: {len(lampiran)} dokumen.")
-        c.setFont(FONT, 8)
-        c.drawString(MARGIN, MARGIN / 2, _teks(f"Daftar Lampiran - halaman {indeks + 1}/{jumlah_halaman_daftar} - {kepala}", FONT, 8, lebar - 2 * MARGIN))
+        if jumlah_halaman_daftar > 1:
+            c.setFont(FONT, 8)
+            c.drawString(MARGIN, MARGIN / 2, f"Daftar Lampiran - halaman {indeks + 1} dari {jumlah_halaman_daftar}")
         c.showPage()
     c.save()
     return PdfReader(io.BytesIO(keluaran.getvalue()))
@@ -268,14 +338,18 @@ def gabungkan(kredensial, hasil_formulir, *, versi):
     from pypdf import PdfReader, PdfWriter
 
     dokumen = dokumen_lampiran(kredensial)
+    tabel = rekap_tabel(kredensial)
     batas = batas_byte()
-    perkiraan = len(hasil_formulir.data) + sum(d.ukuran_byte for d in dokumen)
+    perkiraan = len(hasil_formulir.data) + sum(d.ukuran_byte for d in dokumen) + (tabel.dokumen.ukuran_byte if tabel else 0)
     if perkiraan > batas:
         raise LampiranGagal(
             f"Total ukuran formulir dan {len(dokumen)} lampiran ({perkiraan / 1048576:.1f} MB) melebihi batas satu file "
             f"PDF export ({batas / 1048576:.1f} MB). Kompres atau ganti file lampiran yang besar, lalu export ulang."
         )
     lampiran = [_muat(d) for d in dokumen]
+    if tabel is not None:  # tabel rekap ditempatkan sebelum dokumen kelompok "Daftar Dokter & SIP"
+        posisi = next((i for i, item in enumerate(lampiran) if KELOMPOK_JENIS.get(item.dokumen.jenis, KELOMPOK_LAIN) >= 2), len(lampiran))
+        lampiran.insert(posisi, tabel)
     tidak_dilampirkan = Dokumen.objects.filter(kredensial=kredensial, is_current=False).count()
 
     formulir = PdfReader(io.BytesIO(hasil_formulir.data), strict=False)

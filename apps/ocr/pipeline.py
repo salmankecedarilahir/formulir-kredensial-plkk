@@ -24,7 +24,15 @@ from dataclasses import dataclass
 
 from django.conf import settings
 
-from .engines import EkstraksiGagal, OcrDinonaktifkan, PdfTextLayer, TesseractCli, TesseractLib, render_halaman_pdf
+from .engines import (
+    EkstraksiGagal,
+    EngineTidakTersedia,
+    OcrDinonaktifkan,
+    PdfTextLayer,
+    TesseractCli,
+    TesseractLib,
+    render_halaman_pdf,
+)
 from .praproses import perkiraan_dpi, rapikan_untuk_ocr
 
 # Nilai yang sama dengan pilihan di apps.documents.models (dicek oleh test).
@@ -46,6 +54,40 @@ class HasilMentah:
     catatan: str = ""  # mis. hanya sebagian halaman terbaca karena batas waktu (tanpa isi dokumen)
 
 
+@dataclass(frozen=True)
+class HasilHalaman:
+    """Teks satu halaman (SIP gabungan: satu SIP per halaman). `pesan` = alasan bila teks tidak terbaca."""
+
+    nomor: int
+    teks: str
+    metode: str
+    confidence: float | None = None
+    pesan: str = ""
+
+
+@dataclass(frozen=True)
+class HasilPerHalaman:
+    halaman: list
+    engine: str
+
+
+def jumlah_halaman_file(path, tipe_file):
+    """Jumlah halaman PDF (gambar = 1). EkstraksiGagal bila PDF tidak dapat dibuka."""
+    if tipe_file != TIPE_PDF:
+        return 1
+    from pypdf import PdfReader
+
+    try:
+        reader = PdfReader(str(path), strict=False)
+        if reader.is_encrypted and not reader.decrypt(""):
+            raise EkstraksiGagal("PDF terenkripsi (perlu password).")
+        return len(reader.pages)
+    except EkstraksiGagal:
+        raise
+    except Exception as exc:  # noqa: BLE001 - pypdf melempar berbagai galat untuk file rusak
+        raise EkstraksiGagal(f"PDF tidak dapat dibaca ({type(exc).__name__}).") from exc
+
+
 def bersihkan_nul(teks):
     """Buang HANYA karakter NUL (U+0000) dari teks hasil ekstraksi; karakter lain tidak disentuh.
 
@@ -63,6 +105,17 @@ def teks_usable(teks, minimal_karakter):
 def _rata_rata(nilai):
     nilai = [n for n in nilai if n is not None]
     return round(sum(nilai) / len(nilai), 1) if nilai else None
+
+
+def _buka_pdfium(path):
+    try:
+        import pypdfium2 as pdfium
+    except ImportError as exc:
+        raise EngineTidakTersedia("Paket pypdfium2 belum terpasang (dibutuhkan untuk OCR PDF hasil scan).") from exc
+    try:
+        return pdfium.PdfDocument(str(path))
+    except pdfium.PdfiumError as exc:
+        raise EkstraksiGagal("PDF tidak dapat dirender untuk OCR (rusak atau terenkripsi).") from exc
 
 
 def buat_engine_ocr():
@@ -174,6 +227,70 @@ class EkstraktorLokal:
             len(hasil),
             catatan,
         )
+
+    def ekstrak_per_halaman(self, path, tipe_file, halaman, *, batas_waktu):
+        """Baca halaman bernomor `halaman` (1-based, urut) satu per satu sampai `batas_waktu` detik habis.
+
+        Halaman PDF yang punya text layer cukup tidak di-OCR. Minimal satu halaman selalu diproses; sisanya dibaca pada
+        panggilan berikutnya. Galat per halaman (OCR tidak tersedia, gambar rusak, batas waktu satu halaman) dicatat
+        di `HasilHalaman.pesan` tanpa menghentikan halaman lain. Teks dokumen tidak pernah dicatat ke log.
+        """
+        self._tenggat = time.monotonic() + batas_waktu if batas_waktu else None
+        self.batas_waktu_total = batas_waktu or 0
+        if tipe_file != TIPE_PDF:
+            try:
+                mentah = self._ocr_gambar_file(path)
+            except (EngineTidakTersedia, EkstraksiGagal) as exc:
+                return HasilPerHalaman([HasilHalaman(1, "", METODE_OCR_LOKAL, pesan=str(exc))], "")
+            return HasilPerHalaman([HasilHalaman(1, mentah.teks, METODE_OCR_LOKAL, mentah.confidence)], mentah.engine)
+
+        from pypdf import PdfReader
+
+        try:
+            reader = PdfReader(str(path), strict=False)
+            if reader.is_encrypted:
+                reader.decrypt("")
+        except Exception as exc:  # noqa: BLE001
+            raise EkstraksiGagal(f"PDF tidak dapat dibaca ({type(exc).__name__}).") from exc
+        hasil, engine, galat_engine, pdf = [], {self.pdf_text_layer.label()}, "", None
+        try:
+            for nomor in halaman:
+                sisa = self._sisa_waktu()
+                if hasil and sisa is not None and sisa <= 1:
+                    break
+                try:
+                    digital = (reader.pages[nomor - 1].extract_text() or "").strip()
+                except Exception:  # noqa: BLE001 - halaman rusak: coba OCR
+                    digital = ""
+                if teks_usable(digital, self.minimal_karakter):
+                    hasil.append(HasilHalaman(nomor, digital, METODE_TEXT_LAYER_PDF))
+                    continue
+                if galat_engine:  # OCR tidak tersedia: tidak dicoba ulang per halaman
+                    hasil.append(HasilHalaman(nomor, "", METODE_OCR_LOKAL, pesan=galat_engine))
+                    continue
+                try:
+                    if pdf is None:
+                        engine.add(f"{self.engine_ocr.periksa()} + pypdfium2")
+                        pdf = _buka_pdfium(path)
+                    halaman_pdf = pdf[nomor - 1]
+                    try:
+                        gambar = halaman_pdf.render(scale=self.dpi / 72).to_pil()
+                    finally:
+                        halaman_pdf.close()
+                    baca = self._baca(gambar, self.dpi)
+                    hasil.append(HasilHalaman(nomor, baca.teks, METODE_OCR_LOKAL, baca.confidence))
+                except EngineTidakTersedia as exc:
+                    galat_engine = str(exc)
+                    hasil.append(HasilHalaman(nomor, "", METODE_OCR_LOKAL, pesan=galat_engine))
+                except EkstraksiGagal as exc:
+                    sisa = self._sisa_waktu()
+                    if hasil and sisa is not None and sisa <= 1:
+                        break  # batas waktu batch: halaman ini dibaca pada panggilan berikutnya
+                    hasil.append(HasilHalaman(nomor, "", METODE_OCR_LOKAL, pesan=str(exc)))
+        finally:
+            if pdf is not None:
+                pdf.close()
+        return HasilPerHalaman(hasil, " / ".join(sorted(engine)))
 
     def _ocr_gambar_file(self, path):
         from PIL import Image, ImageOps

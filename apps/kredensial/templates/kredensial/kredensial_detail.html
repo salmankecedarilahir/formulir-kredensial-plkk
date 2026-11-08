@@ -77,7 +77,7 @@
   </div>
   <dl class="info">
     {% if sdm_baru %}
-      <dt>Rekap SIP Dokter</dt><dd>{% if rekap_sip %}Sudah diunggah{% else %}<span class="muted">Belum diunggah</span>{% endif %}</dd>
+      <dt>Rekap SIP Dokter</dt><dd>{% if jumlah_rekap %}{{ jumlah_rekap }} dokter &middot; {% if aspek_sdm.rekap_dikonfirmasi_pada %}dikonfirmasi{% else %}<span class="muted">belum dikonfirmasi</span>{% endif %}{% elif rekap_sip %}Sudah diunggah{% else %}<span class="muted">Belum ada</span>{% endif %}</dd>
       <dt>Dokter umum</dt><dd>{{ ringkasan_sdm.dokter_umum|default_if_none:"Belum diisi" }}</dd>
       <dt>Dokter spesialis</dt><dd>{{ ringkasan_sdm.dokter_spesialis|default_if_none:"Belum diisi" }}</dd>
       <dt>Total dokter</dt><dd>{{ ringkasan_sdm.total|default_if_none:"Belum diisi" }}</dd>
