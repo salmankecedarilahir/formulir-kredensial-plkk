@@ -15,7 +15,7 @@ from django.views.generic import FormView, TemplateView
 
 from apps.accounts.aktor import aktor_untuk
 from apps.documents.forms import KonfirmasiDokumenForm, UploadDokumenForm
-from apps.documents.models import Dokumen, JenisDokumen, StatusEkstraksi, VerifikasiDokumen
+from apps.documents.models import SLUG_BUKTI, Dokumen, JenisDokumen, StatusEkstraksi, VerifikasiDokumen
 from apps.documents.services import PESAN_OCR_GAGAL, data_utama_ditemukan, info_durasi_ekstraksi, nilai_awal_koreksi
 from apps.faskes import faskes_baru, klasifikasi
 from apps.faskes.models import Faskes, JenisFaskes, ScopeRumahSakit, Wilayah
@@ -41,6 +41,32 @@ logger = logging.getLogger(__name__)
 
 AKSI_DRAFT = "simpan_draft"
 AKSI_LANJUT = "simpan_lanjut"
+# Satu tombol "Simpan": isian lengkap -> disimpan lengkap lalu lanjut ke tahap berikutnya; belum lengkap -> disimpan
+# sebagai draft dan halaman ditampilkan lagi dengan isian yang masih kurang ditandai. AKSI_DRAFT/AKSI_LANJUT tetap
+# diterima (simpan otomatis sebelum upload memakai AKSI_DRAFT).
+AKSI_SIMPAN = "simpan"
+PESAN_BELUM_LENGKAP = "{nama} tersimpan, tetapi belum lengkap. Lengkapi isian yang bertanda merah untuk melanjutkan."
+
+
+def simpan_satu_tombol(request, simpan, *, nama, render_halaman):
+    """Proses tombol "Simpan". `simpan(lengkap)` menyimpan bila valid dan mengembalikan form (tanpa error = tersimpan).
+
+    Mengembalikan None bila isian lengkap tersimpan (pemanggil lanjut ke tahap berikutnya), atau response halaman.
+    """
+    form = simpan(True)
+    if not form.errors:
+        return None
+    draft = simpan(False)
+    if draft.errors:
+        messages.error(request, f"{nama} belum disimpan. Periksa isian yang bertanda salah.")
+        return render_halaman(draft)
+    messages.warning(request, PESAN_BELUM_LENGKAP.format(nama=nama))
+    return render_halaman(form)
+
+
+def simpan_otomatis(request):
+    """True bila POST berasal dari simpan otomatis (sebelum upload/konfirmasi dokumen): tanpa pesan sukses."""
+    return request.POST.get("otomatis") == "1"
 
 
 class DashboardView(TemplateView):
@@ -282,6 +308,7 @@ class KredensialDetailView(View):
             "aspek_sdm": aspek_sdm,
             "sdm_baru": not aspek_sdm.memakai_daftar_dokter,
             "rekap_sip": sdm_services.rekap_sip_current(kredensial),
+            "jumlah_rekap": kredensial.rekap_sip.count(),
             "ringkasan_sdm": ringkasan_sdm,
             "nilai_sdm": sdm_services.evaluasi_sdm(kredensial, aspek=aspek_sdm, ringkasan=ringkasan_sdm),
             "PESAN_UMUM_KONFIRMASI": sdm_services.PESAN_JUMLAH_UMUM_KONFIRMASI,
@@ -329,8 +356,7 @@ class IdentitasView(View):
             "langkah": susun_langkah(kredensial, aktif="identitas"),
             "form_plkk": form_plkk,
             "form_pemilik": form_pemilik,
-            "AKSI_DRAFT": AKSI_DRAFT,
-            "AKSI_LANJUT": AKSI_LANJUT,
+            "AKSI_SIMPAN": AKSI_SIMPAN,
         }
         return render(request, self.template_name, context, status=status)
 
@@ -341,37 +367,68 @@ class IdentitasView(View):
             return terkunci
         return self._render(request, kredensial, *self._forms(kredensial))
 
-    def post(self, request, pk):
-        kredensial = _ambil_kredensial(pk)
-        terkunci = self._tolak_bila_terkunci(request, kredensial)
-        if terkunci:
-            return terkunci
-
-        lanjut = request.POST.get("aksi") == AKSI_LANJUT
-        form_plkk, form_pemilik = self._forms(kredensial, data=request.POST, lengkap=lanjut)
+    def _simpan(self, request, kredensial, lengkap):
+        """Validasi lalu simpan kedua form bila valid. Tersimpan bila hasil tanpa error."""
+        hasil = _FormGanda(*self._forms(kredensial, data=request.POST, lengkap=lengkap))
+        form_plkk, form_pemilik = hasil.forms
         if not (form_plkk.is_valid() and form_pemilik.is_valid()):
-            messages.error(
-                request,
-                "Identitas belum disimpan. Lengkapi isian yang wajib dan periksa kolom yang bertanda salah."
-                if lanjut
-                else "Draft belum disimpan. Periksa kolom yang bertanda salah.",
-            )
-            return self._render(request, kredensial, form_plkk, form_pemilik, status=200)
-
+            return hasil
         with transaction.atomic():
             berubah = form_plkk.has_changed() or form_pemilik.has_changed()
             form_plkk.save()
             form_pemilik.save()
             if berubah:  # isian benar-benar berbeda: dokumen akhir lama tidak lagi mewakili data terkini
                 services.tandai_data_berubah(kredensial)
-            if lanjut:
+            if lengkap:
                 services.tandai_identitas_selesai(kredensial)
+        return hasil
+
+    def post(self, request, pk):
+        kredensial = _ambil_kredensial(pk)
+        terkunci = self._tolak_bila_terkunci(request, kredensial)
+        if terkunci:
+            return terkunci
+
+        aksi = request.POST.get("aksi")
+        if aksi == AKSI_SIMPAN:
+            halaman = simpan_satu_tombol(
+                request,
+                lambda lengkap: self._simpan(request, kredensial, lengkap),
+                nama="Identitas",
+                render_halaman=lambda hasil: self._render(request, kredensial, *hasil.forms),
+            )
+            if halaman is not None:
+                return halaman
+            messages.success(request, "Identitas berhasil disimpan. Lanjutkan pengisian Aspek Legalitas.")
+            return redirect("kredensial:legalitas", pk=kredensial.pk)
+
+        lanjut = aksi == AKSI_LANJUT
+        hasil = self._simpan(request, kredensial, lanjut)
+        if hasil.errors:
+            messages.error(
+                request,
+                "Identitas belum disimpan. Lengkapi isian yang wajib dan periksa kolom yang bertanda salah."
+                if lanjut
+                else "Draft belum disimpan. Periksa kolom yang bertanda salah.",
+            )
+            return self._render(request, kredensial, *hasil.forms, status=200)
 
         if lanjut:
             messages.success(request, "Identitas berhasil disimpan. Lanjutkan pengisian Aspek Legalitas.")
             return redirect("kredensial:legalitas", pk=kredensial.pk)
         messages.success(request, "Draft identitas berhasil disimpan.")
         return redirect("kredensial:identitas", pk=kredensial.pk)
+
+
+class _FormGanda:
+    """Dua form yang divalidasi/disimpan bersama (Identitas PLKK + Pemilik); `errors` benar bila salah satu error."""
+
+    def __init__(self, *forms):
+        self.forms = forms
+
+    @property
+    def errors(self):
+        return any(form.errors for form in self.forms)
 
 
 # ---------------------------------------------------------------------------
@@ -452,6 +509,8 @@ def render_legalitas(request, kredensial, *, form=None, form_upload=None, form_k
     Dipakai juga oleh view dokumen (upload/konfirmasi) agar error validasi tampil di
     kartu dokumen terkait tanpa kehilangan isian yang sudah diketik.
     """
+    from apps.sdm import rekap as rekap_sip
+
     form_upload = form_upload or {}
     form_konfirmasi = form_konfirmasi or {}
     aspek, _ = AspekLegalitas.objects.get_or_create(kredensial=kredensial)
@@ -461,6 +520,10 @@ def render_legalitas(request, kredensial, *, form=None, form_upload=None, form_k
             kredensial, dokumen=dokumen[JenisDokumen.IZIN_OPERASIONAL]
         ),
         legalitas.BUTIR_SIP: legalitas.evaluasi_sip(kredensial, dokumen=dokumen[JenisDokumen.SIP]),
+        **{
+            nama: legalitas.evaluasi_bukti(kredensial, jenis, dokumen=dokumen[jenis])
+            for nama, jenis in legalitas.JENIS_BUKTI_BUTIR.items()
+        },
     }
     if form is None:
         form = AspekLegalitasForm(kredensial=kredensial, aspek=aspek, evaluasi=evaluasi)
@@ -470,6 +533,8 @@ def render_legalitas(request, kredensial, *, form=None, form_upload=None, form_k
         .select_related("diupload_oleh")
         .order_by("-diganti_pada", "-pk")
     )
+    sip_rekap = legalitas.memakai_rekap_sip(kredensial)
+    baca_otomatis = request.GET.get("baca")
 
     butir = []
     for nomor, nama in enumerate(AspekLegalitas.ITEM, start=1):
@@ -477,7 +542,6 @@ def render_legalitas(request, kredensial, *, form=None, form_upload=None, form_k
             "nomor": nomor,
             "nama": nama,
             "field": form[nama],
-            "tersimpan": getattr(aspek, f"get_{nama}_display")(),
             "evaluasi": evaluasi.get(nama),
             "masalah": masalah.get(nama),
             "sementara": _jawaban_sementara(aspek, nama, evaluasi, masalah),
@@ -486,13 +550,23 @@ def render_legalitas(request, kredensial, *, form=None, form_upload=None, form_k
         if jenis:
             slug = "izin-operasional" if jenis == JenisDokumen.IZIN_OPERASIONAL else "sip"
             prefix = "izin" if jenis == JenisDokumen.IZIN_OPERASIONAL else "sip"
+            rekap = sip_rekap and jenis == JenisDokumen.SIP
             item.update(
                 jenis_dokumen=jenis,
-                panel=[_panel_dokumen(d, form_konfirmasi, form_upload) for d in dokumen[jenis]],
+                mode_rekap=rekap,
+                panel=[
+                    _panel_sip_rekap(d, form_upload, baca_otomatis) if rekap else _panel_dokumen(d, form_konfirmasi, form_upload)
+                    for d in dokumen[jenis]
+                ],
                 histori=[h for h in histori if h.jenis == jenis],
                 form_upload=form_upload.get(prefix) or UploadDokumenForm(prefix=prefix),
                 url_upload=reverse("documents:upload", args=[kredensial.pk, slug]),
             )
+            if rekap:
+                item["rekap"] = rekap_sip.evaluasi_legalitas(kredensial)
+        jenis_bukti = legalitas.JENIS_BUKTI_BUTIR.get(nama)
+        if jenis_bukti:
+            item["bukti"] = _panel_bukti(kredensial, jenis_bukti, dokumen[jenis_bukti], tampil=aspek_ya(form, aspek, nama))
         butir.append(item)
 
     context = {
@@ -501,11 +575,45 @@ def render_legalitas(request, kredensial, *, form=None, form_upload=None, form_k
         "form": form,
         "butir": butir,
         "ID_FORM_LEGALITAS": ID_FORM_LEGALITAS,
+        "AKSI_SIMPAN": AKSI_SIMPAN,
         "AKSI_DRAFT": AKSI_DRAFT,
-        "AKSI_LANJUT": AKSI_LANJUT,
         "PESAN_OCR_GAGAL": PESAN_OCR_GAGAL,
+        "maks_byte": settings.DOKUMEN_UKURAN_MAKS_BYTE,
     }
     return render(request, "kredensial/legalitas.html", context, status=status)
+
+
+def aspek_ya(form, aspek, nama, nilai_ya=JawabanLegalitas.YA):
+    """True bila butir `nama` sedang bernilai Ya (isian form yang dikirim, atau jawaban tersimpan)."""
+    if form.is_bound:
+        return form.data.get(form.add_prefix(nama)) == nilai_ya
+    return getattr(aspek, nama) == nilai_ya
+
+
+def _panel_bukti(kredensial, jenis, dokumen, *, tampil):
+    """Upload bukti jawaban Ya (tanpa OCR). `tampil` = blok terlihat sejak awal (JS menampilkan saat Ya dipilih)."""
+    return {
+        "jenis": jenis,
+        "label": JenisDokumen(jenis).label,
+        "dokumen": dokumen[0] if dokumen else None,
+        "slug": SLUG_BUKTI[jenis],
+        "url_upload": reverse("documents:upload_bukti", args=[kredensial.pk, SLUG_BUKTI[jenis]]),
+        "tampil": tampil or bool(dokumen),
+    }
+
+
+def _panel_sip_rekap(dokumen, form_upload, baca_otomatis):
+    """SIP alur rekap: kemajuan baca per halaman; data dokter diperiksa pada tabel Rekap SIP Dokter (Aspek SDM)."""
+    from apps.sdm import rekap as rekap_sip
+
+    info = rekap_sip.info_baca(dokumen)
+    return {
+        "dokumen": dokumen,
+        "info": info,
+        "jumlah_baris": dokumen.baris_rekap_sip.count(),
+        "lanjut_otomatis": baca_otomatis == str(dokumen.pk) and info["sisa"],
+        "form_ganti": form_upload.get(f"ganti{dokumen.pk}") or UploadDokumenForm(prefix=f"ganti{dokumen.pk}"),
+    }
 
 
 class LegalitasView(View):
@@ -526,23 +634,41 @@ class LegalitasView(View):
             return terkunci
         return render_legalitas(request, kredensial)
 
+    def _simpan(self, request, kredensial, lengkap):
+        """Validasi lalu simpan 8 jawaban bila valid. Tersimpan bila form tanpa error."""
+        aspek, _ = AspekLegalitas.objects.get_or_create(kredensial=kredensial)
+        evaluasi = legalitas.evaluasi_dokumen(kredensial)
+        form = AspekLegalitasForm(request.POST, kredensial=kredensial, aspek=aspek, lengkap=lengkap, evaluasi=evaluasi)
+        if form.is_valid():
+            try:
+                with transaction.atomic():
+                    legalitas.simpan_legalitas(kredensial, form.jawaban(), oleh=aktor_untuk(request), lengkap=lengkap)
+            except legalitas.LegalitasTidakValid as exc:  # lapis kedua: aturan dicek ulang di service
+                for nama, pesan in exc.errors.items():
+                    form.add_error(nama if nama in form.fields else None, pesan)
+        return form
+
     def post(self, request, pk):
         kredensial = _ambil_kredensial(pk)
         terkunci = tolak_bila_formulir_terkunci(request, kredensial)
         if terkunci:
             return terkunci
 
-        lanjut = request.POST.get("aksi") == AKSI_LANJUT
-        aspek, _ = AspekLegalitas.objects.get_or_create(kredensial=kredensial)
-        evaluasi = legalitas.evaluasi_dokumen(kredensial)
-        form = AspekLegalitasForm(request.POST, kredensial=kredensial, aspek=aspek, lengkap=lanjut, evaluasi=evaluasi)
-        if form.is_valid():
-            try:
-                with transaction.atomic():
-                    legalitas.simpan_legalitas(kredensial, form.jawaban(), oleh=aktor_untuk(request), lengkap=lanjut)
-            except legalitas.LegalitasTidakValid as exc:  # lapis kedua: aturan dicek ulang di service
-                for nama, pesan in exc.errors.items():
-                    form.add_error(nama if nama in form.fields else None, pesan)
+        aksi = request.POST.get("aksi")
+        if aksi == AKSI_SIMPAN:
+            halaman = simpan_satu_tombol(
+                request,
+                lambda lengkap: self._simpan(request, kredensial, lengkap),
+                nama="Legalitas",
+                render_halaman=lambda form: render_legalitas(request, kredensial, form=form),
+            )
+            if halaman is not None:
+                return halaman
+            messages.success(request, PESAN_LEGALITAS_LANJUT)
+            return redirect("sdm:sdm", pk=kredensial.pk)
+
+        lanjut = aksi == AKSI_LANJUT
+        form = self._simpan(request, kredensial, lanjut)
         if form.errors:
             messages.error(
                 request,
@@ -555,6 +681,8 @@ class LegalitasView(View):
         if lanjut:
             messages.success(request, PESAN_LEGALITAS_LANJUT)
             return redirect("sdm:sdm", pk=kredensial.pk)
+        if simpan_otomatis(request):
+            return redirect("kredensial:legalitas", pk=kredensial.pk)
         messages.success(request, "Draft legalitas berhasil disimpan.")
         masalah = legalitas.masalah_jawaban_tersimpan(_ambil_kredensial(pk))  # data segar setelah disimpan
         sementara = [AspekLegalitas.label_item(nama) for nama in legalitas.JENIS_DOKUMEN_BUTIR if masalah.get(nama)]

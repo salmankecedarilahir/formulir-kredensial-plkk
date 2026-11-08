@@ -67,7 +67,8 @@ class HalamanSDMTests(SDMViewTestBase):
         for teks in ("A. Daftar Dokter Aktif", "B. Tenaga Kesehatan", "C. Tenaga Lainnya", "D. Sertifikasi",
                      "Tambah file daftar dokter", "Menunggu daftar dokter final",
                      "Apoteker", "Dokter di Ruang gawat darurat", "Tenaga administrasi", "Basic Life Support (BTLS)",
-                     "Telinga hidung tenggorokan-bedah kepala leher (THT-KL)", "Anastesi", "Simpan Draft"):  # fmt: skip
+                     "Telinga hidung tenggorokan-bedah kepala leher (THT-KL)", "Anastesi",
+                     'name="aksi" value="simpan"'):  # fmt: skip
             self.assertContains(response, teks)
         langkah = response.context["langkah"]
         self.assertEqual([l["label"] for l in langkah][:3], ["Identitas", "Legalitas", "SDM"])

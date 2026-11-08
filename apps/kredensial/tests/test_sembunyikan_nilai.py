@@ -37,7 +37,7 @@ class FormPengisianTanpaNilaiTests(ReviewTestBase):
                 self.assertGreater(len(re.findall(rf'name="{kode}-[a-z_]+" value="(?:YA|TIDAK)"', html)), 0)
                 self.assertIn("<span>Ya</span></label>", html)
                 self.assertIn("<span>Tidak</span></label>", html)
-                self.assertIn("Simpan &amp; Lanjutkan", html)
+                self.assertIn('value="simpan" class="btn btn--primary">Simpan</button>', html)
                 self.assertIn("checked", html)  # jawaban tersimpan tetap terpilih
 
     def test_riwayat_penyimpanan_tidak_memuat_nilai(self):

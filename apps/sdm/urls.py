@@ -9,6 +9,7 @@ urlpatterns = [
     path("", views.SDMView.as_view(), name="sdm"),
     path("review/", views.ReviewFinalView.as_view(), name="review"),
     path("rekap-sip/upload/", views.UploadRekapSipView.as_view(), name="upload_rekap_sip"),
+    path("rekap-sip/simpan/", views.SimpanRekapView.as_view(), name="simpan_rekap_sip"),
     path("rekap-sip/<int:dok>/baca-teks/", views.BacaTeksRekapSipView.as_view(), name="baca_teks_rekap_sip"),
     path("dokumen/upload/", views.UploadDaftarDokterView.as_view(), name="upload"),
     path("dokumen/<int:dok>/proses/", views.ProsesDaftarDokterView.as_view(), name="proses"),

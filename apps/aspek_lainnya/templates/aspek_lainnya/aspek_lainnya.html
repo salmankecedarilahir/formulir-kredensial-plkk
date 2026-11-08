@@ -14,15 +14,9 @@
 
   <section class="card" id="butir-aspek-lainnya">
     <div class="card__head">
-      <h2>Aspek Lainnya <span class="muted">(bagian D formulir resmi)</span></h2>
+      <h2>Aspek Lainnya</h2>
     </div>
-    <p class="field__help">
-      {{ jumlah_butir }} butir, urut sesuai formulir resmi. Pilih satu jawaban per butir.
-    </p>
-    {% if jumlah_belum_dijawab %}
-      <p class="field__help">Tersimpan: {{ jumlah_belum_dijawab }} dari {{ jumlah_butir }} butir belum dijawab.</p>
-    {% endif %}
-    <div class="table-wrap">
+    <div class="table-wrap" data-pilih-semua>
       <table class="table table--sdm table--stack">
         <thead><tr><th>No</th><th>Kategori</th><th>Pemantauan</th></tr></thead>
         <tbody>
@@ -59,13 +53,10 @@
     </section>
   {% endif %}
 
-  <p class="field__help"><strong>Simpan Draft</strong> boleh dengan butir yang belum dijawab.
-    <strong>Simpan &amp; Lanjutkan</strong> mewajibkan semua {{ jumlah_butir }} butir dijawab.</p>
   <div class="form-actions form-actions--split">
     <a class="btn btn--ghost" href="{% url 'kredensial:detail' kredensial.pk %}">Kembali ke ringkasan</a>
     <div class="form-actions__kanan">
-      <button type="submit" name="aksi" value="{{ AKSI_DRAFT }}" class="btn btn--ghost">Simpan Draft</button>
-      <button type="submit" name="aksi" value="{{ AKSI_LANJUT }}" class="btn btn--primary">Simpan &amp; Lanjutkan</button>
+      <button type="submit" name="aksi" value="{{ AKSI_SIMPAN }}" class="btn btn--primary">Simpan</button>
     </div>
   </div>
 </form>

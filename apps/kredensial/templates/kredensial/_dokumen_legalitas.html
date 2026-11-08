@@ -22,27 +22,24 @@
   {% if p.ekstraksi_gagal %}
     <div class="alert alert--warning" role="status">
       <strong>{{ p.ekstraksi.pesan|default:PESAN_OCR_GAGAL }}</strong>
-      <br><span class="muted">Data dokumen dapat diisi secara manual dari dokumen asli, lalu dikonfirmasi.</span>
     </div>
   {% elif not p.ekstraksi and not p.verifikasi %}
     <p class="muted">Ekstraksi belum dijalankan.</p>
-  {% elif not p.verifikasi %}
-    <p class="note">Teks berhasil dibaca{% if p.data_utama_kosong %}, tetapi nomor dan tanggal berakhir
-      {{ d.get_jenis_display }} tidak ditemukan otomatis: dokumen belum dapat diverifikasi. Pastikan file yang diunggah
-      memang {{ d.get_jenis_display }}{% else %}. Dokumen belum terverifikasi sampai admin mengonfirmasi{% endif %}.
-      Sistem tidak mengenali jenis dokumen secara otomatis.</p>
-    {% if p.ekstraksi.pesan %}<p class="note">{{ p.ekstraksi.pesan }}</p>{% endif %}
+  {% elif not p.verifikasi and p.data_utama_kosong %}
+    <p class="note">Teks berhasil dibaca, tetapi nomor dan tanggal berakhir tidak ditemukan. Pastikan file yang diunggah
+      memang {{ d.get_jenis_display }}.</p>
   {% endif %}
+  {% if not p.verifikasi and p.ekstraksi.pesan and not p.ekstraksi_gagal %}<p class="note">{{ p.ekstraksi.pesan }}</p>{% endif %}
   {% for catatan in p.catatan_parser %}<p class="note">{{ catatan }}</p>{% endfor %}
   {% if p.verifikasi.berbeda_dari_ekstraksi %}
-    <p class="field__help">Dikoreksi admin dari hasil OCR: {{ p.field_dikoreksi|join:", " }}. Hasil OCR asli tetap tersimpan.</p>
+    <p class="field__help">Dikoreksi dari hasil baca: {{ p.field_dikoreksi|join:", " }}.</p>
   {% endif %}
 
   <form method="post" action="{% url 'documents:konfirmasi' kredensial.pk d.pk %}" class="konfirmasi js-form-lain" novalidate>
     {% csrf_token %}
     <p class="field__help">
-      {% if p.verifikasi %}Data terverifikasi. Bila perlu dikoreksi, ubah lalu tekan Perbarui konfirmasi (riwayat konfirmasi tetap tersimpan).
-      {% else %}<strong>Hasil ekstraksi sementara &mdash; belum menjadi data final.</strong> Periksa terhadap dokumen asli, koreksi bila perlu, lalu konfirmasi.{% endif %}
+      {% if p.verifikasi %}Data terverifikasi.
+      {% else %}<strong>Hasil ekstraksi sementara.</strong> Periksa terhadap dokumen asli, koreksi bila perlu, lalu konfirmasi.{% endif %}
     </p>
     {% if p.info_durasi and not p.verifikasi %}
       <div class="info-durasi" role="note" id="info-durasi-{{ d.pk }}">
@@ -51,9 +48,8 @@
           <dt>Durasi terdeteksi</dt><dd>{{ p.info_durasi.durasi }}</dd>
           <dt>Status</dt><dd><strong>BELUM TERVERIFIKASI</strong></dd>
         </dl>
-        <p class="muted">Dokumen hanya mencantumkan durasi masa berlaku. Kedua nilai ini dapat membantu Anda menentukan
-          tanggal berakhir, tetapi sistem tidak menghitungnya: periksa dokumen asli, lalu isi dan konfirmasi
-          <strong>tanggal berakhir</strong> sendiri. Hanya tanggal yang Anda konfirmasi yang dipakai untuk menilai masa berlaku.</p>
+        <p class="muted">Dokumen hanya mencantumkan durasi masa berlaku. Isi <strong>tanggal berakhir</strong> sesuai
+          dokumen asli.</p>
       </div>
     {% endif %}
     {% if p.form_konfirmasi.non_field_errors %}
@@ -78,8 +74,7 @@
         <button type="submit" class="btn btn--ghost btn--sm js-sibuk">Jalankan ulang ekstraksi/OCR</button>
       </form>
       {% if d.tipe_file == "PDF" %}
-        <form method="post" action="{% url 'documents:proses' kredensial.pk d.pk %}" class="js-form-lain"
-              title="Untuk PDF hasil scan yang hanya memiliki sedikit teks digital (mis. catatan tanda tangan elektronik).">
+        <form method="post" action="{% url 'documents:proses' kredensial.pk d.pk %}" class="js-form-lain">
           {% csrf_token %}
           <input type="hidden" name="paksa_ocr" value="1">
           <button type="submit" class="btn btn--ghost btn--sm js-sibuk">Paksa OCR (abaikan teks digital PDF)</button>
@@ -99,7 +94,7 @@
 
   {% if p.ekstraksi.teks_mentah %}
     <details class="mentah">
-      <summary>Teks mentah hasil ekstraksi (tidak diubah oleh koreksi admin)</summary>
+      <summary>Teks hasil baca</summary>
       <pre>{{ p.ekstraksi.teks_mentah }}</pre>
     </details>
   {% endif %}

@@ -84,8 +84,11 @@ class OfficialFormsTests(TestCase):
         identity = {**IDENTITAS, **{k: "" for k in ("kota_penilaian", "tanggal_penilaian", "tim_penilai", "jabatan_tim", "kepala_kantor")}}
         for cat, record, generate in self.records(identity=identity):
             text = pdf_text(generate())
-            for label in ("Tim Penilai", "Menyetujui,", "(Nama Tim Penilai)", "(Nama Kepala Kantor Cabang)", "Kepala"):
+            for label in ("Tim Penilai", "Menyetujui,", "Kepala"):
                 self.assertIn(label, text)
+            # Isian kosong dibiarkan kosong (ditulis tangan): tidak ada placeholder nama.
+            for placeholder in ("(Nama Tim Penilai)", "(Nama Kepala Kantor Cabang)"):
+                self.assertNotIn(placeholder, text)
             self.assertNotIn("Tim Sintetis", text)
             self.assertNotIn("Kepala Sintetis", text)
             self.assertNotIn("Jabatan:", text)

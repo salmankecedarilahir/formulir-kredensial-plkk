@@ -21,9 +21,8 @@
       <div class="field field--full">
         <label>Nama</label>
         <div class="field__static" id="nama-plkk">{{ kredensial.nama_faskes_snapshot }}</div>
-        <p class="field__help">Berasal dari master faskes yang dipilih saat kredensial dibuat; tidak dapat diubah di sini.</p>
       </div>
-      {% for field in form_plkk %}
+      {% for field in form_plkk.field_identitas %}
         <div class="{% if field.name == 'alamat' or field.widget_type == 'radioselect' %}field--full{% endif %}">
           {% include "kredensial/_field.html" with field=field %}
         </div>
@@ -42,15 +41,21 @@
     </div>
   </section>
 
-  <p class="field__help"><span class="wajib">*</span> wajib diisi saat <strong>Simpan &amp; Lanjutkan</strong>.
-    <strong>Simpan Draft</strong> boleh dengan isian yang belum lengkap.</p>
+  <section class="card">
+    <h2>Pengesahan</h2>
+    <div class="form-grid">
+      {% for field in form_plkk.field_pengesahan %}
+        <div>{% include "kredensial/_field.html" with field=field %}</div>
+      {% endfor %}
+    </div>
+    <p class="note">Isian ini tercetak pada PDF resmi di bawah ruang tanda tangan. Bila dikosongkan, tempatnya dibiarkan
+      kosong untuk ditulis tangan.</p>
+  </section>
 
   <div class="form-actions form-actions--split">
     <a class="btn btn--ghost" href="{% url 'kredensial:detail' kredensial.pk %}">Kembali ke ringkasan</a>
     <div class="form-actions__kanan">
-      {# Simpan Draft sengaja tombol pertama: tombol bawaan saat Enter ditekan, agar tidak melanjutkan tahap tanpa sengaja. #}
-      <button type="submit" name="aksi" value="{{ AKSI_DRAFT }}" class="btn btn--ghost">Simpan Draft</button>
-      <button type="submit" name="aksi" value="{{ AKSI_LANJUT }}" class="btn btn--primary">Simpan &amp; Lanjutkan</button>
+      <button type="submit" name="aksi" value="{{ AKSI_SIMPAN }}" class="btn btn--primary">Simpan</button>
     </div>
   </div>
 </form>

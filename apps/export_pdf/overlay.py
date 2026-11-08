@@ -8,7 +8,7 @@ Langkah:
   2. reportlab menggambar satu halaman overlay TRANSPARAN per halaman template (ukuran halaman sama),
      hanya berisi isian menurut apps/export_pdf/mapping.py;
   3. pypdf menempelkan overlay di ATAS isi halaman template (merge_page; isi template tetap vektor,
-     tidak dirasterisasi, tidak ada yang dihapus/ditutup);
+     tidak dirasterisasi; hanya placeholder pengesahan terisi yang diganti);
   4. hasil dibaca ulang: jumlah dan ukuran halaman wajib sama dengan template.
 
 Font: Helvetica / Helvetica-Bold (14 font standar PDF; tidak di-embed, tidak ada file font di repository).
@@ -236,7 +236,7 @@ def _rencana(isian):
     return per_halaman
 
 
-def render_overlay(isian, ukuran_halaman, *, footer=None):
+def render_overlay(isian, ukuran_halaman, *, footer=None, pengesahan=None):
     """PDF overlay (bytes) dengan halaman sebanyak `ukuran_halaman`, dan daftar peringatan."""
     from reportlab.pdfgen import canvas
 
@@ -258,6 +258,9 @@ def render_overlay(isian, ukuran_halaman, *, footer=None):
                 _gambar_multibaris(c, item, nilai, label, peringatan)
             else:
                 _gambar_teks(c, item, nilai, label, peringatan)
+        if nomor == 4 and pengesahan:
+            from .pengesahan import gambar
+            gambar(c, pengesahan, peringatan)
         if footer:
             teks = footer.replace("{halaman}", str(nomor)).replace("{jumlah}", str(len(ukuran_halaman)))
             _gambar_teks(c, mapping.FOOTER[nomor - 1], teks, "Catatan kendali dokumen", peringatan, warna=WARNA_FOOTER)
@@ -276,7 +279,7 @@ def _ukuran(page):
     return (float(box.width), float(box.height))
 
 
-def buat_pdf(template_bytes, isian, *, footer=None, metadata=None):
+def buat_pdf(template_bytes, isian, *, footer=None, metadata=None, pengesahan=None):
     """Template resmi (bytes) + isian -> HasilPDF (file BARU). Template tidak diubah."""
     from pypdf import PdfReader, PdfWriter
 
@@ -288,9 +291,12 @@ def buat_pdf(template_bytes, isian, *, footer=None, metadata=None):
     if any(p.get("/Rotate", 0) for p in template.pages):
         raise GenerasiPDFGagal("Template PDF resmi memiliki halaman berotasi; mapping tidak berlaku.")
 
-    overlay_bytes, peringatan = render_overlay(isian, ukuran_halaman, footer=footer)
+    overlay_bytes, peringatan = render_overlay(isian, ukuran_halaman, footer=footer, pengesahan=pengesahan)
     overlay = PdfReader(io.BytesIO(overlay_bytes))
     writer = PdfWriter(clone_from=template)
+    if pengesahan:
+        from .pengesahan import hapus_placeholder
+        hapus_placeholder(writer.pages[3], writer, pengesahan)
     for halaman, lapisan in zip(writer.pages, overlay.pages):
         halaman.merge_page(lapisan)  # isi template dibungkus q/Q, overlay digambar di atasnya
     if metadata:

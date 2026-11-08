@@ -39,7 +39,7 @@ from apps.scoring import kredensial as aturan
 from apps.scoring import sdm as aturan_sdm
 from apps.sdm import katalog as katalog_sdm
 from apps.sdm import services as sdm_services
-from apps.sdm.models import AspekSDM
+from apps.sdm.models import AspekSDM, DokterRekapSIP
 
 from . import legalitas
 from .models import AspekLegalitas, IdentitasPemilik, IdentitasPLKK, JawabanLegalitas
@@ -147,6 +147,7 @@ def _review_identitas(kredensial):
         data={
             "plkk": {nama: getattr(plkk, nama) for nama in _FIELD_IDENTITAS_PLKK},
             "pemilik": {nama: getattr(pemilik, nama) for nama in _FIELD_IDENTITAS_PEMILIK},
+            "pengesahan": plkk.data_pengesahan(),
         },
         ringkasan=[
             ("Nama PLKK", kredensial.nama_faskes_snapshot),
@@ -156,6 +157,9 @@ def _review_identitas(kredensial):
             ("Status Kepemilikan", plkk.get_status_kepemilikan_display() or "-"),
             ("Dokter penanggung jawab", plkk.nama_dokter_penanggung_jawab or "-"),
             ("Identitas PLKK", "Lengkap" if not kosong_plkk else f"Belum lengkap ({len(kosong_plkk)} isian kosong)"),
+            *[(_label_field(IdentitasPLKK, name), getattr(plkk, name) or "Belum diisi")
+              for name in IdentitasPLKK.FIELD_PENGESAHAN],
+            ("Jabatan Kepala Kantor Cabang", "Kepala"),
             ("Nama Pemilik/Pimpinan", pemilik.nama_pemilik_pimpinan or "-"),
             ("Identitas Pemilik", "Lengkap" if not kosong_pemilik else f"Belum lengkap ({len(kosong_pemilik)} isian kosong)"),
         ],
@@ -167,9 +171,13 @@ def _review_identitas(kredensial):
 # ---------------------------------------------------------------------------
 
 
-def _peringatan_dokumen(evaluasi, tanggal_acuan):
+def _peringatan_dokumen(evaluasi, tanggal_acuan, *, sip_rekap=False):
+    """Dokumen legalitas yang belum terverifikasi. Bukti NPWP/BPJS (tanpa verifikasi) dan SIP yang dinilai lewat Rekap
+    SIP Dokter tidak diperingatkan per dokumen."""
     peringatan = []
     for nama, hasil in evaluasi.items():
+        if nama in legalitas.JENIS_BUKTI_BUTIR or (sip_rekap and nama == legalitas.BUTIR_SIP):
+            continue
         label = AspekLegalitas.label_item(nama)
         for dokumen in hasil.dokumen:
             status = dokumen.status_dokumen(tanggal_acuan)
@@ -217,7 +225,7 @@ def _review_legalitas(kredensial, tanggal_acuan):
         url_name="kredensial:legalitas",
         status=_status(alasan),
         alasan=alasan,
-        peringatan=_peringatan_dokumen(evaluasi, tanggal_acuan),
+        peringatan=_peringatan_dokumen(evaluasi, tanggal_acuan, sip_rekap=legalitas.memakai_rekap_sip(kredensial)),
         data={"jawaban": jawaban},
         evaluasi=evaluasi,
         ringkasan=[
@@ -263,9 +271,12 @@ def _review_sdm(kredensial):
         jumlah_kosong = [n for n in katalog_sdm.FIELD_JUMLAH if n in errors]
         if jumlah_kosong:
             alasan.append(f"SDM: {len(jumlah_kosong)} dari {len(katalog_sdm.FIELD_JUMLAH)} jumlah dokter belum diisi.")
-    belum_manual = [n for n in aspek.ITEM if n in errors]
+    belum_manual = [n for n in aspek.ITEM if n in errors and n in aspek.belum_dijawab()]
     if belum_manual:
         alasan.append(f"SDM: {len(belum_manual)} dari {len(aspek.ITEM)} pilihan tenaga kesehatan/tenaga lainnya/sertifikasi belum dijawab.")
+    tanpa_bukti = [n for n in aspek.ITEM if n in errors and n not in aspek.belum_dijawab()]
+    if tanpa_bukti:
+        alasan.append(f"SDM: {len(tanpa_bukti)} sertifikasi dijawab Ya tetapi file sertifikatnya belum diupload.")
     if not alasan and not hasil.final:  # penjaga: status lain yang tidak final
         alasan.append("Nilai Aspek SDM (a) belum final.")
     if not alasan and (aspek.nilai_aspek_a != hasil.nilai_aspek or aspek.daftar_final_dinilai_id != aspek.daftar_final_id):
@@ -274,7 +285,12 @@ def _review_sdm(kredensial):
     status = _status(alasan, perlu_konfirmasi=bool(perlu_konfirmasi))
     rekap = sdm_services.rekap_sip_current(kredensial) if baru and aspek.pk else None
     if baru:
-        items = [("Rekap SIP Dokter", f"Sudah diunggah ({rekap.nama_file_asli})" if rekap else "Belum diunggah")]
+        jumlah_baris = DokterRekapSIP.objects.filter(kredensial=kredensial).count() if aspek.pk else 0
+        if jumlah_baris:
+            teks_rekap = f"{jumlah_baris} dokter, {'dikonfirmasi' if aspek.rekap_dikonfirmasi_pada else 'belum dikonfirmasi'}"
+        else:
+            teks_rekap = f"Sudah diunggah ({rekap.nama_file_asli})" if rekap else "Belum ada"
+        items = [("Rekap SIP Dokter", teks_rekap)]
         items += [
             ("Dokter umum", _teks_jumlah(ringkasan["dokter_umum"])),
             ("Dokter spesialis (semua)", _teks_jumlah(ringkasan["dokter_spesialis"])),

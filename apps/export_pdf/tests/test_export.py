@@ -387,15 +387,18 @@ class FileExportTests(ExportBase):
         self.assertEqual(self.export_.ukuran_byte, len(self.data))
         self.assertEqual(self.export_.template_sha256, SHA256_TEMPLATE_RESMI)
 
-    def test_area_tanda_tangan_kosong(self):
+    def test_area_tanda_tangan_kosong_tanpa_placeholder(self):
+        # Pengesahan tidak diisi: placeholder template dihapus agar dapat ditulis tangan; tidak ada teks baru.
         for area in mapping.AREA_TANDA_TANGAN:
-            self.assertEqual(teks_area(self.data, area.halaman, area.kotak), teks_area(TEMPLATE.read_bytes(), area.halaman, area.kotak))
+            hasil = teks_area(self.data, area.halaman, area.kotak)
+            for placeholder in ("(Nama Kab/Kota, tanggal)", "(Nama Tim Penilai)", "(Nama Kepala Kantor Cabang)", "Jabatan"):
+                self.assertNotIn(placeholder, hasil)
+            self.assertLessEqual(set(hasil.split()), set(teks_area(TEMPLATE.read_bytes(), area.halaman, area.kotak).split()))
 
-    def test_footer_kendali_dokumen(self):
+    def test_footer_hanya_nomor_halaman(self):
         footer = teks_area(self.data, 1, mapping.FOOTER[0].kotak)
-        self.assertIn("Kode Faskes K001", footer)
-        self.assertIn("Dokumen export v1", footer)
-        self.assertIn("Halaman 1/4", footer)
+        self.assertEqual(" ".join(footer.split()), "Halaman 1 dari 4")
+        self.assertNotIn("Kode Faskes", footer)
 
     def test_nama_file_aman(self):
         kredensial = SimpleNamespace(kode_faskes_snapshot="../../etc/passwd\\x", periode=2026)

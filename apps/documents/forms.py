@@ -4,7 +4,7 @@ from django.conf import settings
 from apps.ocr.parsers import TAHUN_MAKS, TAHUN_MIN
 
 from .models import JenisDokumen, VerifikasiDokumen
-from .validators import ACCEPT_HTML, periksa_file_upload
+from .validators import ACCEPT_HTML, ACCEPT_HTML_REKAP, periksa_file_upload
 
 FORMAT_TANGGAL_INPUT = ["%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y"]  # selalu hari-bulan; tidak pernah bulan/hari
 
@@ -19,15 +19,18 @@ class UploadDokumenForm(forms.Form):
         allow_empty_file=True,  # file kosong ditolak oleh validator dengan pesan yang konsisten
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, izinkan_xlsx=False, **kwargs):
         super().__init__(*args, **kwargs)
+        self.izinkan_xlsx = izinkan_xlsx  # hanya Rekap SIP Dokter
+        if izinkan_xlsx:
+            self.fields["berkas"].widget.attrs["accept"] = ACCEPT_HTML_REKAP
         # Dibaca static/js/batas_upload.js: file di atas batas ditolak di browser dengan pesan yang sama dengan server,
         # karena di Vercel body di atas 4,5 MB ditolak platform (HTTP 413) sebelum sampai ke aplikasi.
         self.fields["berkas"].widget.attrs["data-maks-byte"] = settings.DOKUMEN_UKURAN_MAKS_BYTE
 
     def clean_berkas(self):
         berkas = self.cleaned_data["berkas"]
-        self.info_file = periksa_file_upload(berkas)
+        self.info_file = periksa_file_upload(berkas, izinkan_xlsx=self.izinkan_xlsx)
         return berkas
 
 

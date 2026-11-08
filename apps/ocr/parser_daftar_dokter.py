@@ -175,6 +175,19 @@ def _klasifikasi(nama, keterangan, catatan):
     return katalog.BELUM_TERKLASIFIKASI, "", "", gelar
 
 
+def klasifikasi_dokter(nama, keterangan=""):
+    """Saran klasifikasi satu dokter dari gelar pada nama (mis. hasil baca SIP): dict kategori/spesialisasi/catatan.
+
+    Aturan sama dengan baris daftar dokter: "dr." tanpa "Sp." -> dokter umum; "Sp.PD" -> penyakit dalam; "drg." ->
+    dokter lainnya; gelar tidak dikenal / bertentangan -> BELUM_TERKLASIFIKASI (tidak menebak).
+    """
+    catatan = []
+    nama = _rapikan(nama)
+    kategori, spesialisasi, lainnya, gelar = _klasifikasi(nama, _rapikan(keterangan), catatan)
+    return {"kategori": kategori, "spesialisasi": spesialisasi, "spesialisasi_lainnya": lainnya, "gelar": gelar,
+            "catatan": catatan}
+
+
 def parse_baris(teks_baris):
     """Kandidat dari satu baris, atau None bila baris bukan baris dokter."""
     baris = _rapikan(teks_baris)

@@ -11,12 +11,7 @@
 {% endif %}
 
 <section class="card">
-  <h2>Aspek Sumber Daya Manusia <span class="muted">(bagian B formulir resmi)</span></h2>
-  <p class="field__help">
-    Jumlah dokter umum dan dokter spesialis <strong>tidak diinput langsung</strong>: keduanya dihitung dari
-    <strong>Daftar Dokter Aktif FINAL</strong> yang sudah melalui ekstraksi/OCR, Verifikasi Tahap 1, dan Verifikasi Tahap 2.
-    Butir lain (tenaga kesehatan non-dokter, tenaga lainnya, sertifikasi) dipilih manual oleh admin.
-  </p>
+  <h2>Aspek Sumber Daya Manusia</h2>
 </section>
 
 {# ===================== A. DAFTAR DOKTER AKTIF ===================== #}
@@ -317,7 +312,7 @@
 
   <section class="card" id="tenaga-lainnya">
     <h2>C. Tenaga Lainnya</h2>
-    <div class="table-wrap">
+    <div class="table-wrap" data-pilih-semua>
       <table class="table table--sdm table--stack">
         <thead><tr><th>No</th><th>Kategori pemantauan</th><th>Pilihan</th></tr></thead>
         <tbody>{% for nomor, field, butir in manual_tenaga_lainnya %}{% include "sdm/_baris_manual.html" %}{% endfor %}</tbody>
@@ -327,7 +322,7 @@
 
   <section class="card" id="sertifikasi">
     <h2>D. Sertifikasi</h2>
-    <div class="table-wrap">
+    <div class="table-wrap" data-pilih-semua>
       <table class="table table--sdm table--stack">
         <thead><tr><th>No</th><th>Kategori pemantauan</th><th>Pilihan</th></tr></thead>
         <tbody>{% for nomor, field, butir in manual_sertifikasi %}{% include "sdm/_baris_manual.html" %}{% endfor %}</tbody>
@@ -335,13 +330,10 @@
     </div>
   </section>
 
-  <p class="field__help"><strong>Simpan Draft</strong> boleh belum lengkap (daftar dokter belum final, pilihan belum dijawab).
-    <strong>Simpan &amp; Lanjutkan</strong> mewajibkan daftar dokter FINAL dan semua pilihan dijawab.</p>
   <div class="form-actions form-actions--split">
     <a class="btn btn--ghost" href="{% url 'kredensial:detail' kredensial.pk %}">Kembali ke ringkasan</a>
     <div class="form-actions__kanan">
-      <button type="submit" name="aksi" value="{{ AKSI_DRAFT }}" class="btn btn--ghost">Simpan Draft</button>
-      <button type="submit" name="aksi" value="{{ AKSI_LANJUT }}" class="btn btn--primary">Simpan &amp; Lanjutkan</button>
+      <button type="submit" name="aksi" value="{{ AKSI_SIMPAN }}" class="btn btn--primary">Simpan</button>
     </div>
   </div>
 </form>

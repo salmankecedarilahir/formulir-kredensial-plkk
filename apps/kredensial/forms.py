@@ -339,6 +339,14 @@ class IdentitasPLKKForm(_IdentitasForm):
         required=False,
     )
 
+    @property
+    def field_identitas(self):
+        return [field for field in self if field.name not in IdentitasPLKK.FIELD_PENGESAHAN]
+
+    @property
+    def field_pengesahan(self):
+        return [self[name] for name in IdentitasPLKK.FIELD_PENGESAHAN]
+
     class Meta:
         model = IdentitasPLKK
         fields = [
@@ -351,8 +359,10 @@ class IdentitasPLKKForm(_IdentitasForm):
             "status_kepemilikan",
             "nama_dokter_penanggung_jawab",
             "nomor_telepon_dokter_penanggung_jawab",
+            *IdentitasPLKK.FIELD_PENGESAHAN,
         ]
         widgets = {
+            "tanggal_penilaian": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
             "alamat": forms.Textarea(attrs={"rows": 3}),
             "kode_pos": forms.TextInput(attrs={"inputmode": "numeric", "autocomplete": "off"}),
             "nomor_telepon": forms.TextInput(attrs={"type": "tel", "autocomplete": "off"}),

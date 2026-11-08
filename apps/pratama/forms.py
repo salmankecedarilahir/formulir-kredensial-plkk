@@ -46,7 +46,7 @@ class FormulirPratamaForm(forms.Form):
             ("Identitas Pemilik", [self[i["kode"]] for i in katalog.IDENTITAS[8:]], None),
             ("A. Aspek Legalitas", None, self._kelompok(katalog.LEGALITAS)),
             *[(a["label"], None, self._kelompok(a["items"])) for a in katalog.ASPEK],
-            ("Pengesahan — isian administratif opsional", [self[i["kode"]] for i in katalog.PENGESAHAN], None),
+            ("Pengesahan", [self[i["kode"]] for i in katalog.PENGESAHAN], None),
         ]
 
     def _kelompok(self, items):

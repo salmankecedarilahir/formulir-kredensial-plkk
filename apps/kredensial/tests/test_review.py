@@ -19,7 +19,7 @@ from apps.aspek_lainnya.tests.base import jawaban_maks as lainnya_maks
 from apps.aspek_lainnya.tests.base import jawaban_min as lainnya_min
 from apps.documents import services as dokumen_services
 from apps.documents.models import JenisDokumen
-from apps.documents.tests.fixtures import HARI_INI, teks_izin, unggah_pdf
+from apps.documents.tests.fixtures import HARI_INI, teks_izin, unggah_bukti, unggah_pdf
 from apps.kredensial import legalitas, review
 from apps.kredensial.models import (
     ITEM_LEGALITAS,
@@ -76,6 +76,10 @@ class ReviewTestBase(SDMTestMixin, TestCase):
     def isi_legalitas(self, **ubah):
         jawaban = {nama: JawabanLegalitas.TIDAK for nama in ITEM_LEGALITAS}
         jawaban.update(ubah)
+        # NPWP / BPJS Ketenagakerjaan dijawab Ya: file buktinya (fiktif) diupload lebih dulu.
+        bukti = [jenis for nama, jenis in legalitas.JENIS_BUKTI_BUTIR.items() if jawaban.get(nama) == JawabanLegalitas.YA]
+        if bukti:
+            unggah_bukti(self.segar(), *bukti, oleh=self.admin)
         legalitas.simpan_legalitas(self.segar(), jawaban, oleh=self.admin, lengkap=True)
 
     def isi_sdm(self, teks=None):
@@ -207,7 +211,7 @@ class ReviewBelumLengkapTests(ReviewTestBase):
             "Identitas PLKK belum lengkap",
             "Identitas Pemilik belum lengkap",
             "Legalitas: 8 dari 8 butir belum dijawab.",
-            "SDM: Rekap SIP Dokter belum diunggah",  # credential baru: tanpa daftar dokter FINAL / Verifikasi Tahap 1-2
+            "SDM: Rekap SIP Dokter belum ada",  # credential baru: tanpa daftar dokter FINAL / Verifikasi Tahap 1-2
             "SDM: 18 dari 18 jumlah dokter belum diisi.",
             "Sarana dan Prasarana: 42 dari 42 butir belum dijawab.",
             "Aspek Lainnya: 4 dari 4 butir belum dijawab.",
@@ -224,7 +228,7 @@ class ReviewBelumLengkapTests(ReviewTestBase):
         self.assertEqual((hasil.a, hasil.b, hasil.c), (None, None, None))
         self.assertEqual((hasil.weighted_a, hasil.weighted_b, hasil.weighted_c), (None, None, None))
         self.assertContains(response, "Belum final", count=3)
-        self.assertContains(response, "tidak</strong> dianggap bernilai 0", html=False)
+        self.assertContains(response, "BELUM SIAP DINILAI")
 
     def test_tiga_aspek_lengkap_tetapi_identitas_dan_legalitas_belum_tetap_tidak_final(self):
         self.isi_sdm()

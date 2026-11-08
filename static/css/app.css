@@ -238,7 +238,7 @@ a.step__isi:hover { border-color: var(--primary); }
 .stats--kecil { margin: .75rem 0; }
 .stats--kecil .stat__value { font-size: 1.5rem; }
 .table--sdm td:first-child { width: 2.5rem; }
-.table--sdm td:last-child { width: 6rem; }
+.table--sdm td:last-child { width: 45%; }
 .baris-sub td { padding-top: .35rem; padding-bottom: .35rem; font-size: .92rem; }
 .baris-sub td:nth-child(2) { padding-left: 1.5rem; }
 .perlu-konfirmasi { color: #92400e; font-weight: 700; }
@@ -248,7 +248,8 @@ a.step__isi:hover { border-color: var(--primary); }
 
 /* Aspek Sarana dan Prasarana (Tahap 5) */
 .daftar-kelompok { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: .5rem 0 0; padding-left: 1.25rem; }
-.radio-group--kolom { flex-direction: column; gap: .3rem; }
+/* Pilihan per butir ditampilkan menyamping (satu baris, membungkus bila sempit) agar tabel tidak memanjang. */
+.radio-group--kolom { flex-direction: row; flex-wrap: wrap; gap: .3rem 1.25rem; }
 .riwayat { margin: .5rem 0 0; padding-left: 1.25rem; font-size: .9rem; }
 
 /* Review keseluruhan (Tahap 7) */
@@ -484,6 +485,26 @@ input[type="file"]::file-selector-button {
   .pilihan .radio-group { width: 100%; }
   .pilihan .radio { flex: 1 1 0; }
 }
+/* ===== Revisi mentor: pilih semua, bukti upload, tabel Rekap SIP Dokter ===== */
+.pilih-semua { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin: 0 0 .6rem; }
+.bukti { margin: .25rem 0 .75rem; padding: .6rem .8rem; border: 1px dashed var(--border); border-radius: 6px; background: #f8fafc; }
+.bukti[hidden] { display: none !important; }
+.bukti__file { margin: 0 0 .4rem; overflow-wrap: anywhere; }
+.pilihan-daftar .bukti { margin-top: 0; }
+.sip-sumber { margin: .25rem 0 1rem; padding-left: 1.25rem; }
+.sip-sumber li { margin-bottom: .4rem; overflow-wrap: anywhere; }
+.sip-sumber__aksi { display: inline-block; margin: .25rem 0 0 .5rem; }
+.table--rekap input, .table--rekap select { width: 100%; min-width: 7rem; }
+.table--rekap td:first-child { width: 2.5rem; }
+.table--rekap td[data-label="Sumber"] { white-space: nowrap; }
+.table--rekap input[type="checkbox"] { width: auto; min-width: 0; }
+.table--rekap .js-spesialisasi-lainnya { margin-top: .3rem; }
+.baris-baru td { background: #fbfdff; }
+.rekap-sendiri { margin-top: 1rem; }
+.rekap-sendiri summary { font-weight: 600; cursor: pointer; }
+.langkah-ttd { margin: .4rem 0 0; padding-left: 1.25rem; }
+.langkah-ttd li { margin-bottom: .2rem; }
+
 @media (max-width: 900px) {
   .jumlah-item input[type="number"] { min-height: 44px; font-size: 16px; }
   .pilihan .radio { min-height: 44px; padding: .4rem .8rem; border: 1px solid var(--border); border-radius: 8px; background: #fff; gap: .6rem; }

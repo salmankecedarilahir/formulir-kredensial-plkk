@@ -156,7 +156,7 @@ class AbsensiLegalitasViewTests(DokumenViewTestBase):
         dokumen = self.dokumen_terakhir(JenisDokumen.SIP)
         self.assertEqual(len(pesan(response)), 1)
         self.assertIn("File berhasil diupload dan teks berhasil dibaca, tetapi data utama Surat Izin Praktik", pesan(response)[0])
-        self.assertContains(response, "Sistem tidak mengenali jenis dokumen secara otomatis.")
+        self.assertContains(response, "tetapi nomor dan tanggal berakhir tidak ditemukan")
         self.assertContains(response, "DAFTAR HADIR")  # teks mentah yang benar-benar terbaca ditampilkan
         self.assertNotContains(response, "Data dokumen berhasil dikonfirmasi")
         self.assertEqual(dokumen.status_verifikasi, StatusVerifikasi.NEEDS_REVIEW)
@@ -176,17 +176,21 @@ class AbsensiLegalitasViewTests(DokumenViewTestBase):
 
     def test_form_upload_membawa_batas_ukuran_untuk_browser(self):
         response = self.client.get(self.url_legalitas)
-        self.assertContains(response, f'data-maks-byte="{settings.DOKUMEN_UKURAN_MAKS_BYTE}"', count=2)
+        # Upload Izin Operasional, SIP, dan bukti NPWP / BPJS Ketenagakerjaan.
+        self.assertContains(response, f'data-maks-byte="{settings.DOKUMEN_UKURAN_MAKS_BYTE}"', count=4)
         self.assertContains(response, "js/batas_upload.js")
 
 
 class RekapSipTerputusTests(JumlahTestBase):
-    def test_tombol_baca_kembali_muncul_bila_proses_terputus(self):
+    def test_baca_kembali_diizinkan_bila_proses_terputus(self):
+        # Tombol "Baca teks otomatis" tidak lagi ditampilkan (rekap dibaca per baris); endpoint dan aturannya tetap.
+        from apps.sdm.views import _panel_rekap
+
         dokumen = self.upload_rekap()
         Dokumen.objects.filter(pk=dokumen.pk).update(status_proses=StatusProses.PROCESSING, updated_at=timezone.now())
-        self.assertNotContains(self.client.get(self.url_sdm), "Baca teks otomatis (opsional)")
+        self.assertFalse(_panel_rekap(Dokumen.objects.get(pk=dokumen.pk))["bisa_baca"])
         Dokumen.objects.filter(pk=dokumen.pk).update(updated_at=timezone.now() - timedelta(minutes=10))
-        self.assertContains(self.client.get(self.url_sdm), "Baca teks otomatis (opsional)")
+        self.assertTrue(_panel_rekap(Dokumen.objects.get(pk=dokumen.pk))["bisa_baca"])
 
     def test_pesan_gagal_menyebut_penyebab(self):
         dokumen = self.upload_rekap()

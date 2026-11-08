@@ -20,6 +20,7 @@ from apps.documents.tests.fixtures import (
     TEKS_DURASI_TANPA_DASAR,
     DokumenTestMixin,
     teks_sip,
+    unggah_bukti,
     unggah_pdf,
 )
 from apps.kredensial import legalitas
@@ -42,6 +43,7 @@ def pesan(response):
 class LegalitasTestBase(DokumenTestMixin, TestCase):
     def setUp(self):
         super().setUp()
+        self.sip_per_dokumen()  # aturan SIP per dokumen; alur Rekap SIP diuji di apps/sdm/tests/test_rekap_sip.py
         self.client.force_login(self.admin)
         self.kredensial = self.buat_kredensial()
         self.url = reverse("kredensial:legalitas", args=[self.kredensial.pk])
@@ -247,7 +249,8 @@ class HalamanLegalitasTests(LegalitasTestBase):
         self.assertNotContains(response, "Belum tersedia")
         self.assertContains(response, "Upload Surat Izin Operasional")
         self.assertContains(response, "Upload SIP")
-        self.assertContains(response, 'enctype="multipart/form-data"', count=2)
+        # Upload Izin Operasional + SIP, dan upload bukti NPWP / BPJS Ketenagakerjaan (tampil saat dijawab Ya).
+        self.assertContains(response, 'enctype="multipart/form-data"', count=4)
 
     def test_stepper_identitas_lengkap_bertanda_centang(self):
         self.client.post(reverse("kredensial:identitas", args=[self.kredensial.pk]), {"aksi": "simpan_lanjut", **IDENTITAS_LENGKAP})
@@ -349,6 +352,7 @@ class SimpanLanjutkanLegalitasTests(LegalitasTestBase):
         Kredensial.objects.filter(pk=self.kredensial.pk).update(status=StatusKredensial.IN_PROGRESS)
         self.izin_berlaku()
         self.sip_berlaku()
+        unggah_bukti(self.kredensial, JenisDokumen.NPWP, oleh=self.admin)  # NPWP Ya wajib disertai file NPWP
 
         response = self.kirim(
             "simpan_lanjut", self.jawaban(izin_operasional=YA, surat_izin_praktik=YA, npwp=YA), follow=True
@@ -414,6 +418,7 @@ class ManipulasiPostLegalitasTests(LegalitasTestBase):
 
     def test_field_tambahan_tidak_dapat_mengubah_kredensial_lain_atau_status(self):
         lain = self.buat_kredensial(faskes=self.buat_faskes("K002", "RS Beta"))
+        unggah_bukti(self.kredensial, JenisDokumen.NPWP, oleh=self.admin)  # NPWP Ya wajib disertai file NPWP
         payload = {
             **{f"legalitas-{n}": v for n, v in self.jawaban(npwp=YA).items()},
             "aksi": "simpan_lanjut",
@@ -505,8 +510,7 @@ class DraftYaSementaraTests(LegalitasTestBase):
         self.assertEqual(len(peringatan), 1)
         self.assertIn("SEMENTARA", peringatan[0].message)
         self.assertIn("Surat Izin Operasional dan Surat Izin Praktik (SIP)", peringatan[0].message)
-        self.assertContains(response, "SEMENTARA (draft), belum lolos legalitas", count=2)
-        self.assertContains(response, "Simpan &amp; Lanjutkan akan menolaknya", count=2)
+        self.assertContains(response, "Jawaban Ya belum didukung dokumen", count=2)
         self.assertNotContains(response, "tidak lagi didukung dokumen")
         self.assertFalse(response.context["langkah"][1]["selesai"])  # stepper: Legalitas belum lengkap
         for b in response.context["butir"][:2]:

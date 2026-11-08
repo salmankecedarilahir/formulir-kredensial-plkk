@@ -77,15 +77,14 @@ class HalamanIdentitasTests(IdentitasViewTestBase):
         for label in ("Rumah sakit umum", "Rumah sakit khusus", "Pemerintah pusat", "Pemerintah daerah", "Swasta"):
             self.assertContains(response, f"<span>{label}</span>")
 
-    def test_tanda_wajib_dan_tombol_simpan_draft_sebagai_default(self):
+    def test_tanda_wajib_dan_satu_tombol_simpan(self):
         response = self.client.get(self.url)
-        html = response.content.decode()
 
-        self.assertContains(response, 'title="Wajib diisi saat Simpan &amp; Lanjutkan"', count=10)
-        # Tombol pertama dalam DOM menjadi tombol bawaan saat Enter: harus Simpan Draft.
-        self.assertLess(html.index('value="simpan_draft"'), html.index('value="simpan_lanjut"'))
-        self.assertContains(response, "Simpan Draft")
-        self.assertContains(response, "Simpan &amp; Lanjutkan")
+        self.assertContains(response, 'title="Wajib diisi"', count=10)
+        # Satu tombol Simpan: lengkap -> lanjut ke Legalitas, belum lengkap -> tersimpan sebagai draft.
+        self.assertContains(response, 'name="aksi" value="simpan"', count=1)
+        self.assertNotContains(response, "Simpan Draft")
+        self.assertNotContains(response, "Simpan &amp; Lanjutkan")
 
     def test_stepper_identitas_aktif_semua_langkah_tersedia(self):
         response = self.client.get(self.url)

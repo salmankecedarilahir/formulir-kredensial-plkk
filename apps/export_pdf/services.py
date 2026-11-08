@@ -95,12 +95,8 @@ def nama_file_export(kredensial, versi):
 
 
 def teks_footer(kredensial, versi, waktu):
-    lokal = timezone.localtime(waktu)
-    return (
-        f"Kode Faskes {kredensial.kode_faskes_snapshot} · Periode {kredensial.periode} "
-        f"(kredensial versi {kredensial.versi}) · Dokumen export v{versi} · dibuat "
-        f"{lokal:%d-%m-%Y %H:%M} {lokal.tzname()} · Halaman {{halaman}}/{{jumlah}}"
-    )
+    """Footer setiap halaman formulir: hanya nomor halaman (versi/waktu export tetap di metadata dan arsip)."""
+    return "Halaman {halaman} dari {jumlah}"
 
 
 def _versi_terakhir(kredensial_id):
@@ -137,6 +133,7 @@ def buat_export(kredensial, *, oleh):
                 hasil = overlay.buat_pdf(
                     template_bytes,
                     snapshot.isian(data_snapshot),
+                    pengesahan=data_snapshot.get("pengesahan"),
                     footer=teks_footer(kredensial, versi, sekarang),
                     metadata={
                         "/Title": f"Formulir Kredensial PLKK Rumah Sakit - {kredensial.kode_faskes_snapshot} - "

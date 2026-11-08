@@ -12,8 +12,6 @@
         <input type="hidden" name="kembali" value="{{ arsip.kembali }}">
         <button class="btn btn--primary" type="submit">Generate PDF Resmi</button>
       </form>
-      <p class="muted kecil">PDF dibuat dari template resmi (tidak diubah) dengan data dan nilai yang dihitung ulang server saat
-        tombol ditekan. Export ulang setelah revisi data membuat <strong>versi baru</strong>; versi lama tetap tersimpan dan dapat diunduh.</p>
     {% else %}
       <p><button class="btn" type="button" disabled data-generate-nonaktif>Generate PDF Resmi</button></p>
       <p class="muted">PDF resmi belum dapat dibuat karena Review masih <strong>BELUM SIAP DINILAI</strong>
@@ -24,9 +22,15 @@
       setelah nilai kredensial FINAL.</p>
   {% endif %}
 
-  <p class="note">Alur: Generate PDF resmi &rarr; unduh &amp; cetak &rarr; tanda tangan <strong>manual</strong> (Tim Penilai dan
-    Kepala Kantor Cabang, beserta nama, jabatan, tempat, dan tanggal) &rarr; scan menjadi PDF &rarr; upload pada kolom
-    "PDF bertanda tangan" di versi yang sama. Sistem tidak membuat atau menempelkan tanda tangan.</p>
+  <div class="note">
+    <strong>Langkah pengesahan</strong>
+    <ol class="langkah-ttd">
+      <li>Tekan <strong>Generate PDF Resmi</strong>, lalu unduh dan cetak PDF.</li>
+      <li>Tim Penilai dan Kepala Kantor Cabang menandatangani PDF yang sudah dicetak.</li>
+      <li>Scan dokumen yang sudah ditandatangani menjadi satu file PDF.</li>
+      <li>Upload pada kolom <strong>PDF bertanda tangan</strong> di versi yang sama.</li>
+    </ol>
+  </div>
 
   {% if arsip.export %}
     <div class="table-wrap">
@@ -49,7 +53,6 @@
               <td data-label="PDF resmi">
                 <a class="tautan-unduh" href="{% url 'export_pdf:unduh' kredensial.pk e.versi %}">Unduh PDF v{{ e.versi }}</a>
                 {% with lp=e.info_lampiran %}<div class="muted kecil" data-lampiran>{% if lp %}formulir + {{ lp.dokumen|length }} lampiran &middot; {{ lp.jumlah_halaman_total }} hlm.{% else %}formulir saja{% endif %}</div>{% endwith %}
-                <div class="mono kecil muted" title="SHA-256 PDF hasil export: {{ e.sha256 }}">{{ e.sha256|slice:":12" }}&hellip;</div>
               </td>
               <td data-label="PDF bertanda tangan" class="stack-penuh">
                 {% if ttd %}
@@ -105,8 +108,6 @@
         </tbody>
       </table>
     </div>
-    <p class="muted kecil">Setiap versi menyimpan snapshot data dan nilai saat export, hash SHA-256 PDF hasil export dan template
-      resmi, serta siapa dan kapan membuatnya. Mengganti PDF bertanda tangan membuat revisi baru; file lama tidak ditimpa.</p>
   {% else %}
     <p class="muted" data-arsip-kosong>Belum ada PDF resmi yang dibuat untuk kredensial ini.</p>
   {% endif %}

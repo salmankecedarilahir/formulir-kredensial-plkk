@@ -7,6 +7,7 @@ from unittest import skipUnless
 
 from django.urls import reverse
 
+from apps.documents.tests.fixtures import unggah_bukti
 from apps.export_pdf import mapping, snapshot
 from apps.export_pdf.models import ExportPDF
 from apps.sdm import katalog
@@ -24,6 +25,7 @@ class ExportKredensialBaruTests(ExportTestBase):
         self.isi_identitas()
         self.isi_legalitas()
         sdm_services.upload_rekap_sip(kredensial=self.segar(), berkas=unggah_rekap(), oleh=self.admin)
+        unggah_bukti(self.segar(), oleh=self.admin)  # sertifikasi Ya wajib disertai file sertifikat (fiktif)
         sdm_services.simpan_aspek_sdm(
             self.segar(), jawaban_manual(), oleh=self.admin, lengkap=True, jumlah=JUMLAH_STANDAR if jumlah is None else jumlah
         )

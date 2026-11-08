@@ -49,6 +49,7 @@ SIP = JenisDokumen.SIP
 class WorkflowTestBase(DokumenTestMixin, TestCase):
     def setUp(self):
         super().setUp()
+        self.sip_per_dokumen()  # aturan SIP per dokumen; alur Rekap SIP diuji di apps/sdm/tests/test_rekap_sip.py
         self.kredensial = self.buat_kredensial()
 
     def upload(self, jenis=IZIN, berkas=None, kredensial=None, **kwargs):

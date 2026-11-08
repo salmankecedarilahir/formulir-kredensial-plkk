@@ -178,13 +178,14 @@ class FormLayout:
             self.p(f"Kategori Kredensial: {result['kategori']}", "bold")]))
 
     def approval(self, identity, date_label):
-        location = ", ".join(str(x) for x in (identity.get("kota_penilaian", ""), date_label) if x)
-        team = identity.get("tim_penilai", "") or "Nama Tim Penilai"
-        head = identity.get("kepala_kantor", "") or "Nama Kepala Kantor Cabang"
+        # Isian kosong dicetak kosong (tanpa placeholder) agar dapat ditulis tangan; baris tetap memiliki tinggi.
+        location = ", ".join(str(x) for x in (identity.get("kota_penilaian", ""), date_label) if x) or " "
+        team = identity.get("tim_penilai", "")
+        head = identity.get("kepala_kantor", "")
         rows = [[self.p(location, "center"), ""], [self.p("Tim Penilai", "center"), self.p("Menyetujui,", "center")],
                 [Spacer(1, 52), Spacer(1, 52)],
-                [self.p(f"({team})", "center"), self.p(f"({head})", "center")],
-                [self.p(identity.get("jabatan_tim", "") or "Jabatan", "center"), self.p("Kepala", "center")]]
+                [self.p(f"({team})" if team else " ", "center"), self.p(f"({head})" if head else " ", "center")],
+                [self.p(identity.get("jabatan_tim", "") or " ", "center"), self.p("Kepala", "center")]]
         t = Table(rows, colWidths=[90 * mm, 90 * mm])
         t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"),
                                ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3)]))

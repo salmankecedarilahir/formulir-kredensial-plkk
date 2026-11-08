@@ -1,9 +1,7 @@
 {# Satu butir pilihan manual SDM: nomor, label, radio Ada/Ya - Tidak (nilai scoring tidak ditampilkan). #}
 <tr class="{% if field.errors %}baris--error{% endif %}">
   <td data-label="No">{{ nomor }}</td>
-  <td data-label="Kategori pemantauan">{{ field.label }}
-    {% if field.name == "dokter_ruang_gawat_darurat" %}<p class="field__help">Dipilih manual; tidak disimpulkan dari daftar dokter.</p>{% endif %}
-  </td>
+  <td data-label="Kategori pemantauan">{{ field.label }}</td>
   <td data-label="Pilihan" class="stack-penuh">
     <div class="radio-group" role="radiogroup" aria-label="{{ field.label }}">
       {% for radio in field %}<label class="radio">{{ radio.tag }} <span>{{ radio.choice_label }}</span></label>{% endfor %}

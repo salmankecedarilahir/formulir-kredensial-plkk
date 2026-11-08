@@ -1,4 +1,5 @@
 // Halaman Aspek SDM: bantuan kecil di sisi browser (semua aturan tetap ditegakkan di server).
+// Simpan otomatis pilihan SDM sebelum upload, "Ya semua", dan blok bukti ada di formulir.js.
 (function () {
   "use strict";
 
@@ -33,42 +34,26 @@
     });
   });
 
-  // Isian tabel kandidat dan pilihan SDM akan hilang bila form lain dikirim sebelum disimpan.
-  var berubah = { "form-kandidat": false, "form-sdm": false };
-  Object.keys(berubah).forEach(function (id) {
-    var form = document.getElementById(id);
-    if (!form) {
-      return;
-    }
-    form.addEventListener("change", function () {
-      berubah[id] = true;
+  // Alur daftar dokter lama: isian tabel kandidat akan hilang bila form lain dikirim sebelum disimpan.
+  var kandidat = document.getElementById("form-kandidat");
+  var berubah = false;
+  if (kandidat) {
+    kandidat.addEventListener("change", function () {
+      berubah = true;
     });
-    form.addEventListener("submit", function () {
-      berubah[id] = false;
+    kandidat.addEventListener("submit", function () {
+      berubah = false;
     });
-  });
-
-  document.querySelectorAll("form.js-form-lain").forEach(function (form) {
-    form.addEventListener("submit", function (event) {
-      var ada = berubah["form-kandidat"] || berubah["form-sdm"];
-      if (
-        ada &&
-        !window.confirm(
-          "Ada perubahan yang belum disimpan (tabel kandidat atau pilihan SDM) dan akan hilang.\n" +
+    document.querySelectorAll("form.js-form-lain").forEach(function (form) {
+      form.addEventListener("submit", function (event) {
+        if (berubah && !window.confirm(
+          "Ada perubahan tabel kandidat yang belum disimpan dan akan hilang.\n" +
             "Pilih Batal lalu simpan terlebih dahulu, atau OK untuk melanjutkan."
-        )
-      ) {
-        event.preventDefault();
-        return;
-      }
-      // Ekstraksi/OCR lokal bisa memakan waktu: cegah klik ganda.
-      var tombol = form.querySelector("button.js-sibuk");
-      if (tombol) {
-        window.setTimeout(function () {
-          tombol.disabled = true;
-          tombol.textContent = "Memproses...";
-        }, 0);
-      }
+        )) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
+      }, true);
     });
-  });
+  }
 })();

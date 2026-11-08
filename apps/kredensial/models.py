@@ -283,6 +283,18 @@ class IdentitasPLKK(_IdentitasBase):
         validators=[validasi_mengandung_angka],
     )
 
+    # Pengesahan administratif opsional, terpisah dari isian wajib/scoring.
+    FIELD_PENGESAHAN = ("kota_penilaian", "tanggal_penilaian", "tim_penilai", "jabatan_tim", "kepala_kantor")
+    kota_penilaian = models.CharField("Nama Kab/Kota", max_length=255, blank=True, default="", db_default="")
+    tanggal_penilaian = models.DateField("Tanggal pengesahan", null=True, blank=True)
+    tim_penilai = models.CharField("Nama Tim Penilai", max_length=255, blank=True, default="", db_default="")
+    jabatan_tim = models.CharField("Jabatan Tim Penilai", max_length=255, blank=True, default="", db_default="")
+    kepala_kantor = models.CharField("Nama Kepala Kantor Cabang", max_length=255, blank=True, default="", db_default="")
+
+    def data_pengesahan(self):
+        return {name: (value.isoformat() if hasattr(value, "isoformat") else value or "")
+                for name in self.FIELD_PENGESAHAN for value in [getattr(self, name)]}
+
     class Meta:
         verbose_name = "identitas PLKK"
         verbose_name_plural = "identitas PLKK"

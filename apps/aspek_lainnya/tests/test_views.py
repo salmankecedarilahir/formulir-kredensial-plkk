@@ -43,9 +43,9 @@ class HalamanAspekLainnyaTests(AspekLainnyaViewTestBase):
                 self.assertContains(response, f'name="lainnya-{b.kode}"', count=len(b.pilihan))
         self.assertNotContains(response, "Nilai Aspek (c)")  # nilai scoring tidak tampil pada halaman pengisian
         self.assertNotContains(response, "maks. 8")
-        self.assertContains(response, "Simpan Draft")
-        self.assertContains(response, "Simpan &amp; Lanjutkan")
-        self.assertContains(response, "4 dari 4 butir belum dijawab")
+        self.assertContains(response, 'name="aksi" value="simpan"', count=1)  # satu tombol Simpan
+        self.assertNotContains(response, "Simpan Draft")
+        self.assertNotContains(response, "butir belum dijawab")  # keterangan pelengkap dihapus
         self.assertNotRegex(response.content.decode(), r"checked")  # belum dijawab = tidak ada pilihan terpilih
 
     def test_urutan_butir_sesuai_formulir(self):
@@ -124,7 +124,7 @@ class SimpanDraftTests(AspekLainnyaViewTestBase):
         self.assertEqual(hasil.subtotal_sementara, 2)
         self.assertNotContains(response, "subtotal sementara")  # subtotal tidak tampil di halaman pengisian
         self.assertNotContains(response, "(sementara)")
-        self.assertContains(response, "2 dari 4 butir belum dijawab")
+        self.assertEqual(response.context["jumlah_belum_dijawab"], 2)  # hitungan tetap, teksnya tidak ditampilkan
         self.assertFalse(response.context["langkah"][4]["selesai"])
         self.assertRegex(response.content.decode(), r'name="lainnya-standar_pelayanan" value="YA"[^>]*checked')
         self.assertRegex(response.content.decode(), r'name="lainnya-kesediaan_aplikasi_plkk" value="TIDAK"[^>]*checked')
@@ -142,7 +142,7 @@ class SimpanDraftTests(AspekLainnyaViewTestBase):
         self.assertIsNone(hasil.nilai_aspek)
         self.assertEqual(self.muat().standar_pelayanan, BELUM)
         self.assertNotContains(response, "subtotal sementara")
-        self.assertContains(response, "1 dari 4 butir belum dijawab")
+        self.assertEqual(response.context["jumlah_belum_dijawab"], 1)  # hitungan tetap, teksnya tidak ditampilkan
         self.assertFalse(response.context["langkah"][4]["selesai"])
 
     def test_aksi_tidak_dikenal_dianggap_draft(self):

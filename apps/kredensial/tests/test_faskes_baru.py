@@ -418,7 +418,7 @@ class AlurBEndToEndTests(FaskesBaruBase):
         k = self.kredensial_baru()
         url = reverse("pratama:formulir", args=[k.pk])
         response = self.client.get(url)
-        self.assertContains(response, "tidak tercantum pada pilihan Jenis formulir Pratama")
+        self.assertContains(response, "Rumah sakit (faskes baru; tidak ada pada pilihan formulir Pratama)")
         self.assertEqual(response.context["form"]["jenis"].value(), "RUMAH_SAKIT")
         self.client.post(url, self.payload_pratama())
         self.assertContains(self.client.get(reverse("pratama:hasil", args=[k.pk])), "Jenis: Rumah sakit")

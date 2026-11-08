@@ -153,7 +153,8 @@ class PipelineTests(SimpleTestCase):
     def test_konstanta_sama_dengan_pilihan_model(self):
         self.assertEqual(pipeline.METODE_TEXT_LAYER_PDF, MetodeEkstraksi.TEXT_LAYER_PDF)
         self.assertEqual(pipeline.METODE_OCR_LOKAL, MetodeEkstraksi.OCR_LOKAL)
-        self.assertEqual({pipeline.TIPE_PDF, pipeline.TIPE_JPEG, pipeline.TIPE_PNG}, set(TipeFile.values))
+        # XLSX (Rekap SIP Dokter) dibaca menjadi baris rekap, tidak melalui pipeline ekstraksi teks.
+        self.assertEqual({pipeline.TIPE_PDF, pipeline.TIPE_JPEG, pipeline.TIPE_PNG}, set(TipeFile.values) - {TipeFile.XLSX})
 
     def test_pdf_digital_memakai_text_layer_tanpa_ocr(self):
         engine = EnginePalsu()
