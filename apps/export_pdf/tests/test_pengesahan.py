@@ -81,6 +81,10 @@ class RumahSakitPengesahanTests(ExportTestBase):
 
 @override_settings(KLASIFIKASI_FASKES_AKTIF=True, FORMULIR_PRATAMA_AKTIF=True, KREDENSIAL_PER_BROWSER_AKTIF=False)
 class PratamaPengesahanTests(TestCase):
+    def setUp(self):
+        from apps.pratama.tests.test_pratama import dokumen_lengkap
+        dokumen_lengkap(self)
+
     def test_all_four_types_save_reopen_and_pdf(self):
         from apps.faskes.models import Wilayah,KantorCabang,Faskes
         from apps.kredensial.services import buat_kredensial

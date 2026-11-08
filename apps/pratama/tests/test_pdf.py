@@ -9,7 +9,7 @@ from apps.kredensial.services import buat_kredensial
 from apps.pratama import katalog
 from apps.pratama.models import FormulirPratama
 from apps.pratama.scoring import hitung
-from .test_pratama import jawaban_max, jawaban_total
+from .test_pratama import dokumen_lengkap, jawaban_max, jawaban_total
 
 
 def teks_pdf(isi):
@@ -34,6 +34,9 @@ class PdfPratamaTests(TestCase):
         cls.fs = {j: Faskes.objects.create(wilayah=cls.w, kantor=cls.kantor, kode_faskes=f"SINT-{i}",
                                            nama_faskes=f"FASKES {j} SINTETIS", jenis_faskes=j)
                   for i, j in enumerate(JenisFaskes.values)}
+
+    def setUp(self):
+        dokumen_lengkap(self)
 
     def alur_dari_halaman_buat_draft(self, jenis):
         """Halaman Buat Draft existing -> formulir Pratama -> simpan lengkap -> hasil -> PDF."""

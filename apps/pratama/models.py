@@ -14,6 +14,11 @@ class FormulirPratama(TimeStampedModel):
     revisi = models.PositiveIntegerField(default=0)
     disimpan_oleh = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
                                     on_delete=models.SET_NULL, related_name="+")
+    # Rekap SIP Dokter (sdm.DokterRekapSIP) dikonfirmasi admin: dasar jawaban Ya SIP dan isian dokter umum/spesialis.
+    rekap_dikonfirmasi_pada = models.DateTimeField("rekap SIP dikonfirmasi pada", null=True, blank=True)
+    rekap_dikonfirmasi_oleh = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                              on_delete=models.SET_NULL, related_name="+",
+                                              verbose_name="rekap SIP dikonfirmasi oleh")
 
     def clean(self):
         super().clean()

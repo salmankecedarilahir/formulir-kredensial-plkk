@@ -4,14 +4,20 @@
 <div class="page-head"><div><h1>Formulir Kredensialing PLKK Pratama</h1>
 <p>{{ kredensial.nama_faskes_snapshot }}{% if kredensial.is_faskes_baru %} <span class="badge badge--faskes-baru">Faskes Baru / Belum Diverifikasi</span>{% endif %} · {{ kredensial.kode_faskes_snapshot }}{% if kredensial.is_faskes_baru %} ({% if kredensial.kode_sementara %}kode sementara{% else %}kode diisi pengguna{% endif %}){% endif %} · {{ kredensial.wilayah_snapshot }} · {{ kredensial.periode }}</p><p><strong>{% if kredensial.is_faskes_baru %}Jenis dipilih pengguna (faskes baru, belum diverifikasi): {% elif dasar_nama %}Jenis dari nama faskes (bukan klasifikasi resmi): {% else %}Jenis terverifikasi: {% endif %}{{ jenis }}</strong></p></div>
 <a class="btn btn--ghost" href="{% url 'pratama:hasil' kredensial.pk %}">Lihat hasil tersimpan</a></div>
-<form method="post" data-sekali novalidate>
-{% csrf_token %}{{ form.revisi }}
 {% if form.non_field_errors or form.revisi.errors %}<div class="alert alert--error" role="alert">{{ form.non_field_errors }}{{ form.revisi.errors }}</div>{% endif %}
-{% for judul, fields, kelompok in form.bagian %}
-<section class="card form-card"><h2>{{ judul }}</h2>
+{# Isian memakai atribut form= ke form utama di bawah; form dokumen dan Rekap SIP Dokter berdiri sendiri di antaranya. #}
+{% for judul, fields, kelompok, kunci in form.bagian %}
+{% if kunci == "sdm" %}
+{% url 'pratama:simpan_rekap_sip' kredensial.pk as url_simpan_rekap %}{% url 'pratama:upload_rekap_sip' kredensial.pk as url_upload_rekap %}
+{% include "sdm/_rekap_sip.html" with judul_rekap="Rekap SIP Dokter" url_sip_legalitas="#butir-legalitas_29" kembali_baca="sdm" %}
+{% endif %}
+<section class="card form-card" id="{{ kunci }}"><h2>{{ judul }}</h2>
 {% for field in fields %}<div class="field"><label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required and not field.field.disabled %} *{% endif %}</label>
 {{ field }}{% if field.help_text %}<p class="field__help">{{ field.help_text }}</p>{% endif %}
 {% for error in field.errors %}<p class="field__error" role="alert">{{ error }}</p>{% endfor %}</div>{% endfor %}
+{% if kunci == "legalitas" %}{% include "pratama/_legalitas.html" %}
+{% else %}
+{% if kunci == "sdm" and rekap_dikonfirmasi %}<p class="note">Dokter umum dan Dokter spesialis terisi dari Rekap SIP Dokter yang dikonfirmasi {{ rekap_dikonfirmasi_pada|date:"d M Y H:i" }}.</p>{% endif %}
 {% for nama_kelompok, baris in kelompok %}
 {% if nama_kelompok %}<h3>{{ nama_kelompok }}</h3>{% endif %}
 <div class="table-wrap" data-pilih-semua><table class="table table--sdm table--stack">
@@ -24,9 +30,13 @@
 {% for error in field.errors %}<p class="field__error" role="alert">{{ error }}</p>{% endfor %}</td></tr>
 {% endfor %}</tbody></table></div>
 {% endfor %}
+{% endif %}
 {% if forloop.last %}<p class="note">Isian pengesahan tercetak pada PDF di bawah ruang tanda tangan; bila dikosongkan, tempatnya dibiarkan kosong untuk ditulis tangan.</p>{% endif %}
 </section>{% endfor %}
+<form method="post" id="{{ ID_FORM }}" data-sekali novalidate data-simpan-otomatis="draft">
+{% csrf_token %}{{ form.revisi }}
 <section class="card">
 <div class="form-actions"><button type="submit" class="btn btn--primary" name="aksi" value="simpan">Simpan</button></div></section>
 </form>
+{% for b in bukti %}{% include "kredensial/_bukti_form.html" with bukti=b %}{% endfor %}
 {% endblock %}

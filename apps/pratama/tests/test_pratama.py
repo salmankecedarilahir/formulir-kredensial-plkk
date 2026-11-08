@@ -11,7 +11,7 @@ from apps.faskes import klasifikasi
 from apps.faskes.models import Faskes, JenisFaskes, KantorCabang, Wilayah
 from apps.kredensial.models import Kredensial, IdentitasPLKK, AspekLegalitas
 from apps.kredensial.services import buat_kredensial, FaskesTidakEligible
-from apps.pratama import katalog, services
+from apps.pratama import dokumen, katalog, services
 from apps.pratama.forms import FormulirPratamaForm
 from apps.pratama.models import FormulirPratama
 from apps.pratama.scoring import hitung
@@ -20,6 +20,18 @@ from apps.pratama.scoring import hitung
 def jawaban_max():
     return {**{i["kode"]: "YA" for i in katalog.LEGALITAS}, **{
         i["kode"]: max(i["pilihan"], key=lambda p: p["skor"])["kode"] for i in katalog.ITEM_SKOR}}
+
+
+def dokumen_lengkap(test):
+    """Anggap dokumen legalitas Pratama lengkap: test alur/PDF lama menjawab Ya tanpa upload (aturan dokumen diuji di
+    test_dokumen.py)."""
+    from apps.kredensial.legalitas import EvaluasiDokumen
+
+    semua = (*dokumen.JENIS_DOKUMEN_BUTIR, *dokumen.JENIS_BUKTI_BUTIR)
+    patcher = mock.patch.object(dokumen, "evaluasi", side_effect=lambda *a, **k: {
+        kode: EvaluasiDokumen(True, "Dokumen uji.") for kode in semua})
+    patcher.start()
+    test.addCleanup(patcher.stop)
 
 
 def jawaban_total(total):
@@ -124,6 +136,9 @@ class AlurTests(TestCase):
                   kode_faskes=f"SINTETIS-{i}", nama_faskes=f"SINTETIS {jenis}", jenis_faskes=jenis)
                   for i, jenis in enumerate(JenisFaskes.values)}
 
+    def setUp(self):
+        dokumen_lengkap(self)
+
     def buat(self, jenis="KLINIK", year=2026):
         return buat_kredensial(faskes=self.fs[jenis], periode=year)
 
@@ -202,8 +217,10 @@ class AlurTests(TestCase):
         self.assertNotRegex(html.lower(), r"skor|bobot|maks\.")
         self.assertIn("Dokter spesialis", html)
         self.assertIn("(tanpa label pada formulir sumber)", html)
-        # dropdown hanya untuk identitas (jenis terkunci, status kepemilikan), bukan butir penilaian
-        self.assertEqual(sorted(re.findall(r'<select name="([^"]+)"', html)), ["jenis", "status_kepemilikan"])
+        # dropdown hanya untuk identitas (jenis terkunci, status kepemilikan), bukan butir penilaian; dropdown "Jenis
+        # dokter" tabel Rekap SIP Dokter (prefix baris rekap) bukan bagian formulir penilaian
+        pilihan = [n for n in re.findall(r'<select name="([^"]+)"', html) if not re.match(r"(baru\d+|r\d+)-", n)]
+        self.assertEqual(sorted(pilihan), ["jenis", "status_kepemilikan"])
 
     def test_jawaban_radio_tersimpan_dihitung_server_dan_terpilih_saat_dibuka_kembali(self):
         k = self.buat()
@@ -248,8 +265,9 @@ class AlurTests(TestCase):
 
     def test_tidak_bisa_memakai_seluruh_endpoint_rs(self):
         k = self.buat()
+        # Aksi dokumen legalitas (legalitas/dokumen/...) dipakai bersama Formulir Pratama: lihat test_dokumen.py.
         for suffix in ["identitas/", "legalitas/", "review/", "sdm/", "sdm/kandidat/tambah/", "sarana-prasarana/",
-                       "aspek-lainnya/", "dokumen-akhir/generate/", "legalitas/dokumen/izin-operasional/upload/"]:
+                       "aspek-lainnya/", "dokumen-akhir/generate/", "sdm/rekap-sip/simpan/", "sdm/rekap-sip/upload/"]:
             for method in [self.client.get, self.client.post]:
                 with self.subTest(suffix=suffix, method=method.__name__):
                     unsupported = (suffix == "review/" and method.__name__ == "post"

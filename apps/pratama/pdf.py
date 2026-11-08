@@ -1,8 +1,11 @@
 """Filled official Pratama form; all data/scoring remain owned by existing services."""
 from datetime import date
+from types import SimpleNamespace
 
+from apps.export_pdf import lampiran
 from apps.export_pdf.form_layout import FormLayout
-from . import katalog
+from apps.sdm.models import DokterRekapSIP
+from . import dokumen, katalog
 from .scoring import hitung
 from .services import jenis_sah, label_jenis
 
@@ -23,12 +26,29 @@ def _tanggal(iso):
 
 
 def bangun_pdf(kredensial):
+    """PDF formulir terisi; bila ada dokumen pendukung atau Rekap SIP Dokter, diikuti Daftar Lampiran dan lampirannya
+    (susunan sama dengan export RS, apps/export_pdf/lampiran.py)."""
     record = kredensial.pratama
     hasil = hitung(record.jawaban)
     if not record.selesai or not hasil["lengkap"]:
-        raise PdfTidakBisaDibuat("Isian belum lengkap: nilai akhir belum dapat dicetak.")
+        raise PdfTidakBisaDibuat("Isian belum lengkap: nilai akhir belum dapat dicetak. Lengkapi isian lalu tekan Simpan.")
     if not jenis_sah(kredensial):
         raise PdfTidakBisaDibuat("Jenis faskes kredensial ini tidak sesuai formulir Pratama.")
+    masalah = dokumen.masalah_tersimpan(record)
+    if masalah:
+        butir = ", ".join(i["label"] for i in katalog.LEGALITAS if i["kode"] in masalah)
+        raise PdfTidakBisaDibuat(f"Jawaban Ya untuk {butir} belum didukung dokumen. Periksa Aspek Legalitas lalu tekan "
+                                 "Simpan.")
+    data = _formulir(kredensial, record, hasil)
+    if not lampiran.dokumen_lampiran(kredensial) and not DokterRekapSIP.objects.filter(kredensial=kredensial).exists():
+        return data
+    try:
+        return lampiran.gabungkan(kredensial, SimpleNamespace(data=data), versi=record.revisi).data
+    except lampiran.LampiranGagal as exc:
+        raise PdfTidakBisaDibuat(str(exc)) from None
+
+
+def _formulir(kredensial, record, hasil):
     layout = FormLayout("Formulir Kredensialing PLKK Pratama")
     ident = record.identitas
     fields = [(1, "Nama", kredensial.nama_faskes_snapshot), (2, "Alamat", ident.get("alamat", "")),

@@ -7,10 +7,12 @@
     simpan_baris(...)             koreksi / tambah / hapus baris oleh admin
     impor_excel(...)              file Excel rekap milik faskes menggantikan seluruh baris
     konfirmasi(...)               baris lengkap -> jumlah dokter umum + 17 spesialis mengisi AspekSDM
+                                  (Formulir Pratama: butir Dokter umum dan Dokter spesialis, lihat apps/pratama/dokumen.py)
     evaluasi_legalitas(...)       dasar jawaban Ya butir SIP (Aspek Legalitas) dari rekap yang dikonfirmasi
 
 Hasil baca otomatis hanya usulan: rekap baru dipakai (jumlah dokter, legalitas SIP) setelah dikonfirmasi admin.
-Setiap perubahan baris mengosongkan konfirmasi. Teks dokumen tidak pernah ditulis ke log.
+Setiap perubahan baris mengosongkan konfirmasi. Teks dokumen tidak pernah ditulis ke log. Status konfirmasi disimpan di
+AspekSDM (RS) atau FormulirPratama (Klinik, Puskesmas, Balai Pengobatan, Praktik Dokter Bersama).
 """
 
 import logging
@@ -24,6 +26,7 @@ from django.utils import timezone
 
 from apps.documents import services as dokumen_services
 from apps.documents.models import HasilEkstraksi, JenisDokumen, MetodeEkstraksi, StatusEkstraksi, StatusProses
+from apps.faskes.klasifikasi import FORMULIR_PRATAMA
 from apps.kredensial import services as kredensial_services
 from apps.ocr import parsers
 from apps.ocr.engines import EkstraksiGagal, EngineTidakTersedia
@@ -84,6 +87,27 @@ def batas_batch_detik():
 
 def baris_rekap(kredensial):
     return list(DokterRekapSIP.objects.filter(kredensial=kredensial).select_related("dokumen").order_by("pk"))
+
+
+def _pratama(kredensial):
+    return kredensial.jenis_formulir == FORMULIR_PRATAMA
+
+
+def _pastikan_alur_rekap(kredensial):
+    """Rekap SIP Dokter: Formulir Pratama selalu; RS hanya alur input jumlah (bukan daftar dokter lama)."""
+    if not _pratama(kredensial):
+        _pastikan_alur_jumlah(kredensial)
+
+
+def dikonfirmasi_pada(kredensial):
+    """Waktu konfirmasi rekap terakhir (None = belum / dikosongkan oleh perubahan baris)."""
+    if _pratama(kredensial):
+        from apps.pratama.models import FormulirPratama
+
+        model = FormulirPratama
+    else:
+        model = AspekSDM
+    return model.objects.filter(kredensial=kredensial).values_list("rekap_dikonfirmasi_pada", flat=True).first()
 
 
 # ---------------------------------------------------------------------------
@@ -164,9 +188,12 @@ def _baca_halaman(ekstraktor, path, tipe_file, target):
 
 
 def _reset_konfirmasi(kredensial):
-    AspekSDM.objects.filter(kredensial=kredensial, rekap_dikonfirmasi_pada__isnull=False).update(
-        rekap_dikonfirmasi_pada=None, rekap_dikonfirmasi_oleh=None
-    )
+    from apps.pratama.models import FormulirPratama
+
+    for model in (AspekSDM, FormulirPratama):
+        model.objects.filter(kredensial=kredensial, rekap_dikonfirmasi_pada__isnull=False).update(
+            rekap_dikonfirmasi_pada=None, rekap_dikonfirmasi_oleh=None
+        )
 
 
 def baca_sip(dokumen, *, oleh=None, ulang_gagal=False, ekstraktor=None):
@@ -274,7 +301,7 @@ def simpan_baris(kredensial, *, ubah=(), tambah=(), hapus=(), oleh=None):
     kredensial ini. Perubahan apa pun mengosongkan konfirmasi rekap. Mengembalikan jumlah baris yang berubah.
     """
     _pastikan_bisa_diedit(kredensial)
-    _pastikan_alur_jumlah(kredensial)
+    _pastikan_alur_rekap(kredensial)
     berubah = 0
     with transaction.atomic():
         for baris in hapus:
@@ -329,8 +356,15 @@ def hitung_jumlah(baris):
 
 
 def konfirmasi(kredensial, *, oleh=None):
-    """Konfirmasi rekap: jumlah dokter umum dan 17 spesialis diisi dari baris rekap (masih dapat diubah admin)."""
+    """Konfirmasi rekap: jumlah dokter umum dan 17 spesialis diisi dari baris rekap (masih dapat diubah admin).
+
+    Formulir Pratama: butir Dokter umum dan Dokter spesialis diisi (apps/pratama/dokumen.py); mengembalikan FormulirPratama.
+    """
     _pastikan_bisa_diedit(kredensial)
+    if _pratama(kredensial):
+        from apps.pratama.dokumen import konfirmasi_rekap
+
+        return konfirmasi_rekap(kredensial, oleh=oleh)
     _pastikan_alur_jumlah(kredensial)
     with transaction.atomic():
         aspek_sdm(kredensial)
@@ -359,12 +393,11 @@ def status_rekap(kredensial, aspek=None, baris=None):
 def evaluasi_legalitas(kredensial, *, tanggal_acuan=None):
     """Ringkasan rekap untuk butir SIP Aspek Legalitas: hanya rekap yang DIKONFIRMASI dapat menjadi dasar jawaban Ya."""
     acuan = tanggal_acuan or timezone.localdate()
-    aspek = AspekSDM.objects.filter(kredensial=kredensial).first()
     baris = list(DokterRekapSIP.objects.filter(kredensial=kredensial).only("berlaku_sampai"))
     berlaku = sum(1 for b in baris if b.berlaku_sampai and b.berlaku_sampai >= acuan)
     kedaluwarsa = sum(1 for b in baris if b.berlaku_sampai and b.berlaku_sampai < acuan)
     return {
-        "dikonfirmasi": bool(aspek and aspek.rekap_dikonfirmasi_pada and baris),
+        "dikonfirmasi": bool(baris and dikonfirmasi_pada(kredensial)),
         "jumlah": len(baris),
         "berlaku": berlaku,
         "kedaluwarsa": kedaluwarsa,
@@ -479,7 +512,7 @@ def impor_excel(kredensial, berkas, *, oleh=None):
     (dokumen, jumlah baris).
     """
     _pastikan_bisa_diedit(kredensial)
-    _pastikan_alur_jumlah(kredensial)
+    _pastikan_alur_rekap(kredensial)
     data = baca_excel(berkas)
     dokumen = dokumen_services.upload_dokumen(
         kredensial=kredensial, jenis=JenisDokumen.REKAP_SIP_DOKTER, berkas=berkas, oleh=oleh

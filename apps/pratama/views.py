@@ -1,20 +1,63 @@
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 import re
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views import View
 from apps.accounts.aktor import aktor_untuk
+from apps.documents.forms import UploadDokumenForm
+from apps.documents.models import Dokumen, JenisDokumen
+from apps.documents.services import PESAN_OCR_GAGAL
 from apps.faskes import klasifikasi
 from apps.kredensial.models import Kredensial
-from . import katalog, pdf, services
-from .forms import FormulirPratamaForm
+from apps.kredensial.views import _panel_bukti, _panel_dokumen, _panel_sip_rekap
+from apps.sdm import rekap
+from apps.sdm.views import REKAP_DIKONFIRMASI, konteks_rekap, simpan_rekap, upload_rekap
+from . import dokumen, katalog, pdf, services
+from .forms import ID_FORM, FormulirPratamaForm
 from .scoring import hitung
+
+TEKS_KONFIRMASI_REKAP = "Konfirmasi rekap & isi butir dokter"
 
 
 def ambil(pk):
     return get_object_or_404(Kredensial.objects.select_related("faskes", "pratama"),
                              pk=pk, jenis_formulir="PRATAMA")
+
+
+def _legalitas(request, kredensial, form):
+    """Butir legalitas + dokumen pendukung: [(nomor, field, ekstra)]; ekstra kosong untuk butir tanpa dokumen."""
+    dok = dokumen.dokumen_current(kredensial)
+    masalah = dokumen.masalah_tersimpan(kredensial.pratama, form.evaluasi)
+    histori = list(Dokumen.objects.filter(kredensial=kredensial, is_current=False,
+                                          jenis__in=dokumen.JENIS_DOKUMEN_BUTIR.values())
+                   .select_related("diupload_oleh").order_by("-diganti_pada", "-pk"))
+    baca_otomatis = request.GET.get("baca")
+
+    def ya(kode):
+        nilai = form.data.get(kode) if form.is_bound else kredensial.pratama.jawaban.get(kode)
+        return nilai == dokumen.YA
+
+    ekstra = {}
+    for kode, jenis in dokumen.JENIS_DOKUMEN_BUTIR.items():
+        sip = jenis == JenisDokumen.SIP
+        slug, prefix = ("sip", "sip") if sip else ("izin-operasional", "izin")
+        ekstra[kode] = dict(
+            jenis_dokumen=jenis, mode_rekap=sip,
+            panel=[_panel_sip_rekap(d, {}, baca_otomatis) if sip else _panel_dokumen(d, {}, {}) for d in dok[jenis]],
+            histori=[h for h in histori if h.jenis == jenis],
+            form_upload=UploadDokumenForm(prefix=prefix),
+            url_upload=reverse("documents:upload", args=[kredensial.pk, slug]),
+            rekap=rekap.evaluasi_legalitas(kredensial) if sip else None,
+        )
+    for kode, jenis in dokumen.JENIS_BUKTI_BUTIR.items():
+        ekstra[kode] = dict(bukti=_panel_bukti(kredensial, jenis, dok[jenis], tampil=ya(kode)))
+    for kode in ekstra:
+        ekstra[kode].update(evaluasi=form.evaluasi.get(kode), masalah=masalah.get(kode) if ya(kode) else None)
+    _, _, kelompok, _ = next(b for b in form.bagian if b[3] == "legalitas")
+    return [(nomor, field, ekstra.get(field.name, {})) for _, baris in kelompok for nomor, field in baris]
 
 
 class FormulirView(View):
@@ -24,11 +67,19 @@ class FormulirView(View):
             raise Http404("Pengisian Pratama tidak aktif atau klasifikasi berubah. Buka hasil historis dari dashboard.")
         return super().dispatch(request, pk, **kwargs)
 
-    def halaman(self, request, form):
-        return render(request, "pratama/formulir.html", dict(kredensial=self.kredensial, form=form,
-            jenis=services.label_jenis(self.kredensial),
-            dasar_nama=self.kredensial.dasar_formulir == klasifikasi.DASAR_NAMA,
-            jenis_di_luar_pilihan=self.kredensial.jenis_faskes_snapshot not in katalog.JENIS))
+    def halaman(self, request, form, *, form_rekap=None, form_upload_rekap=None):
+        k = self.kredensial
+        legalitas = _legalitas(request, k, form)
+        return render(request, "pratama/formulir.html", dict(kredensial=k, form=form,
+            jenis=services.label_jenis(k),
+            dasar_nama=k.dasar_formulir == klasifikasi.DASAR_NAMA,
+            jenis_di_luar_pilihan=k.jenis_faskes_snapshot not in katalog.JENIS,
+            legalitas=legalitas, bukti=[e["bukti"] for _, _, e in legalitas if e.get("bukti")],
+            bisa_diedit=True, ID_FORM=ID_FORM, maks_byte=settings.DOKUMEN_UKURAN_MAKS_BYTE, PESAN_OCR_GAGAL=PESAN_OCR_GAGAL,
+            teks_konfirmasi=TEKS_KONFIRMASI_REKAP,
+            rekap_dikonfirmasi_pada=k.pratama.rekap_dikonfirmasi_pada,
+            **konteks_rekap(request, k, dikonfirmasi_pada=k.pratama.rekap_dikonfirmasi_pada, form_rekap=form_rekap,
+                            form_upload=form_upload_rekap)))
 
     def get(self, request, pk):
         record = self.kredensial.pratama
@@ -59,8 +110,41 @@ class FormulirView(View):
             raise Http404("Data tidak sesuai katalog; penyimpanan ditolak.") from None
         if not saved:
             return self.halaman(request, form)
+        if request.POST.get("otomatis") == "1":  # simpan otomatis sebelum upload/konfirmasi dokumen: tanpa pesan
+            return redirect("pratama:formulir", pk=pk)
         messages.success(request, "Isian Pratama tersimpan.")
         return redirect("pratama:hasil", pk=pk)
+
+
+class _AksiRekapView(FormulirView):
+    """Tabel Rekap SIP Dokter Formulir Pratama (sama dengan Aspek SDM RS)."""
+    http_method_names = ["post"]
+
+    def kembali(self):
+        return redirect(f"{reverse('pratama:formulir', args=[self.kredensial.pk])}#rekap-sip")
+
+    def halaman_rekap(self, request, **kwargs):
+        record = self.kredensial.pratama
+        return self.halaman(request, FormulirPratamaForm(kredensial=self.kredensial,
+            initial={**record.identitas, **record.jawaban, "revisi": record.revisi}), **kwargs)
+
+
+class SimpanRekapView(_AksiRekapView):
+    def post(self, request, pk):
+        hasil = simpan_rekap(request, self.kredensial,
+                             render_halaman=lambda form_rekap: self.halaman_rekap(request, form_rekap=form_rekap))
+        if hasil == REKAP_DIKONFIRMASI:
+            messages.success(request, "Rekap SIP Dokter dikonfirmasi. Butir Dokter umum dan Dokter spesialis terisi dari "
+                             "rekap; periksa lalu tekan Simpan.")
+            return redirect(f"{reverse('pratama:formulir', args=[pk])}#sdm")
+        return hasil or self.kembali()
+
+
+class UploadRekapView(_AksiRekapView):
+    def post(self, request, pk):
+        return upload_rekap(request, self.kredensial, kembali=self.kembali,
+                            render_halaman=lambda form: self.halaman_rekap(request, form_upload_rekap=form),
+                            teks_konfirmasi=TEKS_KONFIRMASI_REKAP)
 
 
 class HasilView(View):
@@ -79,6 +163,7 @@ class HasilView(View):
         return render(request, "pratama/hasil.html", dict(kredensial=k, record=record,
             jenis=services.label_jenis(k) if services.jenis_sah(k) else None, hasil=hitung(record.jawaban), bagian=bagian,
             identitas=[(i["label"], record.identitas.get(i["kode"], "")) for i in (*katalog.IDENTITAS, *katalog.PENGESAHAN)],
+            dokumen=Dokumen.objects.filter(kredensial=k, is_current=True).order_by("diupload_pada", "pk"),
             bisa_edit=services.boleh_edit(k), klasifikasi_berubah=not services.klasifikasi_konsisten(k),
             dasar_nama=k.dasar_formulir == klasifikasi.DASAR_NAMA,
             workbook_sha256=katalog.SUMBER["workbook_sha256"]))
@@ -96,7 +181,7 @@ class PdfView(View):
         try:
             isi = pdf.bangun_pdf(k)
         except pdf.PdfTidakBisaDibuat as exc:
-            messages.error(request, f"PDF belum dapat dibuat. {exc} Lengkapi isian lalu pilih “Simpan isian lengkap”.")
+            messages.error(request, f"PDF belum dapat dibuat. {exc}")
             return redirect("pratama:hasil", pk=pk)
         kode = re.sub(r"[^A-Za-z0-9._-]+", "-", k.kode_faskes_snapshot).strip("-") or "faskes"
         response = HttpResponse(isi, content_type="application/pdf")

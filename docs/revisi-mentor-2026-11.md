@@ -1,7 +1,7 @@
 # Revisi mentor - November 2026
 
-Sumber: rapat revisi dengan mentor (Bu Linda) sebelum presentasi diklat. Tahap 1-5 dikerjakan; tahap 6 (format
-Klinik/Puskesmas/Praktik Dokter Bersama setara RS) menyusul setelah PKS.
+Sumber: rapat revisi dengan mentor (Bu Linda) sebelum presentasi diklat. Tahap 1-5: PR #43. Tahap 6 (format
+Klinik/Puskesmas/Praktik Dokter Bersama setara RS): branch `feat/revisi-mentor-tahap6`, di atas PR #43.
 
 ## Tahap 1 - Teks pelengkap
 
@@ -65,11 +65,40 @@ Alur (credential yang memakai input jumlah):
 
 Data rekap (nama, nomor SIP, masa berlaku per faskes) disiapkan untuk master dokter verifikasi klaim berikutnya.
 
+## Tahap 6 - Formulir Pratama setara RS
+
+"Prinsipnya sama, cuma narasinya beda": Formulir Pratama (Klinik, Puskesmas, Balai Pengobatan, Praktik Dokter Bersama)
+memakai dokumen dan Rekap SIP Dokter yang sama dengan RS, sebatas butir yang ada di formulir Pratama
+(`apps/pratama/dokumen.py`). Formulir tetap satu halaman.
+
+| Butir Pratama | Dokumen | Syarat jawaban Ya (Simpan lengkap) |
+|---|---|---|
+| 1 Surat Izin Operasional | upload + baca teks/OCR + konfirmasi (kartu dokumen sama dengan RS) | izin terverifikasi dan masih berlaku; izin kedaluwarsa -> Ya ditolak juga saat draft |
+| 2 SIP | satu PDF boleh berisi banyak SIP, dibaca per halaman -> Rekap SIP Dokter | rekap dikonfirmasi dengan minimal satu SIP berlaku |
+| 3 NPWP, 4 BPJS Ketenagakerjaan | upload bukti tanpa OCR, tampil saat Ya | ada file |
+| 5 Dokter penanggung jawab | tidak ada (formulir sumber tidak meminta dokumen) | - |
+
+- Tabel Rekap SIP Dokter tampil sebelum Aspek SDM (template bersama `sdm/_rekap_sip.html`): koreksi/tambah/hapus baris,
+  upload Excel (menggantikan tabel) atau PDF rekap. **Konfirmasi rekap & isi butir dokter** mengisi butir Dokter umum
+  (1 / > 1) dan Dokter spesialis (Tidak / Ada); rekap tanpa dokter umum tidak mengisi butir Dokter umum (tidak ada pilihan
+  0). Dokter gigi/lainnya tidak dihitung. Jawaban tetap dapat diubah. Status konfirmasi disimpan di
+  `FormulirPratama.rekap_dikonfirmasi_pada/oleh`; perubahan baris mengosongkannya.
+- Pilihan yang belum disimpan ikut tersimpan otomatis (draft) sebelum upload/konfirmasi, seperti RS.
+- PDF Pratama: bila ada dokumen atau rekap, setelah formulir ada Daftar Lampiran + tabel Rekap SIP Dokter + dokumen
+  asli (susunan sama dengan RS). PDF ditolak bila jawaban Ya tersimpan tidak lagi didukung dokumen.
+- Halaman Hasil menampilkan daftar dokumen pendukung. Sertifikasi SDM (Hiperkes, AK3, ACLS, ATLS, BTLS) tidak ada di
+  formulir Pratama, jadi upload buktinya ditolak (404) untuk kredensial Pratama. PLKB tidak diubah.
+- Aksi dokumen kredensial Pratama hanya berjalan selama formulirnya dapat diedit (saklar Pratama aktif, klasifikasi
+  konsisten, status belum final); unduh dokumen tetap tersedia.
+- Draft Pratama lama yang sudah menjawab Ya tanpa dokumen tetap tersimpan, tetapi Simpan lengkap dan PDF meminta dokumen.
+
 ## Migrasi
 
 - `documents.0007_bukti_dan_rekap_excel`: jenis dokumen bukti, tipe file XLSX, constraint satu bukti current.
 - `sdm.0004_rekap_sip_dokter`: model `DokterRekapSIP` + `AspekSDM.rekap_dikonfirmasi_pada/oleh`.
 - Bergantung pada `kredensial.0009_pengesahan_rs` (pengesahan RS).
+- Tahap 6: `pratama.0002_rekap_sip_dikonfirmasi` (2 kolom nullable di `FormulirPratama`). Ikut dijalankan bila Tahap 6
+  dirilis bersama/sesudah PR #43; `migrate --plan` saat itu berisi 4 migrasi, bukan 3.
 
 Data lama tidak diubah. Production memerlukan migrasi sebelum kode baru aktif.
 

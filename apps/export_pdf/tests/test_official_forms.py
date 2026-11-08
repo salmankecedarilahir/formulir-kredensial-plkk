@@ -12,6 +12,7 @@ from apps.plkb.models import KredensialPLKB
 from apps.pratama import katalog as pratama, pdf as pratama_pdf
 from apps.pratama.models import FormulirPratama
 from apps.pratama.tests.test_pdf import IDENTITAS
+from apps.pratama.tests.test_pratama import dokumen_lengkap
 
 
 def compact(text):
@@ -25,6 +26,7 @@ def pdf_text(content):
 @override_settings(KLASIFIKASI_FASKES_AKTIF=True, FORMULIR_PRATAMA_AKTIF=True, AUTH_WAJIB=False)
 class OfficialFormsTests(TestCase):
     def setUp(self):
+        dokumen_lengkap(self)  # legalitas Ya tanpa upload; aturan dokumen Pratama diuji di apps/pratama/tests/test_dokumen.py
         self.w = Wilayah.objects.create(nama="KANWIL-NOT-FOR-PDF")
         self.office = KantorCabang.objects.create(wilayah=self.w, nama="OFFICE-NOT-FOR-PDF")
 

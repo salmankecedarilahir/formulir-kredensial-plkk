@@ -7,6 +7,9 @@
     /kredensial/<pk>/legalitas/dokumen/<dok>/unduh/      baca file (tanpa login; semua jenis, termasuk
                                                          daftar dokter dari halaman SDM)
 
+Dipakai Aspek Legalitas RS dan Formulir Pratama (Izin Operasional, SIP, NPWP, BPJS Ketenagakerjaan); setelah aksi,
+pengguna kembali ke halaman asalnya. Kredensial Pratama hanya dapat diubah selama formulirnya dapat diedit.
+
 Kepemilikan selalu dari URL: dokumen dicari dengan pk DAN kredensial-nya, sehingga
 dokumen kredensial lain menghasilkan 404. Nilai `kredensial`/`dokumen` di body POST
 tidak pernah dibaca. Tanpa autentikasi pengguna (aplikasi demo).
@@ -22,6 +25,7 @@ from django.urls import reverse
 from django.views import View
 
 from apps.accounts.aktor import aktor_untuk
+from apps.faskes.klasifikasi import FORMULIR_PRATAMA
 from apps.kredensial.legalitas import memakai_rekap_sip
 from apps.kredensial.views import _ambil_kredensial, render_legalitas, tolak_bila_formulir_terkunci
 from apps.sdm import rekap
@@ -60,16 +64,42 @@ def _ambil_dokumen(kredensial, dok, *, jenis=JENIS_LEGALITAS):
     return get_object_or_404(dokumen, pk=dok)
 
 
+def _pratama(kredensial):
+    return kredensial.jenis_formulir == FORMULIR_PRATAMA
+
+
+def _url_halaman(kredensial, anchor="", query=""):
+    """Halaman asal aksi dokumen: Aspek Legalitas RS atau Formulir Pratama."""
+    url = reverse("pratama:formulir" if _pratama(kredensial) else "kredensial:legalitas", args=[kredensial.pk])
+    return f"{url}{query}{f'#{anchor}' if anchor else ''}"
+
+
 def _kembali(kredensial, dokumen=None):
-    url = reverse("kredensial:legalitas", args=[kredensial.pk])
-    return redirect(f"{url}#dokumen-{dokumen.pk}" if dokumen else url)
+    return redirect(_url_halaman(kredensial, f"dokumen-{dokumen.pk}" if dokumen else ""))
+
+
+def _galat_form(request, kredensial, pesan, form, *, anchor="", pesan_rs=True, **render_kwargs):
+    """Form dokumen tidak valid: RS menampilkan ulang Aspek Legalitas dengan galat di kartu dokumen; Formulir Pratama
+    kembali ke formulir dengan pesan galat (isian formulir tersimpan lewat simpan otomatis)."""
+    if not _pratama(kredensial):
+        if pesan_rs:
+            messages.error(request, pesan)
+        return render_legalitas(request, kredensial, **render_kwargs)
+    rincian = " ".join(" ".join(galat) for galat in form.errors.values())
+    messages.error(request, f"{pesan} {rincian}".strip())
+    return redirect(_url_halaman(kredensial, anchor))
 
 
 class _AksiDokumenView(View):
     http_method_names = ["post"]
 
     def dispatch(self, request, pk, **kwargs):
-        self.kredensial = _ambil_kredensial(pk)
+        self.kredensial = _ambil_kredensial(pk, semua_formulir=True)
+        if _pratama(self.kredensial):
+            from apps.pratama.services import boleh_edit
+
+            if not boleh_edit(self.kredensial):
+                raise Http404("Pengisian Pratama tidak aktif atau klasifikasi berubah.")
         terkunci = tolak_bila_formulir_terkunci(request, self.kredensial)
         if terkunci and request.method == "POST":
             return terkunci
@@ -78,8 +108,8 @@ class _AksiDokumenView(View):
     def _upload_lalu_proses(self, request, *, jenis, prefix, menggantikan=None):
         form = UploadDokumenForm(request.POST, request.FILES, prefix=prefix)
         if not form.is_valid():
-            messages.error(request, "File belum diupload. Periksa pesan pada kolom upload.")
-            return render_legalitas(request, self.kredensial, form_upload={prefix: form})
+            return _galat_form(request, self.kredensial, "File belum diupload. Periksa pesan pada kolom upload.", form,
+                               anchor=f"dokumen-{menggantikan.pk}" if menggantikan else "", form_upload={prefix: form})
         try:
             dokumen = services.upload_dokumen(
                 kredensial=self.kredensial,
@@ -90,7 +120,8 @@ class _AksiDokumenView(View):
             )
         except ValidationError as exc:  # lapis kedua validasi file (tidak seharusnya terjadi setelah form valid)
             form.add_error("berkas", exc)
-            return render_legalitas(request, self.kredensial, form_upload={prefix: form})
+            return _galat_form(request, self.kredensial, "File belum diupload.", form, pesan_rs=False,
+                               form_upload={prefix: form})
         except services.DokumenError as exc:
             messages.error(request, str(exc))
             return _kembali(self.kredensial)
@@ -154,11 +185,12 @@ def baca_sip_lalu_kembali(request, dokumen, *, pesan_awal="", ulang_gagal=False,
 
 
 def _kembali_baca(kredensial, dokumen, kembali, *, lanjut=False):
-    if kembali == "sdm":
-        url, anchor = reverse("sdm:sdm", args=[kredensial.pk]), "rekap-sip"
-    else:
-        url, anchor = reverse("kredensial:legalitas", args=[kredensial.pk]), f"dokumen-{dokumen.pk}"
-    return redirect(f"{url}{f'?baca={dokumen.pk}' if lanjut else ''}#{anchor}")
+    """Kembali ke tabel Rekap SIP Dokter (`kembali="sdm"`) atau kartu SIP; Formulir Pratama memuat keduanya."""
+    anchor = "rekap-sip" if kembali == "sdm" else f"dokumen-{dokumen.pk}"
+    query = f"?baca={dokumen.pk}" if lanjut else ""
+    if kembali == "sdm" and not _pratama(kredensial):
+        return redirect(f"{reverse('sdm:sdm', args=[kredensial.pk])}{query}#{anchor}")
+    return redirect(_url_halaman(kredensial, anchor, query))
 
 
 class BacaSipView(_AksiDokumenView):
@@ -179,11 +211,14 @@ class UploadBuktiView(_AksiDokumenView):
 
     def post(self, request, pk, jenis):
         jenis_dokumen = JENIS_BUKTI_DARI_SLUG.get(jenis)
-        if jenis_dokumen is None:
-            raise Http404("Jenis dokumen tidak dikenal.")
         legalitas_ = jenis_dokumen in JENIS_BUKTI_LEGALITAS
-        url = reverse("kredensial:legalitas" if legalitas_ else "sdm:sdm", args=[self.kredensial.pk])
-        tujuan = redirect(f"{url}#bukti-{jenis}")
+        # Formulir Pratama hanya punya bukti legalitas (NPWP, BPJS Ketenagakerjaan), tanpa sertifikasi SDM.
+        if jenis_dokumen is None or (_pratama(self.kredensial) and not legalitas_):
+            raise Http404("Jenis dokumen tidak dikenal.")
+        if legalitas_:
+            tujuan = redirect(_url_halaman(self.kredensial, f"bukti-{jenis}"))
+        else:
+            tujuan = redirect(f"{reverse('sdm:sdm', args=[self.kredensial.pk])}#bukti-{jenis}")
         form = UploadDokumenForm(request.POST, request.FILES)
         if not form.is_valid():
             pesan = " ".join(" ".join(e) for e in form.errors.values())
@@ -233,8 +268,10 @@ class KonfirmasiDokumenView(_AksiDokumenView):
         dokumen = _ambil_dokumen(self.kredensial, dok)
         form = KonfirmasiDokumenForm(request.POST, jenis=dokumen.jenis, prefix=f"dok{dokumen.pk}")
         if not form.is_valid():
-            messages.error(request, "Data dokumen belum dikonfirmasi. Periksa kolom yang bertanda salah.")
-            return render_legalitas(request, self.kredensial, form_konfirmasi={dokumen.pk: form})
+            return _galat_form(
+                request, self.kredensial, "Data dokumen belum dikonfirmasi. Periksa kolom yang bertanda salah.", form,
+                anchor=f"dokumen-{dokumen.pk}", form_konfirmasi={dokumen.pk: form},
+            )
         try:
             services.konfirmasi_dokumen(dokumen, form.cleaned_data, oleh=aktor_untuk(request))
         except services.DokumenError as exc:
@@ -258,7 +295,7 @@ class UnduhDokumenView(View):
     http_method_names = ["get"]
 
     def get(self, request, pk, dok):
-        kredensial = _ambil_kredensial(pk)
+        kredensial = _ambil_kredensial(pk, semua_formulir=True)
         dokumen = _ambil_dokumen(kredensial, dok, jenis=None)
         try:
             berkas = dokumen.file.open("rb")
