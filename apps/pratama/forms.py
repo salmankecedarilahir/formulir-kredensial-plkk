@@ -1,5 +1,10 @@
 from django import forms
-from . import katalog
+from apps.kredensial.forms import JawabanRadioSelect
+from . import dokumen, katalog
+
+# Isian formulir memakai atribut form= ke form utama, sehingga form upload/konfirmasi dokumen dan tabel Rekap SIP
+# Dokter dapat diletakkan di antara butir tanpa form bersarang.
+ID_FORM = "form-pratama"
 
 
 def label_jawaban(pilihan):
@@ -8,11 +13,17 @@ def label_jawaban(pilihan):
 
 
 class FormulirPratamaForm(forms.Form):
-    """Draft boleh parsial; lengkap adalah kebijakan aplikasi, bukan validasi Excel."""
+    """Draft boleh parsial; lengkap adalah kebijakan aplikasi, bukan validasi Excel.
+
+    Jawaban Ya legalitas Izin Operasional, SIP, NPWP, dan BPJS Ketenagakerjaan wajib didukung dokumen saat lengkap
+    (apps/pratama/dokumen.py); Ya yang dilarang (dokumen terverifikasi kedaluwarsa) ditolak juga pada draft.
+    """
     revisi = forms.IntegerField(min_value=0, widget=forms.HiddenInput)
 
-    def __init__(self, *args, kredensial, lengkap=False, **kwargs):
+    def __init__(self, *args, kredensial, lengkap=False, evaluasi=None, **kwargs):
         self.kredensial = kredensial
+        self.lengkap = lengkap
+        self.evaluasi = evaluasi if evaluasi is not None else dokumen.evaluasi(kredensial)
         super().__init__(*args, **kwargs)
         self.fields["nama"] = forms.CharField(label="1. Nama", disabled=True,
                                                initial=kredensial.nama_faskes_snapshot)
@@ -38,15 +49,20 @@ class FormulirPratamaForm(forms.Form):
         # Seperti formulir RS: satu radio per butir, hanya label jawaban. Skor/bobot tidak pernah ditampilkan saat
         # mengisi; nilai yang dikirim tetap kode pilihan katalog dan skor dihitung di server (scoring.hitung).
         for item in (*katalog.LEGALITAS, *katalog.ITEM_SKOR):
+            hasil = self.evaluasi.get(item["kode"])
             self.fields[item["kode"]] = forms.ChoiceField(label=item["label"], required=lengkap,
-                choices=[(p["kode"], label_jawaban(p)) for p in item["pilihan"]], widget=forms.RadioSelect)
+                choices=[(p["kode"], label_jawaban(p)) for p in item["pilihan"]],
+                widget=JawabanRadioSelect(opsi_nonaktif={dokumen.YA} if hasil and hasil.ya_dilarang else ()))
+        for field in self.fields.values():
+            field.widget.attrs["form"] = ID_FORM
+        # (judul, field, kelompok butir, kunci bagian); kunci dipakai template untuk dokumen legalitas dan Rekap SIP.
         self.bagian = [
             ("Identitas PLKK", [self["nama"], *[self[i["kode"]] for i in katalog.IDENTITAS[:5]],
-                                 self["jenis"], *[self[i["kode"]] for i in katalog.IDENTITAS[5:8]]], None),
-            ("Identitas Pemilik", [self[i["kode"]] for i in katalog.IDENTITAS[8:]], None),
-            ("A. Aspek Legalitas", None, self._kelompok(katalog.LEGALITAS)),
-            *[(a["label"], None, self._kelompok(a["items"])) for a in katalog.ASPEK],
-            ("Pengesahan", [self[i["kode"]] for i in katalog.PENGESAHAN], None),
+                                 self["jenis"], *[self[i["kode"]] for i in katalog.IDENTITAS[5:8]]], None, "identitas"),
+            ("Identitas Pemilik", [self[i["kode"]] for i in katalog.IDENTITAS[8:]], None, "pemilik"),
+            ("A. Aspek Legalitas", None, self._kelompok(katalog.LEGALITAS), "legalitas"),
+            *[(a["label"], None, self._kelompok(a["items"]), a["kode"]) for a in katalog.ASPEK],
+            ("Pengesahan", [self[i["kode"]] for i in katalog.PENGESAHAN], None, "pengesahan"),
         ]
 
     def _kelompok(self, items):
@@ -65,6 +81,9 @@ class FormulirPratamaForm(forms.Form):
                               ("nama", self.kredensial.nama_faskes_snapshot)):
             if key in self.data and self.data.get(key) != expected:
                 self.add_error(key, "Identitas ini mengikuti master terverifikasi; koreksi melalui petugas berwenang.")
+        for kode, pesan in dokumen.masalah(data, self.evaluasi, lengkap=self.lengkap).items():
+            if kode not in self.errors:
+                self.add_error(kode, pesan)
         return data
 
     def data_simpan(self):

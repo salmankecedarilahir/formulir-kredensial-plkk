@@ -103,9 +103,13 @@ def evaluasi_izin_operasional(kredensial, *, tanggal_acuan=None, dokumen=None):
 
 
 def memakai_rekap_sip(kredensial):
-    """True bila SIP dinilai lewat Rekap SIP Dokter (alur SDM input jumlah); alur daftar dokter lama: per dokumen."""
+    """True bila SIP dinilai lewat Rekap SIP Dokter (alur SDM input jumlah, dan selalu untuk Formulir Pratama); alur
+    daftar dokter lama: per dokumen."""
+    from apps.faskes.klasifikasi import FORMULIR_PRATAMA
     from apps.sdm.models import AspekSDM
 
+    if kredensial.jenis_formulir == FORMULIR_PRATAMA:
+        return True
     aspek = AspekSDM.objects.filter(kredensial=kredensial).first()
     return aspek is None or not aspek.memakai_daftar_dokter
 
@@ -200,17 +204,25 @@ def validasi_jawaban(jawaban, kredensial, *, lengkap, tanggal_acuan=None, evalua
     for nama, hasil in evaluasi.items():
         if jawaban.get(nama) != JawabanLegalitas.YA or nama in errors:
             continue
-        if hasil.ya_dilarang:
-            errors[nama] = [hasil.pesan]
-        elif lengkap and not hasil.dasar_ya:
-            if nama in JENIS_BUKTI_BUTIR:
-                errors[nama] = [f"Jawaban Ya memerlukan {DOKUMEN_YA[nama]}. Upload filenya atau pilih Tidak."]
-            else:
-                errors[nama] = [
-                    f"Jawaban Ya memerlukan {DOKUMEN_YA[nama]} yang sudah dikonfirmasi admin dan masih berlaku. "
-                    f"{hasil.pesan}"
-                ]
+        pesan = pesan_jawaban_ya(hasil, DOKUMEN_YA[nama], bukti=nama in JENIS_BUKTI_BUTIR, lengkap=lengkap)
+        if pesan:
+            errors[nama] = pesan
     return errors
+
+
+def pesan_jawaban_ya(hasil, dokumen_ya, *, bukti, lengkap):
+    """[pesan] bila jawaban Ya tidak didukung `hasil` (EvaluasiDokumen), atau [] bila boleh disimpan.
+
+    Ya yang dilarang (dokumen terverifikasi kedaluwarsa) selalu ditolak; Ya tanpa dasar hanya ditolak saat `lengkap`.
+    `bukti` = cukup file tanpa konfirmasi (NPWP, BPJS Ketenagakerjaan). Dipakai juga Formulir Pratama.
+    """
+    if hasil.ya_dilarang:
+        return [hasil.pesan]
+    if not lengkap or hasil.dasar_ya:
+        return []
+    if bukti:
+        return [f"Jawaban Ya memerlukan {dokumen_ya}. Upload filenya atau pilih Tidak."]
+    return [f"Jawaban Ya memerlukan {dokumen_ya} yang sudah dikonfirmasi admin dan masih berlaku. {hasil.pesan}"]
 
 
 def legalitas_lengkap(kredensial, *, tanggal_acuan=None):

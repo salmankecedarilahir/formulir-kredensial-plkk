@@ -30,6 +30,7 @@ from django.utils import timezone
 
 from apps.documents import services as dokumen_services
 from apps.documents.models import Dokumen, JenisDokumen, StatusEkstraksi, StatusProses
+from apps.faskes.klasifikasi import FORMULIR_PRATAMA
 from apps.kredensial import services as kredensial_services
 from apps.scoring import sdm as aturan
 
@@ -692,7 +693,8 @@ def upload_rekap_sip(*, kredensial, berkas, oleh):
     tidak ada dokter yang dibuat, dan tidak memengaruhi nilai: rekap hanya menjadi syarat kelengkapan.
     """
     _pastikan_bisa_diedit(kredensial)
-    _pastikan_alur_jumlah(kredensial)
+    if kredensial.jenis_formulir != FORMULIR_PRATAMA:  # Formulir Pratama selalu memakai Rekap SIP Dokter
+        _pastikan_alur_jumlah(kredensial)
     return dokumen_services.upload_dokumen(kredensial=kredensial, jenis=REKAP_SIP, berkas=berkas, oleh=oleh)
 
 

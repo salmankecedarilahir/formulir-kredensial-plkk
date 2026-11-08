@@ -20,5 +20,8 @@
 {% for row in rows %}<tr><td>{{ row.label }}</td><td>{{ row.jawaban }}</td><td>{{ row.skor|default_if_none:"—" }}</td></tr>{% endfor %}
 </tbody></table></div></section>{% endfor %}
 <p class="note">Legalitas adalah prasyarat dan tidak memiliki bobot nilai.</p>
+{% if dokumen %}<section class="card"><h2>Dokumen pendukung</h2><ul>{% for d in dokumen %}
+<li>{{ d.get_jenis_display }}: <a href="{% url 'documents:unduh' kredensial.pk d.pk %}" target="_blank" rel="noopener">{{ d.nama_file_asli }}</a></li>
+{% endfor %}</ul></section>{% endif %}
 <a class="btn btn--ghost" href="{% url 'kredensial:dashboard' %}">Kembali ke dashboard</a>
 {% endblock %}

@@ -1,0 +1,48 @@
+{# A. Aspek Legalitas Formulir Pratama: radio Ya/Tidak (form utama lewat atribut form=) + dokumen pendukung per butir. #}
+<div class="table-wrap" data-pilih-semua><table class="table table--sdm table--stack">
+<thead><tr><th>No</th><th>Kategori</th><th>Pemantauan</th></tr></thead>
+<tbody>{% for nomor, field, e in legalitas %}
+<tr id="butir-{{ field.name }}" class="{% if field.errors %}baris--error{% endif %}"><td data-label="No">{{ nomor }}</td>
+<td data-label="Kategori">{{ field.label }}{% if field.field.required %} *{% endif %}</td>
+<td data-label="Pemantauan" class="stack-penuh"><div class="radio-group radio-group--kolom" role="radiogroup" aria-label="{{ field.label }}">
+{% for radio in field %}<label class="radio{% if radio.data.attrs.disabled %} radio--nonaktif{% endif %}">{{ radio.tag }} <span>{{ radio.choice_label }}</span></label>{% endfor %}</div>
+{% for error in field.errors %}<p class="field__error" role="alert">{{ error }}</p>{% endfor %}
+{% if e.masalah and not field.errors %}{% for pesan in e.masalah %}<div class="alert alert--warning">Jawaban Ya yang tersimpan belum didukung dokumen: {{ pesan }}</div>{% endfor %}{% endif %}
+</td></tr>
+{% if e.jenis_dokumen or e.bukti %}<tr class="baris-dokumen"><td colspan="3">
+{% if e.jenis_dokumen %}
+  <div class="dokumen-blok">
+    <h4>Dokumen {{ field.label }}</h4>
+    {% if e.evaluasi %}<p class="dasar-ya {% if e.evaluasi.dasar_ya %}dasar-ya--ok{% elif e.evaluasi.ya_dilarang %}dasar-ya--larang{% endif %}">{{ e.evaluasi.pesan }}</p>{% endif %}
+    {% for p in e.panel %}
+      {% if e.mode_rekap %}{% include "kredensial/_dokumen_sip_rekap.html" with p=p %}{% else %}{% include "kredensial/_dokumen_legalitas.html" with p=p %}{% endif %}
+    {% endfor %}
+    {% if e.mode_rekap and e.panel or e.mode_rekap and e.rekap.jumlah %}
+      <p><a class="btn btn--ghost btn--sm" href="#rekap-sip">Periksa Rekap SIP Dokter ({{ e.rekap.jumlah }} dokter)</a></p>
+    {% endif %}
+    <form method="post" action="{{ e.url_upload }}" enctype="multipart/form-data" class="upload js-form-lain" novalidate>
+      {% csrf_token %}
+      <div class="field">
+        <label for="{{ e.form_upload.berkas.id_for_label }}">
+          {% if e.mode_rekap %}Upload SIP dokter <span class="muted">(satu PDF boleh berisi banyak SIP, satu SIP per halaman)</span>
+          {% elif e.panel %}Upload ulang Surat Izin Operasional{% else %}Upload Surat Izin Operasional{% endif %}
+        </label>
+        {{ e.form_upload.berkas }}
+        <p class="field__help">PDF, JPG, JPEG, atau PNG.</p>
+      </div>
+      <button type="submit" class="btn btn--ghost btn--sm js-sibuk">Upload</button>
+    </form>
+    {% if e.histori %}
+      <details class="histori">
+        <summary>Histori dokumen sebelumnya ({{ e.histori|length }})</summary>
+        <ul>{% for h in e.histori %}
+          <li><a href="{% url 'documents:unduh' kredensial.pk h.pk %}" target="_blank" rel="noopener">{{ h.nama_file_asli }}</a>
+            <span class="muted">&middot; diupload {{ h.diupload_pada|date:"d M Y H:i" }} &middot; digantikan {{ h.diganti_pada|date:"d M Y H:i" }}</span></li>
+        {% endfor %}</ul>
+      </details>
+    {% endif %}
+  </div>
+{% endif %}
+{% if e.bukti %}{% include "kredensial/_bukti.html" with bukti=e.bukti untuk=field.html_name %}{% endif %}
+</td></tr>{% endif %}
+{% endfor %}</tbody></table></div>

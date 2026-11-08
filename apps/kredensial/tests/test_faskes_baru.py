@@ -19,7 +19,7 @@ from apps.kredensial.models import AspekLegalitas, IdentitasPLKK, Kredensial
 from apps.kredensial.tests.base import IDENTITAS_LENGKAP
 from apps.pratama import katalog
 from apps.pratama.models import FormulirPratama
-from apps.pratama.tests.test_pratama import jawaban_max
+from apps.pratama.tests.test_pratama import dokumen_lengkap, jawaban_max
 
 PRODUCTION = dict(
     KLASIFIKASI_FASKES_AKTIF=True, FORMULIR_PRATAMA_AKTIF=True, ROUTING_NAMA_FASKES_AKTIF=True, AUTH_WAJIB=False,
@@ -373,6 +373,10 @@ class AlurBFaskesBaruTests(FaskesBaruBase):
 @override_settings(**PRODUCTION)
 class AlurBEndToEndTests(FaskesBaruBase):
     """Skenario 11: buat draft -> isi -> simpan -> buka kembali -> hasil -> PDF; formulir tetap sama setelah dibuka ulang."""
+
+    def setUp(self):
+        super().setUp()
+        dokumen_lengkap(self)  # legalitas Ya tanpa upload; aturan dokumen Pratama diuji di apps/pratama/tests/test_dokumen.py
 
     def payload_pratama(self, **kwargs):
         data = {i["kode"]: "Sintetis" for i in katalog.IDENTITAS}
