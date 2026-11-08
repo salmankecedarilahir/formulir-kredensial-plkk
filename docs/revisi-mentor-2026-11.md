@@ -71,4 +71,99 @@ Data rekap (nama, nomor SIP, masa berlaku per faskes) disiapkan untuk master dok
 - `sdm.0004_rekap_sip_dokter`: model `DokterRekapSIP` + `AspekSDM.rekap_dikonfirmasi_pada/oleh`.
 - Bergantung pada `kredensial.0009_pengesahan_rs` (pengesahan RS).
 
-Semua aditif; data lama tidak diubah. Production memerlukan migrasi sebelum kode baru aktif.
+Data lama tidak diubah. Production memerlukan migrasi sebelum kode baru aktif.
+
+### Langkah migrasi Production (PR #43): MIGRASI DULU, BARU MERGE
+
+Merge ke `main` langsung men-deploy, sedangkan `migrate` tidak ikut berjalan. Kode baru di atas skema lama menjawab 500.
+Sebaliknya kode lama di atas skema baru berjalan normal, jadi migrasi aman dijalankan sebelum merge.
+
+**0. Titik pemulihan.** Di Neon Console buat branch dari branch Production, mis. `pra-revisi-mentor-2026-11`.
+Jangan dihapus sampai rilis dinyatakan aman.
+
+**1. Siapkan kode dan koneksi.** Terminal PowerShell **baru** di folder proyek:
+
+```powershell
+git fetch origin; git checkout feat/revisi-mentor-2026-11; git pull
+git status                                                  # bersih (docs/record dan docs/pengesahan-review boleh untracked)
+.\.venv\Scripts\python.exe manage.py makemigrations --check  # No changes detected
+
+$env:DATABASE_URL      = "<URL UNPOOLED Neon Production>"
+$env:DJANGO_SECRET_KEY = "<nilai sama dengan produksi>"
+$env:DJANGO_DEBUG      = "False"
+$env:OCR_DINONAKTIFKAN = "1"
+```
+
+**2. Precheck HANYA-BACA** (Neon SQL Editor atau `psql`). Catat hasilnya sebagai pembanding:
+
+```sql
+-- (a) Status migrasi. Harus: documents 0006_rekap_sip_dokter, kredensial 0008_pemilik_browser, sdm 0003_aspek_sdm_jumlah_dokter.
+SELECT app, max(name) FROM django_migrations WHERE app IN ('kredensial', 'documents', 'sdm') GROUP BY app ORDER BY app;
+
+-- (b) Jumlah baris (dibandingkan lagi di langkah 4).
+SELECT (SELECT count(*) FROM kredensial_kredensial)    AS kredensial,
+       (SELECT count(*) FROM kredensial_identitasplkk) AS identitas,
+       (SELECT count(*) FROM documents_dokumen)        AS dokumen,
+       (SELECT count(*) FROM documents_hasilekstraksi) AS ekstraksi,
+       (SELECT count(*) FROM sdm_aspeksdm)             AS aspek_sdm,
+       (SELECT count(*) FROM export_pdf_exportpdf)     AS export;
+
+-- (c) Tabel baru belum ada. Harus: 0 baris.
+SELECT tablename FROM pg_tables WHERE tablename = 'sdm_dokterrekapsip';
+```
+
+Bila (a) berbeda (mis. ada migrasi lain yang belum diterapkan), BERHENTI dan laporkan dulu.
+
+**3. Jalankan migrasi.**
+
+```powershell
+.\.venv\Scripts\python.exe manage.py migrate --plan   # HARUS tepat 3: kredensial.0009, documents.0007, sdm.0004
+.\.venv\Scripts\python.exe manage.py migrate
+```
+
+Tiap migrasi atomic di PostgreSQL; bila gagal, tidak ada perubahan setengah jadi. Jangan ubah file migrasi; laporkan dulu.
+`documents.0007` memvalidasi ulang check constraint pada seluruh `documents_dokumen` (sebentar untuk ukuran tabel saat ini).
+
+**4. Verifikasi.**
+
+```powershell
+.\.venv\Scripts\python.exe manage.py showmigrations kredensial documents sdm   # semua [X]
+```
+
+```sql
+-- Ulangi (b): semua angka HARUS sama.
+SELECT indexname FROM pg_indexes WHERE indexname = 'dokumen_bukti_current_unik';                       -- 1 baris
+SELECT conname FROM pg_constraint WHERE conname IN ('dokumen_jenis_valid', 'dokumen_tipe_valid');      -- 2 baris
+SELECT count(*) FROM sdm_dokterrekapsip;                                                                -- 0
+```
+
+Buka Production (masih kode lama): Dashboard dan satu halaman kredensial lama harus 200. Bila tidak, BERHENTI.
+Lalu **tutup terminal itu** agar variabel koneksi Production tidak tertinggal.
+
+**5. Merge PR #43** di GitHub. Tunggu deployment Production berstatus Ready.
+
+**6. Smoke test kode baru:** Dashboard, satu kredensial RS lama (Ringkasan, Legalitas, SDM, Review, Dokumen Akhir), dan satu
+formulir Pratama/PLKB harus terbuka. Uji upload SIP gabungan hasil scan asli menulis data ke Production; lakukan hanya bila
+disetujui, pada kredensial uji.
+
+### Rollback
+
+- **Sesudah merge:** kembalikan kode saja lewat Instant Rollback Vercel ke deployment sebelumnya (`dpl_BEyz53eh...`, main
+  `db1e7d5`), **tanpa** membalik migrasi. Kode lama tetap berjalan di skema baru, juga bila sudah ada data bukti dan rekap.
+- **Jangan** `migrate` mundur setelah fitur baru dipakai: `sdm.0004` mundur menghapus tabel rekap beserta isinya, lalu
+  `documents.0007` mundur gagal karena baris NPWP/BPJS/sertifikat/XLSX melanggar check constraint lama.
+- Membalik migrasi hanya aman bila belum ada data fitur baru (mis. merge batal):
+  `migrate sdm 0003_aspek_sdm_jumlah_dokter`, lalu `migrate documents 0006_rekap_sip_dokter`, lalu `migrate kredensial 0008_pemilik_browser`.
+- Pilihan terakhir: pulihkan dari branch Neon langkah 0 (data yang masuk sesudahnya hilang).
+
+### Bukti uji migrasi (PostgreSQL 17 lokal, data demo fiktif `seed_demo`), 8 November 2026
+
+| Uji | Hasil |
+|---|---|
+| Skema `main` + data demo, lalu `migrate` dengan kode PR | 3 migrasi OK; jumlah baris sama persis |
+| Kode `main` menulis data baru (`seed_demo --periode 2027`) di skema baru | OK |
+| Halaman Dashboard, Buat Kredensial, dan 7 halaman per kredensial untuk 6 kredensial, kode `main` dan kode PR | semua 200 |
+| Kode PR: rekap SIP + konfirmasi, bukti NPWP, isian pengesahan di PostgreSQL | OK; bukti current ganda ditolak `dokumen_bukti_current_unik` |
+| Halaman dengan data fitur baru, kode `main` dan kode PR | semua 200 |
+| Migrasi mundur tanpa data fitur baru, lalu maju lagi | OK |
+| Migrasi mundur setelah ada bukti NPWP | `sdm.0004` mundur (tabel rekap terhapus), `documents.0007` gagal `CheckViolation` |
