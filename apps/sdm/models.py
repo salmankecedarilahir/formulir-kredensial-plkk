@@ -484,7 +484,9 @@ class DokterRekapSIP(TimeStampedModel):
             return dict(katalog.KATEGORI_DOKTER).get(self.kategori, "")
         if self.spesialisasi == katalog.SPESIALISASI_LAINNYA:
             return f"Spesialis {self.spesialisasi_lainnya or 'lain'}"
-        return f"Spesialis {katalog.LABEL_SPESIALISASI_RESMI.get(self.spesialisasi, '').lower()}".strip()
+        label = katalog.LABEL_SPESIALISASI_RESMI.get(self.spesialisasi, "")
+        # Huruf pertama saja yang dikecilkan: singkatan tetap kapital ("... (THT-KL)", bukan "(tht-kl)").
+        return f"Spesialis {label[:1].lower()}{label[1:]}".strip()
 
 
 class VerifikasiDaftarDokter(_AppendOnlyModel):

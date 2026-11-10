@@ -59,10 +59,22 @@ class HapusGarisTabelTests(SimpleTestCase):
         hasil = hapus_garis_tabel(gambar, DPI)
         self.assertAlmostEqual(tinta(hasil), tinta(teks_saja), delta=tinta(teks_saja) * 0.1)
 
-    def test_garis_pendek_kurang_dari_dua_blok_dibiarkan(self):
-        gambar = kanvas()
-        ImageDraw.Draw(gambar).rectangle((120, 400, 120 + int(BLOK * 1.3), 404), fill=0)  # mis. garis isian pendek
-        self.assertIsNone(ImageChops.difference(gambar, hapus_garis_tabel(gambar, DPI)).getbbox())
+    def test_garis_pendek_kurang_dari_empat_blok_dibiarkan(self):
+        for panjang in (1.3, 2.5, 3.5):  # mis. garis isian pendek
+            with self.subTest(panjang=panjang):
+                gambar = kanvas()
+                ImageDraw.Draw(gambar).rectangle((120, 400, 120 + int(BLOK * panjang), 404), fill=0)
+                self.assertIsNone(ImageChops.difference(gambar, hapus_garis_tabel(gambar, DPI)).getbbox())
+
+    def test_baris_nomor_sip_tebal_tidak_terpotong(self):
+        # Kaki huruf/angka tebal yang rapat ("S/2025") dulu terbaca sebagai garis dan diputihkan, sehingga Tesseract
+        # melewatkan seluruh baris "Nomor SIP" pada SIP hasil scan.
+        for ukuran, tebal in ((40, 2), (44, 2), (50, 2), (58, 2), (64, 2), (70, 1)):
+            with self.subTest(ukuran=ukuran, tebal=tebal):
+                gambar = kanvas((2400, 300))
+                ImageDraw.Draw(gambar).text((60, 100), "Nomor SIP : 446/0107/SIP-RS/DINKES/2025", fill=0,
+                                            font=font(ukuran), stroke_width=tebal, stroke_fill=0)
+                self.assertIsNone(ImageChops.difference(gambar, hapus_garis_tabel(gambar, DPI)).getbbox())
 
     def test_gambar_kecil_tidak_diubah(self):
         gambar = kanvas((40, 20))

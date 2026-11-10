@@ -95,6 +95,15 @@ class PipelinePerHalamanTests(SimpleTestCase):
             self.assertEqual(rekap.nilai_jenis(baris), jenis)
         self.assertEqual(rekap.klasifikasi_dari_jenis("SP:BUKAN")[0], katalog.BELUM_TERKLASIFIKASI)
 
+    def test_label_jenis_singkatan_tetap_kapital(self):
+        def label(jenis):
+            kategori, sp, lain = rekap.klasifikasi_dari_jenis(jenis, "Anak")
+            return DokterRekapSIP(kategori=kategori, spesialisasi=sp, spesialisasi_lainnya=lain).label_jenis
+
+        self.assertEqual(label("SP:THT_KL"), "Spesialis telinga hidung tenggorokan-bedah kepala leher (THT-KL)")
+        self.assertEqual(label("SP:PENYAKIT_DALAM"), "Spesialis penyakit dalam")
+        self.assertEqual(label("SP:LAINNYA"), "Spesialis Anak")
+
 
 class RekapTestBase(SDMTestMixin, TestCase):
     def setUp(self):

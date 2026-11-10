@@ -17,13 +17,7 @@
     Master faskes masih kosong. Import file Excel terlebih dahulu (lihat README).
   </div>
 {% elif klasifikasi_aktif %}
-  <p class="note" id="info-jenis-faskes">
-    Jenis faskes menentukan formulir kredensial.
-    {% if pratama_aktif %}Rumah Sakit memakai formulir RS. Klinik, Puskesmas, Balai Pengobatan, dan Praktik Dokter Bersama memakai satu Formulir Pratama.{% else %}Saat ini hanya Formulir Kredensial PLKK Rumah Sakit yang tersedia.{% endif %}
-    {% if jumlah_jenis_belum_diverifikasi %}<strong>{{ jumlah_jenis_belum_diverifikasi }}</strong> faskes belum diverifikasi jenisnya
-      {% if routing_nama_aktif %}dan diarahkan ke formulir berdasarkan penanda pada nama faskes (bukan klasifikasi resmi).{% else %}dan perlu diklasifikasikan petugas berwenang sebelum kredensial dapat dibuat.{% endif %}{% endif %}
-    {% if not boleh_klasifikasi %}Klasifikasi hanya dapat dilakukan petugas yang login dan memiliki izin.{% endif %}
-  </p>
+  {# Klasifikasi jenis faskes aktif: tanpa catatan pengantar; jenis formulir ditampilkan per faskes terpilih. #}
 {% elif jumlah_belum_diverifikasi or jumlah_bukan_rs %}
   <p class="note" id="info-scope">
     Cakupan rumah sakit:
