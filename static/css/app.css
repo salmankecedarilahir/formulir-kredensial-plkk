@@ -499,6 +499,20 @@ input[type="file"]::file-selector-button {
 .table--rekap td[data-label="Sumber"] { white-space: nowrap; }
 .table--rekap input[type="checkbox"] { width: auto; min-width: 0; }
 .table--rekap .js-spesialisasi-lainnya { margin-top: .3rem; }
+/* Nama dokter dan Nomor SIP (mis. 446/0101/SIP-RS/DINKES/2025) harus terbaca utuh; pilihan jenis dokter yang panjang
+   ("Spesialis bedah thorax kardiak vaskuler") tidak boleh menyempitkan keduanya. Tabel tetap dapat digulir. */
+@media (min-width: 861px) {
+  .table--rekap td[data-label="Nama dokter"] input { min-width: 13rem; }
+  .table--rekap td[data-label="Nomor SIP"] input { min-width: 15rem; }
+  .table--rekap td[data-label="Jenis dokter"] { min-width: 13rem; }
+}
+/* Kartu (layar sempit): judul di atas isian agar isian selebar kartu. */
+@media (max-width: 860px) {
+  .table--rekap td[data-label="Nama dokter"], .table--rekap td[data-label="Jenis dokter"],
+  .table--rekap td[data-label="Nomor SIP"] { grid-template-columns: minmax(0, 1fr); row-gap: .25rem; }
+  .table--rekap td[data-label="Nama dokter"] > *, .table--rekap td[data-label="Jenis dokter"] > *,
+  .table--rekap td[data-label="Nomor SIP"] > * { grid-column: 1; }
+}
 .baris-baru td { background: #fbfdff; }
 .rekap-sendiri { margin-top: 1rem; }
 .rekap-sendiri summary { font-weight: 600; cursor: pointer; }

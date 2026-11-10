@@ -597,17 +597,20 @@ class BuatKredensialSaklarHidupTests(BuatKredensialBase):
         with self.assertRaises(kredensial_services.FaskesTidakEligible):
             kredensial_services.buat_kredensial(faskes=basi, periode=2026)
 
-    def test_banner_belum_diverifikasi_mengikuti_routing_nama(self):
+    def test_tanpa_catatan_pengantar_jenis_faskes(self):
+        # Catatan "Jenis faskes menentukan formulir kredensial ... belum diverifikasi jenisnya ..." dihapus (permintaan
+        # pengguna 2026-11-10), baik routing nama aktif maupun tidak; catatan cakupan RS lama juga tidak muncul.
         url = reverse("kredensial:baru")
-        self.assertContains(self.client.get(url), "perlu diklasifikasikan petugas berwenang")
-        with override_settings(ROUTING_NAMA_FASKES_AKTIF=True):
-            response = self.client.get(url)
-        self.assertContains(response, "diarahkan ke formulir berdasarkan penanda pada nama faskes")
-        self.assertNotContains(response, "perlu diklasifikasikan petugas berwenang")
+        for routing in (False, True):
+            with self.subTest(routing_nama=routing), override_settings(ROUTING_NAMA_FASKES_AKTIF=routing):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200)
+                for teks in ('id="info-jenis-faskes"', 'id="info-scope"', "Jenis faskes menentukan formulir kredensial",
+                             "belum diverifikasi jenisnya", "Klasifikasi hanya dapat dilakukan petugas"):
+                    self.assertNotContains(response, teks)
 
-    def test_halaman_menampilkan_info_jenis_dan_tautan_hanya_untuk_berwenang(self):
+    def test_halaman_menampilkan_tautan_klasifikasi_hanya_untuk_berwenang(self):
         response = self.kirim(self.faskes)  # galat -> opsi dirender server
-        self.assertContains(response, 'id="info-jenis-faskes"')
         self.assertContains(response, 'data-jenis-label="Belum diverifikasi"')
         self.assertNotContains(response, "data-url-klasifikasi")
         with override_settings(AUTH_WAJIB=True):

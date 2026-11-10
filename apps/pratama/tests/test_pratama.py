@@ -206,6 +206,14 @@ class AlurTests(TestCase):
         self.assertEqual(r.context["form"]["email"].value(), "klinik@example.test")
         self.assertRedirects(self.client.get(reverse("kredensial:detail", args=[k.pk])), reverse("pratama:hasil", args=[k.pk]))
 
+    def test_hasil_menampilkan_tanggal_penilaian_panjang(self):
+        k = self.buat()
+        self.client.post(reverse("pratama:formulir", args=[k.pk]), self.payload(tanggal_penilaian="2026-11-10"))
+        self.assertEqual(FormulirPratama.objects.get(kredensial=k).identitas["tanggal_penilaian"], "2026-11-10")
+        r = self.client.get(reverse("pratama:hasil", args=[k.pk]))
+        self.assertContains(r, "<dd>10 November 2026</dd>", html=True)
+        self.assertNotContains(r, "2026-11-10")
+
     def test_formulir_tanpa_dropdown_skor_seperti_formulir_rs(self):
         k = self.buat()
         html = self.client.get(reverse("pratama:formulir", args=[k.pk])).content.decode()
