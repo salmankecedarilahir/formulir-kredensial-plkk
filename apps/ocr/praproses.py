@@ -15,6 +15,10 @@ from PIL import Image, ImageChops, ImageOps, ImageStat
 # 0,2 inci (5 mm) jauh lebih panjang dari goresan huruf ukuran isi surat, lebih pendek dari garis tabel.
 PANJANG_GARIS_INCI = 0.2
 AMBANG_TUTUPAN = 0.8
+# Garis harus penuh tinta sepanjang sedikitnya sekian blok berturut-turut (4 x 0,2 = 0,8 inci, ~20 mm). Dua blok
+# tidak cukup: kaki huruf/angka tebal yang rapat (mis. "S/2025" pada "Nomor SIP" hasil scan) bisa menutup dua-tiga
+# blok dan ikut terhapus sehingga Tesseract melewatkan seluruh baris. Garis tabel jauh lebih panjang dari ini.
+BLOK_BERSAMBUNG_MIN = 4
 # Garis tabel lebih tipis dari ini (0,03 inci = 9 px pada 300 DPI, setara garis 2 pt); pita lebih tebal dibiarkan.
 TEBAL_GARIS_MAKS_INCI = 0.03
 AMBANG_TINTA = 110  # piksel abu-abu terbalik di atas nilai ini dianggap tinta
@@ -52,12 +56,12 @@ def luruskan(abu):
 
 
 def _garis_searah(tinta, ukuran_blok, geser, tebal_maks):
-    """Masker garis searah: blok yang hampir penuh tinta, bersambung dengan blok tetangganya (>= 2 blok), dan tipis.
+    """Masker garis searah: blok yang hampir penuh tinta, bersambung (>= BLOK_BERSAMBUNG_MIN blok), dan tipis.
 
-    Syarat bersambung mencegah goresan huruf yang berdekatan (mis. "FT" pada judul) terhapus: huruf ukuran isi surat
-    tidak pernah membentuk tinta penuh sepanjang dua blok berturut-turut. Syarat tipis (<= `tebal_maks` piksel tegak
-    lurus garis) melindungi judul tebal berukuran besar (mis. "TTD" 23 pt) yang goresan datarnya lebih tebal dari
-    garis tabel.
+    Syarat bersambung mencegah goresan huruf yang berdekatan (mis. "FT" pada judul, kaki "S/2025" yang tebal) terhapus:
+    huruf ukuran isi surat tidak membentuk tinta penuh sepanjang empat blok berturut-turut. Syarat tipis
+    (<= `tebal_maks` piksel tegak lurus garis) melindungi judul tebal berukuran besar (mis. "TTD" 23 pt) yang goresan
+    datarnya lebih tebal dari garis tabel.
     """
     batas = 255 * AMBANG_TUTUPAN
     blok = tinta.resize(ukuran_blok, Image.BOX).point(lambda v: 255 if v >= batas else 0)
@@ -69,9 +73,13 @@ def _garis_searah(tinta, ukuran_blok, geser, tebal_maks):
         for k in range(1, tebal_maks + 1):
             pita = ImageChops.lighter(pita, _geser(tebal, -tegak_x * k, -tegak_y * k))
         blok = ImageChops.subtract(blok, pita)
-    bersambung = _geser(blok, dx, dy)  # blok yang tetangga sebelumnya juga penuh tinta
-    bersambung = ImageChops.darker(blok, bersambung)
-    blok = ImageChops.lighter(bersambung, _geser(bersambung, -dx, -dy))  # pulihkan blok pasangannya
+    # Ujung deretan: blok yang (BLOK_BERSAMBUNG_MIN - 1) tetangga sebelumnya juga penuh tinta.
+    ujung = blok
+    for k in range(1, BLOK_BERSAMBUNG_MIN):
+        ujung = ImageChops.darker(ujung, _geser(blok, dx * k, dy * k))
+    blok = ujung
+    for k in range(1, BLOK_BERSAMBUNG_MIN):  # pulihkan blok-blok sebelumnya dalam deretan itu
+        blok = ImageChops.lighter(blok, _geser(ujung, -dx * k, -dy * k))
     # Ujung garis jarang tepat mengisi blok: perpanjang satu blok ke kedua arah. Yang dihapus nanti hanya piksel tinta
     # pada pita baris/kolom garis itu sendiri (lihat hapus_garis_tabel), sehingga teks di sel tidak ikut terhapus.
     blok = ImageChops.lighter(blok, ImageChops.lighter(_geser(blok, dx, dy), _geser(blok, -dx, -dy)))

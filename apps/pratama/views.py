@@ -10,6 +10,7 @@ from apps.accounts.aktor import aktor_untuk
 from apps.documents.forms import UploadDokumenForm
 from apps.documents.models import Dokumen, JenisDokumen
 from apps.documents.services import PESAN_OCR_GAGAL
+from apps.export_pdf.form_layout import tanggal_panjang
 from apps.faskes import klasifikasi
 from apps.kredensial.models import Kredensial
 from apps.kredensial.views import _panel_bukti, _panel_dokumen, _panel_sip_rekap
@@ -162,7 +163,8 @@ class HasilView(View):
             bagian.append((title, rows))
         return render(request, "pratama/hasil.html", dict(kredensial=k, record=record,
             jenis=services.label_jenis(k) if services.jenis_sah(k) else None, hasil=hitung(record.jawaban), bagian=bagian,
-            identitas=[(i["label"], record.identitas.get(i["kode"], "")) for i in (*katalog.IDENTITAS, *katalog.PENGESAHAN)],
+            identitas=[(i["label"], tanggal_panjang(record.identitas.get(i["kode"], "")) if i.get("tipe") == "date"
+                        else record.identitas.get(i["kode"], "")) for i in (*katalog.IDENTITAS, *katalog.PENGESAHAN)],
             dokumen=Dokumen.objects.filter(kredensial=k, is_current=True).order_by("diupload_pada", "pk"),
             bisa_edit=services.boleh_edit(k), klasifikasi_berubah=not services.klasifikasi_konsisten(k),
             dasar_nama=k.dasar_formulir == klasifikasi.DASAR_NAMA,

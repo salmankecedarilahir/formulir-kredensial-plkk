@@ -18,7 +18,7 @@ from apps.documents.forms import KonfirmasiDokumenForm, UploadDokumenForm
 from apps.documents.models import SLUG_BUKTI, Dokumen, JenisDokumen, StatusEkstraksi, VerifikasiDokumen
 from apps.documents.services import PESAN_OCR_GAGAL, data_utama_ditemukan, info_durasi_ekstraksi, nilai_awal_koreksi
 from apps.faskes import faskes_baru, klasifikasi
-from apps.faskes.models import Faskes, JenisFaskes, ScopeRumahSakit, Wilayah
+from apps.faskes.models import Faskes, ScopeRumahSakit, Wilayah
 from apps.ocr.parsers import LABEL_DASAR
 from apps.aspek_lainnya import services as aspek_lainnya_services
 from apps.aspek_lainnya.models import AspekLainnya
@@ -186,7 +186,6 @@ class KredensialBaruView(FormView):
             jumlah_belum_diverifikasi=per_scope.get(ScopeRumahSakit.BELUM_DIVERIFIKASI, 0),
             jumlah_bukan_rs=per_scope.get(ScopeRumahSakit.NON_RUMAH_SAKIT, 0),
             klasifikasi_aktif=klasifikasi.fitur_aktif(),
-            pratama_aktif=bool(settings.FORMULIR_PRATAMA_AKTIF),
             faskes_baru_aktif=faskes_baru.fitur_aktif(),
         )
         if context["faskes_baru_aktif"]:
@@ -199,10 +198,6 @@ class KredensialBaruView(FormView):
                     "label_jenis": {str(k): v for k, v in faskes_baru.LABEL_JENIS.items()},
                 },
             )
-        if context["klasifikasi_aktif"]:
-            context["jumlah_jenis_belum_diverifikasi"] = master.filter(jenis_faskes=JenisFaskes.BELUM_DIVERIFIKASI).count()
-            context["boleh_klasifikasi"] = klasifikasi.boleh_mengklasifikasi(self.request.user)
-            context["routing_nama_aktif"] = klasifikasi.nama_routing_aktif()
         form = context.get("form")
         ada = getattr(form, "kredensial_ada", None)
         # Tautan "Buka kredensial yang sudah ada" hanya bila browser ini boleh membukanya (mode per browser).
