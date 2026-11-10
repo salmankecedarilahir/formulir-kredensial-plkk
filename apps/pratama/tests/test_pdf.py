@@ -209,12 +209,18 @@ class PdfPratamaTests(TestCase):
         FormulirPratama.objects.filter(kredensial=k).update(versi_katalog="lain")
         self.assertEqual(self.client.get(reverse("pratama:pdf", args=[k.pk])).status_code, 404)
 
-    def test_tombol_pdf_hanya_pada_isian_lengkap(self):
+    def test_generate_pdf_resmi_hanya_pada_isian_lengkap(self):
+        # Hasil Pratama memakai Dokumen Akhir / Arsip seperti RS (export berversi), bukan tautan PDF langsung.
         k = self.alur_dari_halaman_buat_draft("KLINIK")
-        url = reverse("pratama:pdf", args=[k.pk])
-        self.assertNotContains(self.client.get(reverse("pratama:hasil", args=[k.pk])), url)
+        generate = reverse("export_pdf:generate", args=[k.pk])
+        r = self.client.get(reverse("pratama:hasil", args=[k.pk]))
+        self.assertNotContains(r, generate)
+        self.assertContains(r, "data-generate-nonaktif")
+        self.assertNotContains(r, reverse("pratama:pdf", args=[k.pk]))
         self.isi(k)
-        self.assertContains(self.client.get(reverse("pratama:hasil", args=[k.pk])), url)
+        r = self.client.get(reverse("pratama:hasil", args=[k.pk]))
+        self.assertContains(r, f'action="{generate}"')
+        self.assertNotContains(r, reverse("pratama:pdf", args=[k.pk]))
 
     @override_settings(AUTH_WAJIB=True, GOOGLE_OAUTH_CLIENT_ID="id", GOOGLE_OAUTH_CLIENT_SECRET="rahasia")
     def test_pdf_mengikuti_kebijakan_login_aplikasi(self):

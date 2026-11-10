@@ -330,13 +330,17 @@ def simpan_baris(kredensial, *, ubah=(), tambah=(), hapus=(), oleh=None):
 
 
 def masalah_rekap(baris):
-    """Syarat konfirmasi rekap (kosong = siap): minimal satu baris, setiap baris punya nama dan jenis dokter."""
+    """Syarat konfirmasi rekap (kosong = siap): minimal satu baris, setiap baris punya nama, Nomor SIP, dan jenis
+    dokter. Hanya diperiksa saat konfirmasi; rekap yang sudah dikonfirmasi sebelumnya tidak berubah."""
     if not baris:
         return ["Rekap SIP Dokter masih kosong. Upload SIP pada Aspek Legalitas, upload file rekap, atau tambah baris."]
     masalah = []
     tanpa_nama = [b for b in baris if not b.nama.strip()]
     if tanpa_nama:
         masalah.append(f"{len(tanpa_nama)} baris belum berisi nama dokter.")
+    tanpa_nomor = [b for b in baris if not b.nomor_sip.strip()]
+    if tanpa_nomor:
+        masalah.append(f"{len(tanpa_nomor)} baris belum berisi Nomor SIP.")
     tanpa_jenis = [b for b in baris if b.kategori == katalog.BELUM_TERKLASIFIKASI
                    or (b.kategori == katalog.DOKTER_SPESIALIS and not b.spesialisasi)]
     if tanpa_jenis:

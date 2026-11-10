@@ -43,6 +43,13 @@ export / upload berhasil dan di dalam transaksi yang sama (gagal → rollback, s
 |---|---|
 | Export PDF resmi berhasil (versi baru = terbaru, belum bertanda tangan) | `WAITING_SIGNED_DOCUMENT` |
 | Upload PDF bertanda tangan berhasil untuk versi export terbaru (revisi baru termasuk) | `COMPLETED` |
+
+Formulir Pratama memakai alur dokumen akhir yang sama (sejak 2026-11-10): section "Dokumen Akhir / Arsip" di halaman Hasil
+Pratama, Generate PDF Resmi bila isian tersimpan lengkap (nilai dihitung ulang di server, `export_pdf.services._bahan_pratama`;
+formulir Pratama + lampiran, `template_sha256` = SHA-256 workbook katalog), upload PDF bertanda tangan per versi, dan status
+yang sama. Simpan Formulir Pratama yang mengubah data setelah export mengembalikan status ke `IN_PROGRESS`
+(`pratama.services.simpan` → `tandai_data_berubah`). Generate/upload Pratama 404 selama Formulir Pratama nonaktif; unduhan
+tetap tersedia.
 | Upload untuk versi lama sementara versi terbaru belum bertanda tangan | tidak berubah (`WAITING_SIGNED_DOCUMENT`) |
 | Upload bertanda tangan saat data sudah diedit setelah export (status `IN_PROGRESS`) | tidak berubah (bukan `COMPLETED`); export ulang dulu |
 | Data BERUBAH setelah dokumen akhir dibuat (Identitas, Legalitas + dokumennya, SDM, Sarpras, Aspek Lainnya; Save Draft maupun Simpan & Lanjutkan) | **`IN_PROGRESS`** (`tandai_data_berubah`); riwayat export/PDF bertanda tangan tidak disentuh |

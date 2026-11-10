@@ -3,6 +3,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from apps.faskes import klasifikasi
 from apps.faskes.models import Faskes, JenisFaskes
+from apps.kredensial import services as kredensial_services
 from apps.kredensial.models import Kredensial, StatusKredensial
 from . import katalog
 from .forms import FormulirPratamaForm
@@ -66,6 +67,7 @@ def simpan(*, pk, data, lengkap, user):
     if form.cleaned_data["revisi"] != record.revisi:
         form.add_error(None, "Data telah disimpan pada tab lain. Muat ulang sebelum mengubah jawaban.")
         return form, False
+    sebelum = (record.identitas, record.jawaban, record.selesai)
     record.identitas, record.jawaban = form.data_simpan()
     record.selesai = lengkap
     record.revisi += 1
@@ -75,4 +77,7 @@ def simpan(*, pk, data, lengkap, user):
     if kredensial.status == StatusKredensial.DRAFT:
         kredensial.status = StatusKredensial.IN_PROGRESS
         kredensial.save(update_fields=["status", "updated_at"])
+    elif sebelum != (record.identitas, record.jawaban, record.selesai):
+        # Sama dengan section RS: data berubah setelah PDF resmi dibuat -> kembali "Sedang diisi" (export ulang).
+        kredensial_services.tandai_data_berubah(kredensial)
     return form, True

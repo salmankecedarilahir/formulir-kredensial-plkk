@@ -273,13 +273,13 @@ class AlurTests(TestCase):
 
     def test_tidak_bisa_memakai_seluruh_endpoint_rs(self):
         k = self.buat()
-        # Aksi dokumen legalitas (legalitas/dokumen/...) dipakai bersama Formulir Pratama: lihat test_dokumen.py.
+        # Aksi dokumen legalitas (legalitas/dokumen/...) dan dokumen akhir (dokumen-akhir/...) dipakai bersama Formulir
+        # Pratama: lihat test_dokumen.py dan test_dokumen_akhir.py.
         for suffix in ["identitas/", "legalitas/", "review/", "sdm/", "sdm/kandidat/tambah/", "sarana-prasarana/",
-                       "aspek-lainnya/", "dokumen-akhir/generate/", "sdm/rekap-sip/simpan/", "sdm/rekap-sip/upload/"]:
+                       "aspek-lainnya/", "sdm/rekap-sip/simpan/", "sdm/rekap-sip/upload/"]:
             for method in [self.client.get, self.client.post]:
                 with self.subTest(suffix=suffix, method=method.__name__):
-                    unsupported = (suffix == "review/" and method.__name__ == "post"
-                                   or suffix == "dokumen-akhir/generate/" and method.__name__ == "get")
+                    unsupported = suffix == "review/" and method.__name__ == "post"
                     self.assertEqual(method(f"/kredensial/{k.pk}/{suffix}").status_code, 405 if unsupported else 404)
         self.assertFalse(IdentitasPLKK.objects.filter(kredensial=k).exists())
 

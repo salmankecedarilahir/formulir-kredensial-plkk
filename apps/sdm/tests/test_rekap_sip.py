@@ -195,7 +195,8 @@ class KonfirmasiRekapTests(RekapTestBase):
         response = self.post_rekap(
             "konfirmasi",
             **{"baru0-nama": "dr. Dewi Sintetis, Sp.A", "baru0-jenis": "SP:LAINNYA", "baru0-spesialisasi_lainnya": "Anak",
-               "baru1-nama": "dr. Eka Uji", "baru1-jenis": "DOKTER_UMUM"},
+               "baru0-nomor_sip": "446/0901/SIP/UJI", "baru1-nama": "dr. Eka Uji", "baru1-jenis": "DOKTER_UMUM",
+               "baru1-nomor_sip": "446/0902/SIP/UJI"},
         )
         self.assertRedirects(response, reverse("sdm:sdm", args=[self.kredensial.pk]) + "#jumlah-dokter",
                              fetch_redirect_response=False)
@@ -207,6 +208,22 @@ class KonfirmasiRekapTests(RekapTestBase):
         self.assertEqual(len(self.baris()), 5)
         # SIP berlaku pada rekap terkonfirmasi menjadi dasar jawaban Ya butir 2.
         self.assertTrue(legalitas.evaluasi_sip(self.segar()).dasar_ya)
+
+    def test_nomor_sip_kosong_menolak_konfirmasi(self):
+        pertama = self.baris()[0]
+        response = self.post_rekap("konfirmasi", **{f"r{pertama.pk}-nomor_sip": ""})
+        self.assertIsNone(AspekSDM.objects.get(kredensial=self.kredensial).rekap_dikonfirmasi_pada)
+        self.assertIn("Rekap belum dapat dikonfirmasi: 1 baris belum berisi Nomor SIP.",
+                      [str(m) for m in response.wsgi_request._messages])
+        self.post_rekap("konfirmasi", **{f"r{pertama.pk}-nomor_sip": "446/0903/SIP/UJI"})
+        self.assertIsNotNone(AspekSDM.objects.get(kredensial=self.kredensial).rekap_dikonfirmasi_pada)
+
+    def test_masalah_rekap_mensyaratkan_nomor_sip(self):
+        baris = [DokterRekapSIP(nama="dr. Uji", kategori=katalog.DOKTER_UMUM, nomor_sip=" "),
+                 DokterRekapSIP(nama="dr. Uji Dua", kategori=katalog.DOKTER_UMUM, nomor_sip="446/1/SIP/UJI")]
+        self.assertEqual(rekap.masalah_rekap(baris), ["1 baris belum berisi Nomor SIP."])
+        baris[0].nomor_sip = "446/2/SIP/UJI"
+        self.assertEqual(rekap.masalah_rekap(baris), [])
 
     def test_jenis_belum_dipilih_menolak_konfirmasi_dan_edit_mereset(self):
         pertama = self.baris()[0]

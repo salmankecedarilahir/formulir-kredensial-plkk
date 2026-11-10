@@ -1,4 +1,5 @@
 """Filled official Pratama form; all data/scoring remain owned by existing services."""
+import io
 from types import SimpleNamespace
 
 from apps.export_pdf import lampiran
@@ -12,10 +13,11 @@ class PdfTidakBisaDibuat(Exception):
     """Isian belum lengkap atau jenis tidak sesuai."""
 
 
-def bangun_pdf(kredensial):
-    """PDF formulir terisi; bila ada dokumen pendukung atau Rekap SIP Dokter, diikuti Daftar Lampiran dan lampirannya
-    (susunan sama dengan export RS, apps/export_pdf/lampiran.py)."""
+def periksa(kredensial):
+    """(record, hasil) bila PDF dapat dibuat; selain itu PdfTidakBisaDibuat berisi alasannya."""
     record = kredensial.pratama
+    if record.versi_katalog != katalog.VERSI:
+        raise PdfTidakBisaDibuat("Versi katalog Pratama berbeda; hasil tidak dinilai ulang otomatis.")
     hasil = hitung(record.jawaban)
     if not record.selesai or not hasil["lengkap"]:
         raise PdfTidakBisaDibuat("Isian belum lengkap: nilai akhir belum dapat dicetak. Lengkapi isian lalu tekan Simpan.")
@@ -26,13 +28,33 @@ def bangun_pdf(kredensial):
         butir = ", ".join(i["label"] for i in katalog.LEGALITAS if i["kode"] in masalah)
         raise PdfTidakBisaDibuat(f"Jawaban Ya untuk {butir} belum didukung dokumen. Periksa Aspek Legalitas lalu tekan "
                                  "Simpan.")
+    return record, hasil
+
+
+def bangun_pdf(kredensial):
+    """PDF formulir terisi; bila ada dokumen pendukung atau Rekap SIP Dokter, diikuti Daftar Lampiran dan lampirannya
+    (susunan sama dengan export RS, apps/export_pdf/lampiran.py)."""
+    return bangun_export(kredensial, versi=kredensial.pratama.revisi).data
+
+
+def bangun_export(kredensial, *, versi):
+    """Bahan export resmi (apps/export_pdf/services.py): `data` (formulir + lampiran), `halaman_formulir` (pembanding
+    jumlah halaman scan bertanda tangan), `lampiran` (ringkasan untuk snapshot; None bila tanpa lampiran), `record`,
+    dan `hasil` (nilai dihitung ulang di server)."""
+    from pypdf import PdfReader
+
+    record, hasil = periksa(kredensial)
     data = _formulir(kredensial, record, hasil)
+    bahan = SimpleNamespace(data=data, halaman_formulir=len(PdfReader(io.BytesIO(data)).pages), lampiran=None,
+                            record=record, hasil=hasil)
     if not lampiran.dokumen_lampiran(kredensial) and not DokterRekapSIP.objects.filter(kredensial=kredensial).exists():
-        return data
+        return bahan
     try:
-        return lampiran.gabungkan(kredensial, SimpleNamespace(data=data), versi=record.revisi).data
+        gabungan = lampiran.gabungkan(kredensial, SimpleNamespace(data=data), versi=versi)
     except lampiran.LampiranGagal as exc:
         raise PdfTidakBisaDibuat(str(exc)) from None
+    bahan.data, bahan.lampiran = gabungan.data, gabungan.snapshot()
+    return bahan
 
 
 def _formulir(kredensial, record, hasil):
