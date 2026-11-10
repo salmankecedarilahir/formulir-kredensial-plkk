@@ -1,5 +1,5 @@
 """Filled official PLKB form, read-only from the existing backend result."""
-from apps.export_pdf.form_layout import FormLayout
+from apps.export_pdf.form_layout import FormLayout, tanggal_panjang
 from . import katalog, services
 from .forms import FormulirPLKBForm
 
@@ -26,5 +26,5 @@ def bangun_pdf(record):
     for aspect, result, letter in zip(katalog.ASPEK, context["hasil"]["aspek"], "abc"):
         layout.aspect(aspect, result, record.jawaban, letter, plkb=True)
     layout.recap(context["hasil"])
-    layout.approval(ident, ident.get("tanggal_penilaian", ""))
+    layout.approval(ident, tanggal_panjang(ident.get("tanggal_penilaian", "")))
     return layout.build()

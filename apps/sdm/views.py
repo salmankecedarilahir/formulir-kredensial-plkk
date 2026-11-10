@@ -517,7 +517,7 @@ class ReviewFinalView(View):
         messages.success(
             request,
             "Daftar dokter FINAL berhasil dikonfirmasi. Jumlah dokter dihitung dari daftar ini. "
-            "Lengkapi pilihan SDM lainnya lalu tekan Simpan & Lanjutkan.",
+            "Lengkapi pilihan SDM lainnya lalu tekan Simpan.",
         )
         return _kembali(kredensial, "tenaga-kesehatan")
 

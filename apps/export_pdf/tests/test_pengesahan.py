@@ -26,6 +26,9 @@ def assert_pdf(test, content, role):
     for value in (APPROVAL["tim_penilai"], APPROVAL["kepala_kantor"], role):
         test.assertIn(compact(value), text)
     test.assertNotIn(compact("(Nama Tim Penilai)"), text)
+    # Tanggal pengesahan dicetak panjang di semua formulir (audit 8 Nov 2026: PLKB sempat mencetak "2026-10-30").
+    test.assertIn(compact("Kota Sintetis, 30 Oktober 2026"), text)
+    test.assertNotIn("2026-10-30", text)
     import pypdfium2 as pdfium
     with pdfium.PdfDocument(content) as doc:
         signature_found = False

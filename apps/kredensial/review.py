@@ -56,7 +56,7 @@ LABEL_STATUS = {
 
 PESAN_BELUM_DICATAT = (
     "Nilai Aspek {kode} belum dicatat atau sudah berubah sejak terakhir disimpan. "
-    "Buka halaman {halaman} lalu pilih Simpan & Lanjutkan."
+    "Buka halaman {halaman} lalu tekan Simpan."
 )
 
 

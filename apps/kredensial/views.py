@@ -691,7 +691,7 @@ class LegalitasView(View):
                 request,
                 "Jawaban Ya untuk " + " dan ".join(sementara) + " masih SEMENTARA (draft): belum didukung "
                 "dokumen yang sudah dikonfirmasi dan masih berlaku, sehingga belum lolos legalitas dan akan "
-                "ditolak saat Simpan & Lanjutkan.",
+                "belum dapat disimpan lengkap.",
             )
         return redirect("kredensial:legalitas", pk=kredensial.pk)
 

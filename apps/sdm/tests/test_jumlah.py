@@ -546,7 +546,7 @@ class ReviewBaruTests(JumlahTestBase):
         services.simpan_aspek_sdm(self.segar(), jawaban_manual(), oleh=self.admin, lengkap=False, jumlah={"jumlah_dokter_umum": 9})
         bagian = review.susun_review(self.segar()).per_kode["sdm"]
         self.assertEqual(bagian.status, review.STATUS_BELUM_LENGKAP)  # draft mengosongkan nilai tercatat
-        self.assertIn("Simpan & Lanjutkan", " ".join(bagian.alasan))
+        self.assertIn("lalu tekan Simpan.", " ".join(bagian.alasan))
         self.simpan({**JUMLAH_STANDAR, "jumlah_dokter_umum": 9})
         self.assertEqual(review.susun_review(self.segar()).per_kode["sdm"].nilai, 18)  # 2 + 2 + 14
 

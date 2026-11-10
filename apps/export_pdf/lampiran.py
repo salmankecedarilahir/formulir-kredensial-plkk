@@ -17,7 +17,7 @@ Dokumen yang sudah DIGANTI (riwayat upload) tidak dilampirkan, tetapi jumlahnya 
 
 import hashlib
 import io
-import math
+import re
 from dataclasses import dataclass, field
 
 from django.conf import settings
@@ -36,12 +36,20 @@ KELOMPOK_JENIS = {
     **{jenis: 5 for jenis in JENIS_BUKTI_SERTIFIKASI},
 }
 KELOMPOK_LAIN = 6
-BARIS_REKAP_PER_HALAMAN = 42
 
 A4 = (595.2756, 841.8898)
 MARGIN = 42
-BARIS_PER_HALAMAN = 24
 FONT, FONT_TEBAL = "Helvetica", "Helvetica-Bold"
+# Tabel lampiran buatan sistem (Daftar Lampiran, Rekap SIP Dokter): teks panjang dibungkus, tidak dipotong.
+UKURAN_ISI = 8.5
+JARAK_BARIS = 10.5  # jarak antarbaris teks dalam satu sel
+PADDING_BARIS = 4.5  # jarak antarbaris tabel
+JARAK_SEL = 6  # jarak teks ke kolom berikutnya
+TINGGI_JUDUL = 38  # judul + nama faskes/periode di atas tabel
+CADANGAN_BAWAH = 24  # baris "Jumlah ..." dan kaki halaman
+# Lebar kolom (total 511 pt = A4 dikurangi margin kiri-kanan).
+KOLOM_DAFTAR = (("No", 24), ("Jenis dokumen", 172), ("Nama file", 205), ("Jumlah hal.", 56), ("Halaman", 54))
+KOLOM_REKAP = (("No", 22), ("Nama dokter", 160), ("Jenis dokter", 128), ("Nomor SIP", 128), ("Berlaku sampai", 73))
 
 
 class LampiranGagal(Exception):
@@ -139,43 +147,22 @@ def rekap_tabel(kredensial):
     baris = list(DokterRekapSIP.objects.filter(kredensial=kredensial).order_by("pk"))
     if not baris:
         return None
+    isi = [
+        [str(nomor), b.nama or "-", b.label_jenis or "-", b.nomor_sip or "-",
+         b.berlaku_sampai.strftime("%d-%m-%Y") if b.berlaku_sampai else "-"]
+        for nomor, b in enumerate(baris, start=1)
+    ]
+    halaman = _bagi_halaman(KOLOM_REKAP, isi)
     keluaran = io.BytesIO()
     c = canvas.Canvas(keluaran, pagesize=A4, pageCompression=1)
-    lebar, tinggi = A4
-    kolom = [("No", 26), ("Nama dokter", 175), ("Jenis dokter", 140), ("Nomor SIP", 105), ("Berlaku sampai", 65)]
-    potongan = [baris[i:i + BARIS_REKAP_PER_HALAMAN] for i in range(0, len(baris), BARIS_REKAP_PER_HALAMAN)]
-    for indeks, isi_halaman in enumerate(potongan):
-        y = tinggi - MARGIN
-        c.setFont(FONT_TEBAL, 14)
-        c.drawString(MARGIN, y, "REKAP SIP DOKTER")
-        y -= 16
-        c.setFont(FONT, 9)
-        c.drawString(MARGIN, y, _teks(f"{kredensial.nama_faskes_snapshot} - Periode {kredensial.periode}", FONT, 9, lebar - 2 * MARGIN))
-        y -= 22
-        c.setFont(FONT_TEBAL, 9)
-        x = MARGIN
-        for judul, lebar_kolom in kolom:
-            c.drawString(x, y, judul)
-            x += lebar_kolom
-        y -= 5
-        c.line(MARGIN, y, lebar - MARGIN, y)
-        y -= 13
-        c.setFont(FONT, 8.5)
-        for nomor, b in enumerate(isi_halaman, start=indeks * BARIS_REKAP_PER_HALAMAN + 1):
-            nilai = [str(nomor), b.nama or "-", b.label_jenis or "-", b.nomor_sip or "-",
-                     b.berlaku_sampai.strftime("%d-%m-%Y") if b.berlaku_sampai else "-"]
-            x = MARGIN
-            for (_, lebar_kolom), teks in zip(kolom, nilai):
-                c.drawString(x, y, _teks(teks, FONT, 8.5, lebar_kolom - 6))
-                x += lebar_kolom
-            y -= 15
-        if indeks == len(potongan) - 1:
-            y -= 6
-            c.drawString(MARGIN, y, f"Jumlah dokter: {len(baris)}.")
+    for indeks, isi_halaman in enumerate(halaman):
+        _gambar_tabel(c, "REKAP SIP DOKTER", f"{kredensial.nama_faskes_snapshot} - Periode {kredensial.periode}",
+                      KOLOM_REKAP, isi_halaman, penutup=f"Jumlah dokter: {len(baris)}." if indeks == len(halaman) - 1 else "",
+                      kaki=f"Rekap SIP Dokter - halaman {indeks + 1} dari {len(halaman)}" if len(halaman) > 1 else "")
         c.showPage()
     c.save()
     data = keluaran.getvalue()
-    return Lampiran(dokumen=TabelRekapSIP(data), reader=PdfReader(io.BytesIO(data)), jumlah_halaman=len(potongan))
+    return Lampiran(dokumen=TabelRekapSIP(data), reader=PdfReader(io.BytesIO(data)), jumlah_halaman=len(halaman))
 
 
 def _nama(dokumen):
@@ -270,6 +257,97 @@ def _teks(teks, font, ukuran, lebar):
     return overlay.muat_satu_baris(teks, font, ukuran, ukuran, lebar)[1]
 
 
+def _bungkus(teks, font, ukuran, lebar):
+    """Baris teks satu sel tabel: dibungkus per kata, tidak dipotong. Kata panjang tanpa spasi (mis. nomor SIP
+    "446/0101/SIP/DINKES/2024") dipecah setelah "/" atau "-", baru per karakter bila masih terlalu panjang."""
+    teks, _ = overlay.bersihkan_teks(teks)
+    baris, sekarang = [], ""
+    for kata in teks.split(" "):
+        for i, bagian in enumerate(re.findall(r"[^/-]+[/-]?|[/-]", kata) or [""]):
+            sambung = (" " if sekarang and i == 0 else "") + bagian
+            if overlay.lebar_teks(sekarang + sambung, font, ukuran) <= lebar:
+                sekarang += sambung
+                continue
+            if sekarang:
+                baris.append(sekarang)
+            pecahan = overlay._bungkus(bagian, font, ukuran, lebar) or [""]
+            baris.extend(pecahan[:-1])
+            sekarang = pecahan[-1]
+    if sekarang:
+        baris.append(sekarang)
+    return baris or [""]
+
+
+def _baris_tabel(kolom, nilai, font=FONT, ukuran=UKURAN_ISI):
+    """(baris teks per sel, tinggi baris) untuk satu baris tabel."""
+    sel = [_bungkus(teks, font, ukuran, lebar - JARAK_SEL) for (_, lebar), teks in zip(kolom, nilai)]
+    return sel, max(len(s) for s in sel) * JARAK_BARIS + PADDING_BARIS
+
+
+def _bagi_halaman(kolom, isi):
+    """Baris tabel dibagi ke halaman A4 menurut tinggi sebenarnya (baris yang dibungkus lebih tinggi). Minimal satu
+    halaman (tabel kosong)."""
+    _, tinggi_kepala = _baris_tabel(kolom, [judul for judul, _ in kolom], FONT_TEBAL)
+    tersedia = A4[1] - 2 * MARGIN - TINGGI_JUDUL - tinggi_kepala - CADANGAN_BAWAH
+    halaman, sekarang, terpakai = [], [], 0
+    for nilai in isi:
+        sel, tinggi = _baris_tabel(kolom, nilai)
+        if sekarang and terpakai + tinggi > tersedia:
+            halaman.append(sekarang)
+            sekarang, terpakai = [], 0
+        sekarang.append((sel, tinggi))
+        terpakai += tinggi
+    halaman.append(sekarang)
+    return halaman
+
+
+def _gambar_tabel(c, judul, sub, kolom, isi_halaman, *, kosong="", penutup="", kaki=""):
+    """Satu halaman tabel lampiran (judul, nama faskes - periode, kepala kolom, baris yang sudah dibagi)."""
+    lebar, tinggi = A4
+    y = tinggi - MARGIN
+    c.setFont(FONT_TEBAL, 14)
+    c.drawString(MARGIN, y, judul)
+    y -= 16
+    c.setFont(FONT, 9)
+    c.drawString(MARGIN, y, _teks(sub, FONT, 9, lebar - 2 * MARGIN))
+    y -= 22
+    sel_kepala, _ = _baris_tabel(kolom, [j for j, _ in kolom], FONT_TEBAL)
+    y = _gambar_baris(c, y, kolom, sel_kepala, FONT_TEBAL) + JARAK_BARIS + PADDING_BARIS - 5  # 5 pt di bawah baris kepala terakhir
+    c.line(MARGIN, y, lebar - MARGIN, y)
+    y -= 13
+    if not isi_halaman and kosong:
+        c.setFont(FONT, UKURAN_ISI)
+        c.drawString(MARGIN, y, kosong)
+        y -= JARAK_BARIS + PADDING_BARIS
+    for sel, _ in isi_halaman:
+        y = _gambar_baris(c, y, kolom, sel, FONT)
+    if penutup:
+        c.setFont(FONT, 8.5)
+        c.drawString(MARGIN, y - 6, penutup)
+    if kaki:
+        c.setFont(FONT, 8)
+        c.drawString(MARGIN, MARGIN / 2, kaki)
+
+
+def _gambar_baris(c, y, kolom, sel, font):
+    """Gambar satu baris tabel (sel boleh beberapa baris teks); mengembalikan y baris berikutnya."""
+    c.setFont(font, UKURAN_ISI)
+    x = MARGIN
+    for (_, lebar_kolom), teks in zip(kolom, sel):
+        for i, potong in enumerate(teks):
+            c.drawString(x, y - i * JARAK_BARIS, potong)
+        x += lebar_kolom
+    return y - max(len(t) for t in sel) * JARAK_BARIS - PADDING_BARIS
+
+
+def _isi_daftar(lampiran):
+    return [
+        [str(nomor), item.dokumen.get_jenis_display(), item.dokumen.nama_file_asli, str(item.jumlah_halaman),
+         f"{item.halaman_awal}" if item.jumlah_halaman == 1 else f"{item.halaman_awal}-{item.halaman_akhir}"]
+        for nomor, item in enumerate(lampiran, start=1)
+    ]
+
+
 def _halaman_daftar(kredensial, versi, lampiran, tidak_dilampirkan, jumlah_halaman_daftar):
     """Halaman Daftar Lampiran (reportlab, font standar PDF). Menyebut halaman tiap lampiran di file gabungan."""
     from pypdf import PdfReader
@@ -277,45 +355,12 @@ def _halaman_daftar(kredensial, versi, lampiran, tidak_dilampirkan, jumlah_halam
 
     keluaran = io.BytesIO()
     c = canvas.Canvas(keluaran, pagesize=A4, pageCompression=1)
-    lebar, tinggi = A4
-    kolom = [("No", 28), ("Jenis dokumen", 150), ("Nama file", 233), ("Jumlah hal.", 50), ("Halaman", 50)]
-    kepala = f"{kredensial.nama_faskes_snapshot} - Periode {kredensial.periode}"
-    potongan = [lampiran[i:i + BARIS_PER_HALAMAN] for i in range(0, len(lampiran), BARIS_PER_HALAMAN)] or [[]]
-    for indeks, baris_halaman in enumerate(potongan):
-        y = tinggi - MARGIN
-        c.setFont(FONT_TEBAL, 14)
-        c.drawString(MARGIN, y, "DAFTAR LAMPIRAN")
-        y -= 16
-        c.setFont(FONT, 9)
-        c.drawString(MARGIN, y, _teks(kepala, FONT, 9, lebar - 2 * MARGIN))
-        y -= 22
-        c.setFont(FONT_TEBAL, 9)
-        x = MARGIN
-        for judul, lebar_kolom in kolom:
-            c.drawString(x, y, judul)
-            x += lebar_kolom
-        y -= 5
-        c.line(MARGIN, y, lebar - MARGIN, y)
-        y -= 13
-        c.setFont(FONT, 9)
-        if not lampiran:
-            c.drawString(MARGIN, y, "Tidak ada dokumen lampiran.")
-            y -= 15
-        for nomor, item in enumerate(baris_halaman, start=indeks * BARIS_PER_HALAMAN + 1):
-            hal = f"{item.halaman_awal}" if item.jumlah_halaman == 1 else f"{item.halaman_awal}-{item.halaman_akhir}"
-            nilai = [str(nomor), item.dokumen.get_jenis_display(), item.dokumen.nama_file_asli, str(item.jumlah_halaman), hal]
-            x = MARGIN
-            for (_, lebar_kolom), isi in zip(kolom, nilai):
-                c.drawString(x, y, _teks(isi, FONT, 9, lebar_kolom - 6))
-                x += lebar_kolom
-            y -= 15
-        if indeks == len(potongan) - 1:
-            y -= 6
-            c.setFont(FONT, 8.5)
-            c.drawString(MARGIN, y, f"Jumlah lampiran: {len(lampiran)} dokumen.")
-        if jumlah_halaman_daftar > 1:
-            c.setFont(FONT, 8)
-            c.drawString(MARGIN, MARGIN / 2, f"Daftar Lampiran - halaman {indeks + 1} dari {jumlah_halaman_daftar}")
+    halaman = _bagi_halaman(KOLOM_DAFTAR, _isi_daftar(lampiran))
+    for indeks, isi_halaman in enumerate(halaman):
+        _gambar_tabel(c, "DAFTAR LAMPIRAN", f"{kredensial.nama_faskes_snapshot} - Periode {kredensial.periode}",
+                      KOLOM_DAFTAR, isi_halaman, kosong="Tidak ada dokumen lampiran.",
+                      penutup=f"Jumlah lampiran: {len(lampiran)} dokumen." if indeks == len(halaman) - 1 else "",
+                      kaki=f"Daftar Lampiran - halaman {indeks + 1} dari {jumlah_halaman_daftar}" if jumlah_halaman_daftar > 1 else "")
         c.showPage()
     c.save()
     return PdfReader(io.BytesIO(keluaran.getvalue()))
@@ -354,7 +399,8 @@ def gabungkan(kredensial, hasil_formulir, *, versi):
 
     formulir = PdfReader(io.BytesIO(hasil_formulir.data), strict=False)
     halaman_formulir = len(formulir.pages)
-    halaman_daftar = max(1, math.ceil(len(lampiran) / BARIS_PER_HALAMAN))
+    # Jumlah halaman daftar dihitung dari tata letak sebenarnya (baris yang dibungkus lebih tinggi).
+    halaman_daftar = len(_bagi_halaman(KOLOM_DAFTAR, _isi_daftar(lampiran)))
     berikutnya = halaman_formulir + halaman_daftar + 1
     for item in lampiran:
         item.halaman_awal = berikutnya
