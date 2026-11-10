@@ -10,6 +10,7 @@ from apps.accounts.aktor import aktor_untuk
 from apps.documents.forms import UploadDokumenForm
 from apps.documents.models import Dokumen, JenisDokumen
 from apps.documents.services import PESAN_OCR_GAGAL
+from apps.export_pdf import services as export_services
 from apps.export_pdf.form_layout import tanggal_panjang
 from apps.faskes import klasifikasi
 from apps.kredensial.models import Kredensial
@@ -168,6 +169,7 @@ class HasilView(View):
             dokumen=Dokumen.objects.filter(kredensial=k, is_current=True).order_by("diupload_pada", "pk"),
             bisa_edit=services.boleh_edit(k), klasifikasi_berubah=not services.klasifikasi_konsisten(k),
             dasar_nama=k.dasar_formulir == klasifikasi.DASAR_NAMA,
+            arsip=export_services.konteks_arsip_pratama(k),
             workbook_sha256=katalog.SUMBER["workbook_sha256"]))
 
 

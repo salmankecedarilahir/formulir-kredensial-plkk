@@ -146,7 +146,8 @@ class DokumenPratamaTests(DokumenTestMixin, TestCase):
         self.assertTrue(dokumen.evaluasi(self.k)[dokumen.BUTIR_SIP].dasar_ya)
         self.assertFalse(AspekSDM.objects.filter(kredensial=self.k).exists())  # model SDM RS tidak dibuat
         # Perubahan baris mengosongkan konfirmasi: SIP Ya kembali belum didukung.
-        self.post_rekap("simpan", **{"baru0-nama": "dr. Eka Uji", "baru0-jenis": katalog_sdm.DOKTER_UMUM})
+        self.post_rekap("simpan", **{"baru0-nama": "dr. Eka Uji", "baru0-jenis": katalog_sdm.DOKTER_UMUM,
+                                     "baru0-nomor_sip": "446/0904/SIP/UJI"})
         self.assertIsNone(self.record().rekap_dikonfirmasi_pada)
         self.assertFalse(dokumen.evaluasi(self.k)[dokumen.BUTIR_SIP].dasar_ya)
         self.post_rekap()
@@ -154,7 +155,8 @@ class DokumenPratamaTests(DokumenTestMixin, TestCase):
 
     def test_rekap_tanpa_dokter_umum_tidak_mengisi_butir_dokter_umum(self):
         self.client.post(self.url("pratama:simpan_rekap_sip"), {
-            "aksi": "konfirmasi", "baru0-nama": "drg. Gigi Fiktif", "baru0-jenis": katalog_sdm.DOKTER_LAINNYA})
+            "aksi": "konfirmasi", "baru0-nama": "drg. Gigi Fiktif", "baru0-jenis": katalog_sdm.DOKTER_LAINNYA,
+            "baru0-nomor_sip": "446/0905/SIP/UJI"})
         jawaban = self.record().jawaban
         self.assertNotIn(dokumen.BUTIR_DOKTER_UMUM, jawaban)
         self.assertEqual(jawaban[dokumen.BUTIR_DOKTER_SPESIALIS], dokumen.SPESIALIS_TIDAK)

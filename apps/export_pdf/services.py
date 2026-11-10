@@ -7,6 +7,8 @@
         Gagal di langkah mana pun (termasuk satu lampiran yang tidak dapat dibaca): tidak ada baris dan tidak ada file.
         `jumlah_halaman` = halaman formulir resmi (pembanding scan bertanda tangan); total halaman file dan rincian
         lampiran ada di snapshot["lampiran"].
+        Formulir Pratama memakai alur yang sama: isian tersimpan harus lengkap (nilai dihitung ulang di server),
+        lalu formulir Pratama + lampiran (apps/pratama/pdf.py) menjadi versi export berikutnya (_bahan_pratama).
     upload_pdf_bertanda_tangan(export, berkas, oleh)
         validasi PDF -> file baru di storage privat -> PDFBertandaTangan revisi berikutnya untuk VERSI
         export itu (revisi lama tetap). Jumlah halaman berbeda / file identik dengan PDF export = peringatan.
@@ -22,7 +24,9 @@ PDF bertanda tangan berhasil untuk versi export terbaru -> "Selesai". Operasi ya
 import hashlib
 import logging
 import re
+from fractions import Fraction
 from pathlib import Path
+from types import SimpleNamespace
 
 from django.conf import settings
 from django.core.files.base import ContentFile
@@ -33,6 +37,7 @@ from django.utils import timezone
 from apps.accounts.aktor import nama_tampil
 from apps.documents import masa_berlaku
 from apps.documents.storage import nama_file_internal, penyimpanan_dokumen
+from apps.faskes import klasifikasi
 from apps.kredensial import review
 from apps.kredensial import services as kredensial_services
 from apps.kredensial.models import Kredensial
@@ -48,11 +53,11 @@ class ExportError(Exception):
 
 
 class ExportDitolak(ExportError):
-    """Review belum FINAL: export resmi tidak boleh dibuat. `alasan` = alasan pada halaman Review."""
+    """Review belum FINAL (RS) / isian belum siap (Pratama): export resmi tidak boleh dibuat. `alasan` = alasannya."""
 
-    def __init__(self, alasan):
+    def __init__(self, alasan, pesan="PDF resmi belum dapat dibuat karena Review belum siap dinilai."):
         self.alasan = list(alasan)
-        super().__init__("PDF resmi belum dapat dibuat karena Review belum siap dinilai.")
+        super().__init__(pesan)
 
 
 class TemplateTidakValid(ExportError):
@@ -116,47 +121,23 @@ def buat_export(kredensial, *, oleh):
                 kredensial = Kredensial.objects.select_for_update().get(pk=kredensial.pk)
             except Kredensial.DoesNotExist:
                 raise KredensialSudahDihapus("Kredensial sudah dihapus sehingga PDF resmi tidak dibuat.") from None
-            tanggal_acuan = masa_berlaku.hari_ini()
-            hasil_review = review.susun_review(kredensial, tanggal_acuan=tanggal_acuan)
-            if not hasil_review.hasil.is_final:
-                raise ExportDitolak(hasil_review.hasil.alasan_belum_siap)
-            try:
-                data_snapshot = snapshot.susun_snapshot(kredensial, hasil_review, tanggal_acuan=tanggal_acuan)
-            except snapshot.SnapshotTidakValid as exc:
-                raise ExportError(f"Data kredensial tidak dapat dijadikan dokumen akhir: {exc}") from exc
-
-            template_bytes, template_sha = baca_template()
             versi = _versi_terakhir(kredensial.pk) + 1
             sekarang = timezone.now()
-            nama_file = nama_file_export(kredensial, versi)
-            try:
-                hasil = overlay.buat_pdf(
-                    template_bytes,
-                    snapshot.isian(data_snapshot),
-                    pengesahan=data_snapshot.get("pengesahan"),
-                    footer=teks_footer(kredensial, versi, sekarang),
-                    metadata={
-                        "/Title": f"Formulir Kredensial PLKK Rumah Sakit - {kredensial.kode_faskes_snapshot} - "
-                        f"{kredensial.periode} - export v{versi}",
-                    },
-                )
-            except overlay.GenerasiPDFGagal as exc:
-                raise ExportError(f"PDF resmi gagal dibuat: {exc}") from exc
             # Dokumen dibaca DI DALAM kunci baris kredensial: upload/hapus bersamaan menunggu export selesai, jadi
             # lampiran = dokumen current yang sudah commit saat export ini memperoleh kunci (snapshot konsisten).
-            try:
-                gabungan = lampiran.gabungkan(kredensial, hasil, versi=versi)
-            except lampiran.LampiranGagal as exc:
-                raise LampiranTidakDapatDiproses(f"PDF export tidak dibuat: {exc}") from exc
-            data_snapshot["lampiran"] = gabungan.snapshot()
+            if kredensial.jenis_formulir == klasifikasi.FORMULIR_PRATAMA:
+                bahan = _bahan_pratama(kredensial, versi)
+            else:
+                bahan = _bahan_rs(kredensial, versi, sekarang)
 
             try:
                 # Catat tujuan sebelum save: disk penuh dapat menyisakan file parsial.
                 nama_tersimpan = penyimpanan.get_available_name(nama_file_internal(SUBFOLDER_GENERATED, "pdf"))
-                nama_tersimpan = penyimpanan.save(nama_tersimpan, ContentFile(gabungan.data))
+                nama_tersimpan = penyimpanan.save(nama_tersimpan, ContentFile(bahan.data))
             except OSError as exc:
                 raise ExportError("PDF resmi gagal disimpan ke storage; tidak ada versi yang dibuat.") from exc
 
+            data_snapshot = bahan.snapshot
             nilai = data_snapshot["nilai"]
             export = ExportPDF.objects.create(
                 kredensial=kredensial,
@@ -177,13 +158,13 @@ def buat_export(kredensial, *, oleh):
                 kategori=nilai["kategori"],
                 snapshot=data_snapshot,
                 file=nama_tersimpan,
-                nama_file=nama_file,
-                ukuran_byte=len(gabungan.data),
-                sha256=hashlib.sha256(gabungan.data).hexdigest(),
-                jumlah_halaman=hasil.jumlah_halaman,  # halaman formulir resmi; total file di snapshot["lampiran"]
-                template_sha256=template_sha,
-                versi_mapping=mapping.VERSI_MAPPING,
-                peringatan=hasil.peringatan,
+                nama_file=bahan.nama_file,
+                ukuran_byte=len(bahan.data),
+                sha256=hashlib.sha256(bahan.data).hexdigest(),
+                jumlah_halaman=bahan.jumlah_halaman,  # halaman formulir resmi; total file di snapshot["lampiran"]
+                template_sha256=bahan.template_sha256,
+                versi_mapping=bahan.versi_mapping,
+                peringatan=bahan.peringatan,
             )
             # Versi baru = versi terbaru dan belum bertanda tangan -> kredensial menunggu PDF bertanda tangan.
             kredensial_services.tetapkan_status_dokumen_akhir(kredensial, terbaru_bertanda_tangan=False)
@@ -198,6 +179,108 @@ def buat_export(kredensial, *, oleh):
         kredensial.pk, export.versi, export.dibuat_oleh_nama, export.sha256, len(export.peringatan),
     )
     return export
+
+
+def _bahan_rs(kredensial, versi, sekarang):
+    """Formulir RS: Review dihitung ulang (harus FINAL) -> snapshot -> overlay di atas template resmi -> lampiran."""
+    tanggal_acuan = masa_berlaku.hari_ini()
+    hasil_review = review.susun_review(kredensial, tanggal_acuan=tanggal_acuan)
+    if not hasil_review.hasil.is_final:
+        raise ExportDitolak(hasil_review.hasil.alasan_belum_siap)
+    try:
+        data_snapshot = snapshot.susun_snapshot(kredensial, hasil_review, tanggal_acuan=tanggal_acuan)
+    except snapshot.SnapshotTidakValid as exc:
+        raise ExportError(f"Data kredensial tidak dapat dijadikan dokumen akhir: {exc}") from exc
+
+    template_bytes, template_sha = baca_template()
+    try:
+        hasil = overlay.buat_pdf(
+            template_bytes,
+            snapshot.isian(data_snapshot),
+            pengesahan=data_snapshot.get("pengesahan"),
+            footer=teks_footer(kredensial, versi, sekarang),
+            metadata={
+                "/Title": f"Formulir Kredensial PLKK Rumah Sakit - {kredensial.kode_faskes_snapshot} - "
+                f"{kredensial.periode} - export v{versi}",
+            },
+        )
+    except overlay.GenerasiPDFGagal as exc:
+        raise ExportError(f"PDF resmi gagal dibuat: {exc}") from exc
+    try:
+        gabungan = lampiran.gabungkan(kredensial, hasil, versi=versi)
+    except lampiran.LampiranGagal as exc:
+        raise LampiranTidakDapatDiproses(f"PDF export tidak dibuat: {exc}") from exc
+    data_snapshot["lampiran"] = gabungan.snapshot()
+    return SimpleNamespace(
+        data=gabungan.data, snapshot=data_snapshot, nama_file=nama_file_export(kredensial, versi),
+        jumlah_halaman=hasil.jumlah_halaman, template_sha256=template_sha, versi_mapping=mapping.VERSI_MAPPING,
+        peringatan=hasil.peringatan,
+    )
+
+
+PESAN_PRATAMA_BELUM_SIAP = "PDF resmi belum dapat dibuat karena isian Pratama belum siap."
+
+
+def alasan_pratama_belum_siap(kredensial):
+    """[] bila export Pratama boleh dibuat; selain itu alasannya (sama dengan syarat PDF Pratama + formulir aktif)."""
+    from apps.pratama import pdf as pdf_pratama
+    from apps.pratama import services as pratama_services
+
+    if not pratama_services.boleh_edit(kredensial):
+        return ["Pengisian Formulir Pratama saat ini tidak aktif atau terkunci."]
+    try:
+        pdf_pratama.periksa(kredensial)
+    except pdf_pratama.PdfTidakBisaDibuat as exc:
+        return [str(exc)]
+    return []
+
+
+def _bahan_pratama(kredensial, versi):
+    """Formulir Pratama: isian tersimpan harus lengkap (nilai dihitung ulang di server) -> formulir + lampiran.
+
+    Template Pratama dibangun dari katalog workbook (bukan overlay template PDF): `template_sha256` = SHA-256 workbook
+    sumber katalog, `versi_mapping` = "pratama-" + awal versi katalog.
+    """
+    from apps.pratama import katalog as katalog_pratama
+    from apps.pratama import pdf as pdf_pratama
+
+    alasan = alasan_pratama_belum_siap(kredensial)
+    if alasan:
+        raise ExportDitolak(alasan, pesan=PESAN_PRATAMA_BELUM_SIAP)
+    try:
+        bahan = pdf_pratama.bangun_export(kredensial, versi=versi)
+    except pdf_pratama.PdfTidakBisaDibuat as exc:
+        raise ExportDitolak([str(exc)], pesan=PESAN_PRATAMA_BELUM_SIAP) from None
+    hasil, record = bahan.hasil, bahan.record
+    a, b, c = hasil["aspek"]
+    persen = Fraction(hasil["total"] * 100, hasil["maksimum"])
+    data_snapshot = {
+        "jenis_formulir": klasifikasi.FORMULIR_PRATAMA,
+        "faskes": {"kode": kredensial.kode_faskes_snapshot, "nama": kredensial.nama_faskes_snapshot,
+                   "wilayah": kredensial.wilayah_snapshot, "periode": kredensial.periode},
+        "katalog_versi": record.versi_katalog,
+        "revisi_formulir": record.revisi,
+        "identitas": record.identitas,
+        "jawaban": record.jawaban,
+        "nilai": {
+            "a": a["nilai"], "b": b["nilai"], "c": c["nilai"],
+            "bobot": {"a": a["bobot"], "b": b["bobot"], "c": c["bobot"]},
+            "nilai_berbobot_a": a["berbobot"], "nilai_berbobot_b": b["berbobot"], "nilai_berbobot_c": c["berbobot"],
+            "total": hasil["total"],
+            "maksimum": hasil["maksimum"],
+            "persentase_exact": str(persen),
+            "persentase_tampil": snapshot.format_persentase(hasil["persentase"]),
+            "kategori": hasil["kategori"],
+        },
+        "lampiran": bahan.lampiran,
+    }
+    kode = re.sub(r"[^A-Za-z0-9-]+", "-", kredensial.kode_faskes_snapshot).strip("-") or "faskes"
+    return SimpleNamespace(
+        data=bahan.data, snapshot=data_snapshot,
+        nama_file=f"Formulir_Kredensial_Pratama_{kode}_{kredensial.periode}_v{versi}.pdf",
+        jumlah_halaman=bahan.halaman_formulir, template_sha256=katalog_pratama.SUMBER["workbook_sha256"],
+        versi_mapping=f"pratama-{record.versi_katalog[:16]}", peringatan=[],
+    )
 
 
 def _hapus_file(penyimpanan, nama):
@@ -296,4 +379,17 @@ def konteks_arsip(kredensial, *, hasil_review=None, kembali="review"):
         "dari_review": hasil_review is not None,
         "alasan": list(hasil_review.alasan_belum_siap) if hasil_review is not None else [],
         "kembali": kembali,
+    }
+
+
+def konteks_arsip_pratama(kredensial):
+    """Data section "Dokumen Akhir / Arsip" pada halaman Hasil Pratama (Generate langsung dari halaman itu)."""
+    alasan = alasan_pratama_belum_siap(kredensial)
+    return {
+        "export": daftar_export(kredensial),
+        "bisa_generate": not alasan,
+        "dari_review": True,
+        "alasan": alasan,
+        "kembali": "pratama",
+        "pratama": True,
     }

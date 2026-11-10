@@ -14,8 +14,13 @@
       </form>
     {% else %}
       <p><button class="btn" type="button" disabled data-generate-nonaktif>Generate PDF Resmi</button></p>
-      <p class="muted">PDF resmi belum dapat dibuat karena Review masih <strong>BELUM SIAP DINILAI</strong>
-        ({{ arsip.alasan|length }} alasan pada bagian F. Hasil Akhir).</p>
+      {% if arsip.pratama %}
+        <p class="muted">PDF resmi belum dapat dibuat:</p>
+        <ul class="daftar-masalah">{% for a in arsip.alasan %}<li>{{ a }}</li>{% endfor %}</ul>
+      {% else %}
+        <p class="muted">PDF resmi belum dapat dibuat karena Review masih <strong>BELUM SIAP DINILAI</strong>
+          ({{ arsip.alasan|length }} alasan pada bagian F. Hasil Akhir).</p>
+      {% endif %}
     {% endif %}
   {% else %}
     <p class="muted">PDF resmi dibuat dari halaman <a href="{% url 'kredensial:review' kredensial.pk %}#dokumen-akhir">Review</a>
