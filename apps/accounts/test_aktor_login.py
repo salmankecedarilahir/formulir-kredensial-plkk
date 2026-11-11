@@ -8,7 +8,7 @@ from apps.accounts.aktor import USERNAME_AKTOR_SISTEM, aktor_untuk, get_system_a
 from apps.aspek_lainnya.models import AspekLainnya
 from apps.aspek_lainnya.tests.base import AspekLainnyaTestMixin, jawaban_maks
 from apps.faskes.models import Faskes, KantorCabang, Wilayah
-from apps.kredensial.models import Kredensial
+from apps.kredensial.models import PERIODE_KREDENSIAL_BARU, Kredensial
 
 User = get_user_model()
 EMAIL = "budi@bpjsketenagakerjaan.go.id"
@@ -54,7 +54,7 @@ class AuditPenggunaLoginTests(TestCase):
         self.wilayah = wilayah
 
     def test_kredensial_dibuat_atas_nama_pengguna_login(self):
-        response = self.client.post(reverse("kredensial:baru"), {"wilayah": self.wilayah.pk, "kantor": self.kantor.pk, "faskes": self.faskes.pk, "periode": 2026})
+        response = self.client.post(reverse("kredensial:baru"), {"wilayah": self.wilayah.pk, "kantor": self.kantor.pk, "faskes": self.faskes.pk, "periode": PERIODE_KREDENSIAL_BARU})
         self.assertEqual(response.status_code, 302)
         self.assertEqual(Kredensial.objects.get().dibuat_oleh, self.user)
         self.assertFalse(User.objects.filter(username=USERNAME_AKTOR_SISTEM).exists())  # aktor sistem tidak perlu dibuat
@@ -77,5 +77,5 @@ class ModeDemoAktorTests(TestCase):
         wilayah = Wilayah.objects.create(nama="DKI JAKARTA")
         kantor = KantorCabang.objects.create(wilayah=wilayah, nama="JAKARTA UJI")
         faskes = Faskes.objects.create(wilayah=wilayah, kantor=kantor, kode_faskes="K001", nama_faskes="RS Alfa")
-        self.client.post(reverse("kredensial:baru"), {"wilayah": wilayah.pk, "kantor": kantor.pk, "faskes": faskes.pk, "periode": 2026})
+        self.client.post(reverse("kredensial:baru"), {"wilayah": wilayah.pk, "kantor": kantor.pk, "faskes": faskes.pk, "periode": PERIODE_KREDENSIAL_BARU})
         self.assertEqual(Kredensial.objects.get().dibuat_oleh, get_system_actor())
