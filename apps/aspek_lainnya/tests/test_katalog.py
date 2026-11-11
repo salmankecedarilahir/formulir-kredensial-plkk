@@ -26,6 +26,8 @@ def baca_bagian_aspek_lainnya_pdf(teks):
     """
     awal = teks.index("D. ASPEK LAINNYA")
     bagian = teks[awal : teks.index("Nilai Aspek (c)", awal)]
+    # pypdf >= 6.20 menulis beberapa pilihan dalam satu baris ("Tidak 0: Ya 2"); pecah sebelum setiap ":" setelah angka.
+    bagian = re.sub(r"(?<=\d):", "\n:", bagian)
     hasil = []
     for baris in bagian.splitlines()[1:]:  # lewati judul bagian
         baris = " ".join(baris.split())
