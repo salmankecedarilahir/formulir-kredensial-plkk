@@ -1,9 +1,13 @@
-"""Faskes baru dikirim bersamaan pada PostgreSQL NYATA: dua request HTTP (thread + transaksi sungguhan). Data fiktif.
+"""Faskes baru dikirim bersamaan pada PostgreSQL NYATA (thread + transaksi sungguhan). Data fiktif.
 
 Khusus PostgreSQL (SELECT ... FOR UPDATE pada Kantor Cabang): di SQLite kelas ini di-skip. Jalankan dengan DATABASE_URL ke
 PostgreSQL LOKAL/scratch; jangan pernah ke database Production.
 
 Request "a" dijeda SETELAH kunci Kantor Cabang diperoleh; request "b" (faskes baru yang sama) harus menunggu kunci itu.
+
+Periode: form "Buat Kredensial Baru" hanya menerima PERIODE_KREDENSIAL_BARU (2027), jadi skenario lewat HTTP memakai periode itu.
+Skenario "periode berbeda" tidak lagi dapat dikirim lewat form; kunci baris-nya ada di `services.buat_kredensial_faskes_baru`,
+sehingga skenario itu diuji langsung pada layanan (dua periode valid secara model, 2026 dan 2027).
 """
 
 from unittest import mock, skipUnless
@@ -14,7 +18,7 @@ from django.urls import reverse
 
 from apps.faskes.models import Faskes, KantorCabang, Wilayah
 from apps.kredensial import services
-from apps.kredensial.models import Kredensial
+from apps.kredensial.models import PERIODE_KREDENSIAL_BARU, Kredensial
 from apps.kredensial.tests.test_hapus_konkurensi import Jeda, _RaceBase
 
 POSTGRESQL = connection.vendor == "postgresql"
@@ -50,29 +54,42 @@ class FaskesBaruBersamaanTests(TransactionTestCase):
         klien = Client(raise_request_exception=False)
         return self.jalankan(nama, lambda: klien.post(reverse("kredensial:baru"), data))
 
-    def balapan(self, periode_a, periode_b):
+    def layanan(self, nama, periode):
+        """Panggil layanan langsung (tanpa form) di thread sendiri; hasilnya Kredensial atau exception yang dilempar."""
+        return self.jalankan(
+            nama,
+            lambda: services.buat_kredensial_faskes_baru(
+                kantor=self.kantor, nama="Klinik Bersamaan Fiktif", jenis="KLINIK", formulir="PRATAMA", periode=periode
+            ),
+        )
+
+    def balapan(self, periode_a, periode_b, kirim=None):
+        kirim = kirim or self.post
         jeda = Jeda("a")
         with mock.patch.object(services, "_entri_faskes_baru", jeda.fungsi(services._entri_faskes_baru)):
-            a = self.post("a", periode_a)
+            a = kirim("a", periode_a)
             self.assertTrue(jeda.masuk.wait(15), "request a tidak sampai titik jeda")
-            b = self.post("b", periode_b)
+            b = kirim("b", periode_b)
             self.assertTrue(self.menunggu_lock(), "request b seharusnya menunggu kunci Kantor Cabang")
             jeda.lanjut.set()
             self.tunggu(a, b)
-        return {nama: getattr(r, "status_code", repr(r)) for nama, r in self.hasil.items()}
+        return {nama: getattr(r, "status_code", r.__class__.__name__) for nama, r in self.hasil.items()}
 
     def test_pengiriman_ganda_periode_sama_satu_draft(self):
-        status = self.balapan(2026, 2026)
+        status = self.balapan(PERIODE_KREDENSIAL_BARU, PERIODE_KREDENSIAL_BARU)
         self.assertEqual(status, {"a": 302, "b": 200}, status)
         self.assertIn("sudah ada", self.hasil["b"].content.decode())
         self.assertEqual(Faskes.objects.faskes_baru().count(), 1)
         self.assertEqual(Kredensial.objects.count(), 1)
 
     def test_periode_berbeda_bersamaan_memakai_satu_entri(self):
-        status = self.balapan(2026, 2027)
-        self.assertEqual(status, {"a": 302, "b": 302}, status)
+        """Dua periode berbeda, faskes baru yang sama, bersamaan: satu entri faskes, dua kredensial (lewat layanan, bukan form)."""
+        lama = PERIODE_KREDENSIAL_BARU - 1
+        status = self.balapan(lama, PERIODE_KREDENSIAL_BARU, kirim=self.layanan)
+        self.assertEqual(status, {"a": "Kredensial", "b": "Kredensial"}, status)  # tidak ada exception pada kedua sisi
         self.assertEqual(Faskes.objects.faskes_baru().count(), 1)
         self.assertEqual(
-            sorted(Kredensial.objects.values_list("periode", "faskes__sumber")), [(2026, "FASKES_BARU"), (2027, "FASKES_BARU")]
+            sorted(Kredensial.objects.values_list("periode", "faskes__sumber")),
+            [(lama, "FASKES_BARU"), (PERIODE_KREDENSIAL_BARU, "FASKES_BARU")],
         )
         self.assertEqual(Kredensial.objects.values("faskes_id").distinct().count(), 1)
