@@ -96,6 +96,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "apps.core.alihkan_host.AlihkanHostVercelMiddleware",  # alias *.vercel.app Production -> domain kustom (bukan 400); harus sebelum yang memanggil get_host()
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
