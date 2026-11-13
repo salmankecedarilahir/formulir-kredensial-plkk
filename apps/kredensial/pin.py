@@ -56,10 +56,26 @@ def cocok(pin):
     return hmac.compare_digest(pin.encode("ascii"), settings.HAPUS_DRAFT_SECRET.encode("ascii"))
 
 
+PROXY_LOKAL = {"", "127.0.0.1", "::1"}  # REMOTE_ADDR kosong = unix socket (Gunicorn di belakang Nginx)
+
+
 def alamat_klien(request):
-    """Alamat klien: header Vercel `x-real-ip`, lalu entri pertama X-Forwarded-For, lalu REMOTE_ADDR."""
-    alamat = request.headers.get("x-real-ip") or request.headers.get("x-forwarded-for", "").split(",")[0]
-    return alamat.strip() or request.META.get("REMOTE_ADDR", "") or "tidak-diketahui"
+    """Alamat klien untuk pembatas percobaan PIN.
+
+    settings.IP_KLIEN_HEADER kosong (Vercel, default): header `x-real-ip`, lalu entri pertama X-Forwarded-For, lalu REMOTE_ADDR.
+    Berisi nama header (VPS: X-Real-IP): hanya header itu yang dibaca, dan hanya bila sambungan datang dari proxy lokal
+    (unix socket/loopback); X-Forwarded-For dari klien TIDAK pernah dipakai. Nginx wajib menimpa header itu dengan
+    $remote_addr (deploy/vps/nginx/plkk-private.conf). `REMOTE_ADDR`: header tidak pernah dibaca.
+    """
+    sumber = (getattr(settings, "IP_KLIEN_HEADER", "") or "").strip()
+    remote = request.META.get("REMOTE_ADDR", "")
+    if not sumber:
+        alamat = request.headers.get("x-real-ip") or request.headers.get("x-forwarded-for", "").split(",")[0]
+    elif sumber.upper() == "REMOTE_ADDR" or remote not in PROXY_LOKAL:
+        alamat = ""  # tanpa proxy tepercaya: pakai alamat sambungan apa adanya, jangan percaya header
+    else:
+        alamat = request.headers.get(sumber, "")
+    return alamat.strip() or remote or "tidak-diketahui"
 
 
 def kunci_klien(request):

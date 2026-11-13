@@ -35,11 +35,24 @@ def env_list(name, default=""):
 # Vercel menyetel VERCEL=1 (dan VERCEL_ENV=production|preview|development) pada runtime maupun build.
 EM_VERCEL = bool(os.environ.get("VERCEL"))
 
-# Lokal: DEBUG aktif secara default (nyaman untuk development). Di Vercel: DEBUG mati secara default, dan
-# SELALU mati pada VERCEL_ENV=production walau DJANGO_DEBUG salah disetel.
-DEBUG = env_bool("DJANGO_DEBUG", default=not EM_VERCEL)
+# Lingkungan server sendiri (VPS Linux di balik Nginx; lihat docs/DEPLOY-VPS.md dan deploy/vps/):
+#   DJANGO_LINGKUNGAN kosong (default) : localhost atau Vercel; perilaku lama TIDAK berubah.
+#   DJANGO_LINGKUNGAN=vps              : DEBUG mati secara default, dan konfigurasi yang berbahaya DITOLAK saat start
+#                                        (lihat blok "Pagar pengaman VPS" di bawah), bukan sekadar diberi peringatan.
+LINGKUNGAN = os.environ.get("DJANGO_LINGKUNGAN", "").strip().lower()
+if LINGKUNGAN not in ("", "vps"):
+    raise ImproperlyConfigured(f"DJANGO_LINGKUNGAN tidak dikenal: {LINGKUNGAN!r} (kosong atau 'vps').")
+EM_VPS = LINGKUNGAN == "vps"
+if EM_VPS and EM_VERCEL:
+    raise ImproperlyConfigured("DJANGO_LINGKUNGAN=vps tidak boleh dipakai bersama lingkungan Vercel (VERCEL=1).")
+
+# Lokal: DEBUG aktif secara default (nyaman untuk development). Di Vercel dan VPS: DEBUG mati secara default. Di Vercel
+# SELALU mati pada VERCEL_ENV=production walau DJANGO_DEBUG salah disetel; di VPS DJANGO_DEBUG=True ditolak (ImproperlyConfigured).
+DEBUG = env_bool("DJANGO_DEBUG", default=not (EM_VERCEL or EM_VPS))
 if EM_VERCEL and os.environ.get("VERCEL_ENV") == "production":
     DEBUG = False
+if EM_VPS and DEBUG:
+    raise ImproperlyConfigured("DJANGO_DEBUG harus False pada DJANGO_LINGKUNGAN=vps (DEBUG menampilkan data internal saat galat).")
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
 if not SECRET_KEY:
@@ -56,8 +69,16 @@ CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS") + [f"https://{h}" for h 
 
 # Di balik proxy Vercel koneksi ke Django berupa HTTP; skema asli dari X-Forwarded-Proto. Tanpa ini Django menganggap
 # request tidak aman dan pemeriksaan origin CSRF gagal. Hanya dipercaya bila memang di balik proxy (default: di Vercel).
-if env_bool("DJANGO_BEHIND_PROXY", default=EM_VERCEL):
+if env_bool("DJANGO_BEHIND_PROXY", default=EM_VERCEL or EM_VPS):
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+# Header yang boleh dipercaya sebagai alamat klien (pembatas percobaan PIN hapus, apps.kredensial.pin.alamat_klien).
+#   kosong (default) : perilaku lama untuk Vercel: x-real-ip, lalu entri pertama X-Forwarded-For, lalu REMOTE_ADDR.
+#   nama header      : HANYA header itu yang dibaca (mis. X-Real-IP yang DITIMPA Nginx dengan $remote_addr), dan hanya bila
+#                      sambungan datang dari proxy lokal (unix socket/loopback); X-Forwarded-For dari klien diabaikan.
+#   REMOTE_ADDR      : tanpa proxy; header tidak pernah dibaca.
+# Di VPS default X-Real-IP, sebab X-Forwarded-For dari internet mudah dipalsukan untuk menghindari batas percobaan.
+IP_KLIEN_HEADER = os.environ.get("DJANGO_IP_KLIEN_HEADER", "X-Real-IP" if EM_VPS else "").strip()
 
 # Cookie hanya lewat HTTPS saat DEBUG mati (produksi). Dapat dimatikan eksplisit untuk uji lokal via HTTP.
 SESSION_COOKIE_SECURE = env_bool("SESSION_COOKIE_SECURE", default=not DEBUG)
@@ -194,7 +215,7 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
-STATIC_ROOT = BASE_DIR / "staticfiles"
+STATIC_ROOT = Path(os.environ.get("DJANGO_STATIC_ROOT", "").strip() or BASE_DIR / "staticfiles")  # VPS: folder yang disajikan Nginx
 
 
 # ---------------------------------------------------------------------------
@@ -275,7 +296,9 @@ HAPUS_DRAFT_SECRET = os.environ.get("HAPUS_DRAFT_SECRET", "").strip()
 # (apps/documents/views.py). Subfolder dibuat otomatis saat upload pertama.
 # ---------------------------------------------------------------------------
 
-MEDIA_ROOT = BASE_DIR / "storage"
+# Lokasi folder dokumen. Default BASE_DIR/storage (localhost). Di VPS WAJIB diisi lewat DJANGO_MEDIA_ROOT (path absolut di
+# luar folder kode, mis. /var/lib/plkk/storage) agar dokumen tidak ikut terhapus/tertimpa saat kode diperbarui.
+MEDIA_ROOT = Path(os.environ.get("DJANGO_MEDIA_ROOT", "").strip() or BASE_DIR / "storage")
 MEDIA_URL = "/media/"
 
 # Backend penyimpanan dokumen (satu pintu: apps.documents.storage.penyimpanan_dokumen):
@@ -320,7 +343,7 @@ OCR_DINONAKTIFKAN = env_bool("OCR_DINONAKTIFKAN", default=False)
 #   tesseract-cli : program tesseract yang dipasang terpisah (default localhost; lihat README "OCR lokal").
 #   tesserocr     : library Tesseract di dalam proses Python (paket tesserocr, wheel Linux) + data bahasa yang ikut
 #                   di-deploy di apps/ocr/tessdata. Default di Vercel, yang tidak menyediakan program tesseract.
-OCR_ENGINE = os.environ.get("OCR_ENGINE", "tesserocr" if EM_VERCEL else "tesseract-cli").strip().lower()
+OCR_ENGINE = os.environ.get("OCR_ENGINE", "tesserocr" if (EM_VERCEL or EM_VPS) else "tesseract-cli").strip().lower()
 if OCR_ENGINE not in ("tesseract-cli", "tesserocr"):
     raise ImproperlyConfigured(f"OCR_ENGINE tidak dikenal: {OCR_ENGINE!r} (pilihan: tesseract-cli, tesserocr)")
 # Folder *.traineddata untuk engine tesserocr (ind + eng; lihat apps/ocr/tessdata/README.md).
@@ -333,7 +356,9 @@ OCR_TIMEOUT_DETIK = int(os.environ.get("OCR_TIMEOUT_DETIK", "60"))
 # Batas waktu TOTAL OCR satu dokumen (detik; 0 = tanpa batas). Di Vercel fungsi dihentikan paksa setelah maxDuration
 # (vercel.json: 60 detik) sehingga OCR dihentikan lebih dulu dengan pesan jelas, bukan halaman galat platform dan
 # dokumen yang tertahan "Sedang diproses". Halaman yang sudah terbaca tetap disimpan beserta catatan.
-OCR_BATAS_WAKTU_TOTAL_DETIK = int(os.environ.get("OCR_BATAS_WAKTU_TOTAL_DETIK", "35" if EM_VERCEL else "0"))
+# VPS: 150 detik, di bawah timeout worker Gunicorn (180 detik, deploy/vps/gunicorn.conf.py) agar OCR berhenti dengan pesan
+# jelas lebih dulu, bukan worker yang dimatikan paksa.
+OCR_BATAS_WAKTU_TOTAL_DETIK = int(os.environ.get("OCR_BATAS_WAKTU_TOTAL_DETIK", "35" if EM_VERCEL else ("150" if EM_VPS else "0")))
 # Hanya halaman awal yang diproses (izin/SIP biasanya 1-3 halaman).
 OCR_MAKS_HALAMAN = int(os.environ.get("OCR_MAKS_HALAMAN", "5"))
 # Daftar dokter aktif dapat multi-page. Halaman setelah batas ini tidak dibaca dan
@@ -365,8 +390,8 @@ OFFICIAL_PDF_TEMPLATE_SHA256 = "483cf49d24a07b11c86e3c1087614663716a46f0d01f1e44
 # Logging
 #
 # Saat DEBUG=False (produksi) tanpa ini error 500 tidak muncul di log runtime (handler console Django hanya aktif saat
-# DEBUG). Semua ke stderr/stdout (ditangkap Vercel). Pesan aplikasi hanya berisi metadata (tanpa isi dokumen,
-# kredensial database, token Blob, atau password).
+# DEBUG). Semua ke stderr/stdout (ditangkap Vercel; di VPS ditangkap journald oleh systemd, lihat deploy/vps/systemd/).
+# Pesan aplikasi hanya berisi metadata (tanpa isi dokumen, kredensial database, token Blob, atau password).
 # ---------------------------------------------------------------------------
 
 if not DEBUG:  # lokal (DEBUG) memakai logging default Django agar output runserver/test tidak berubah
@@ -380,3 +405,54 @@ if not DEBUG:  # lokal (DEBUG) memakai logging default Django agar output runser
             "apps": {"handlers": ["console"], "level": os.environ.get("DJANGO_LOG_LEVEL", "INFO"), "propagate": False},
         },
     }
+
+
+# ---------------------------------------------------------------------------
+# Pagar pengaman VPS (hanya DJANGO_LINGKUNGAN=vps)
+#
+# Konfigurasi di bawah DITOLAK saat start (bukan sekadar diperingatkan), karena masing-masing berarti kebocoran data atau
+# penulisan ke data Production lama dari server yang sedang diuji:
+#   - DEBUG aktif, SECRET_KEY lemah/bawaan, host wildcard, origin CSRF tanpa https, cookie sesi/CSRF tanpa Secure;
+#   - SQLite, atau database di host jauh (mis. Neon Production) tanpa DJANGO_IZINKAN_DB_REMOTE=1 eksplisit;
+#   - DOKUMEN_STORAGE=blob (VPS tidak boleh membaca/menulis Vercel Blob Production lewat aplikasi);
+#   - folder dokumen tidak ditentukan, relatif, atau berada di dalam folder kode.
+# ---------------------------------------------------------------------------
+
+HOST_DB_LOKAL = {"", "localhost", "127.0.0.1", "::1"}  # "" = unix socket default libpq
+
+
+def _tolak_vps(pesan):
+    raise ImproperlyConfigured(f"[DJANGO_LINGKUNGAN=vps] {pesan}")
+
+
+if EM_VPS:
+    if len(SECRET_KEY) < 50 or SECRET_KEY.startswith("django-insecure"):
+        _tolak_vps("DJANGO_SECRET_KEY harus acak dan minimal 50 karakter (bukan nilai bawaan).")
+    if not os.environ.get("DJANGO_ALLOWED_HOSTS", "").strip():
+        _tolak_vps("DJANGO_ALLOWED_HOSTS wajib diisi eksplisit (hostname yang dilayani; tanpa default).")
+    if "*" in ALLOWED_HOSTS:
+        _tolak_vps("DJANGO_ALLOWED_HOSTS tidak boleh memuat wildcard '*'.")
+    if any(not asal.startswith("https://") for asal in CSRF_TRUSTED_ORIGINS):
+        _tolak_vps("CSRF_TRUSTED_ORIGINS hanya boleh berisi origin https:// (dengan skema).")
+    if not (SESSION_COOKIE_SECURE and CSRF_COOKIE_SECURE):
+        _tolak_vps("SESSION_COOKIE_SECURE dan CSRF_COOKIE_SECURE harus aktif (cookie kepemilikan browser ikut Secure).")
+
+    _db = DATABASES["default"]
+    if _db["ENGINE"] != "django.db.backends.postgresql":
+        _tolak_vps("Database harus PostgreSQL (DB_ENGINE=postgresql atau DATABASE_URL); SQLite tidak dipakai di VPS.")
+    _host_db = str(_db.get("HOST", "")).strip().lower()
+    if _host_db not in HOST_DB_LOKAL and not _host_db.startswith("/") and not env_bool("DJANGO_IZINKAN_DB_REMOTE"):
+        _tolak_vps(
+            "Host database bukan lokal. Aplikasi di VPS tidak boleh diarahkan ke database jauh (mis. Neon Production) "
+            "secara tidak sengaja; isi DJANGO_IZINKAN_DB_REMOTE=1 hanya bila itu memang disengaja dan disetujui."
+        )
+
+    if DOKUMEN_STORAGE != "filesystem":
+        _tolak_vps("DOKUMEN_STORAGE harus 'filesystem' di VPS (Vercel Blob Production tidak boleh disentuh aplikasi).")
+    if not os.environ.get("DJANGO_MEDIA_ROOT", "").strip():
+        _tolak_vps("DJANGO_MEDIA_ROOT wajib diisi (path absolut folder dokumen di luar folder kode).")
+    for _nama, _lokasi in (("DJANGO_MEDIA_ROOT", MEDIA_ROOT), ("DJANGO_STATIC_ROOT", STATIC_ROOT)):
+        if not _lokasi.is_absolute():
+            _tolak_vps(f"{_nama} harus path absolut.")
+    if MEDIA_ROOT.resolve().is_relative_to(BASE_DIR.resolve()):
+        _tolak_vps("DJANGO_MEDIA_ROOT tidak boleh berada di dalam folder kode (dokumen bisa tertimpa saat kode diperbarui).")

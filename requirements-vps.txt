@@ -1,0 +1,7 @@
+# Dependensi server VPS (Linux, Python 3.12): seluruh requirements.txt + server WSGI Gunicorn.
+# Dipisah dari requirements.txt agar build Vercel (jika suatu hari diaktifkan lagi) tidak menarik paket yang hanya untuk VPS.
+# Pasang: /opt/plkk/venv/bin/pip install -r requirements-vps.txt
+-r requirements.txt
+
+# Gunicorn 26.2.0 (rilis 2026-08-24, sudah >2 bulan). Jangan naik ke 27.x tanpa uji ulang (27.0.0 rilis 2026-11-10).
+gunicorn==26.2.0          # server WSGI (deploy/vps/gunicorn.conf.py), dijalankan systemd di belakang Nginx

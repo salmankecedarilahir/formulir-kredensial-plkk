@@ -1,0 +1,22 @@
+# /etc/systemd/system/plkk-backup.service  --  backup PostgreSQL + dokumen PLKK (dijalankan plkk-backup.timer)
+# Tidak diaktifkan otomatis. Aktifkan hanya setelah uji backup + restore berhasil (docs/DEPLOY-VPS.md, bagian Backup).
+# Skrip backup tidak pernah menghapus backup lama; pemangkasan dilakukan manual (docs/DEPLOY-VPS.md).
+
+[Unit]
+Description=Backup PostgreSQL dan dokumen Kredensial PLKK
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=plkk
+Group=plkk
+UMask=0077
+EnvironmentFile=-/etc/plkk/backup.env
+# Berurutan: database dulu, lalu dokumen (lihat catatan konsistensi di backup-dokumen.sh). Gagal satu = unit gagal.
+ExecStart=/opt/plkk/app/deploy/vps/scripts/backup-postgres.sh
+ExecStart=/opt/plkk/app/deploy/vps/scripts/backup-dokumen.sh
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/backups/plkk

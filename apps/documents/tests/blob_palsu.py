@@ -68,6 +68,13 @@ class KlienBlobPalsu:
             raise BlobNotFoundError()
         return SimpleNamespace(size=len(self.store.objek[url_or_path]), pathname=url_or_path)
 
+    def iter_objects(self, *, prefix=None, **kw):
+        """Daftar objek (hanya dipakai skrip migrasi ke VPS, apps.documents.migrasi_blob); dicatat sebagai operasi 'list'."""
+        self._catat("list", prefix=prefix)
+        for path in sorted(self.store.objek):
+            if prefix is None or path.startswith(prefix):
+                yield SimpleNamespace(pathname=path, size=len(self.store.objek[path]), url=f"https://store.private.blob.example/{path}")
+
     def delete(self, url_or_path, **kw):
         self._catat("delete", path=url_or_path)
         if url_or_path not in self.store.objek:

@@ -1,0 +1,65 @@
+# /etc/systemd/system/plkk.service  --  Kredensial PLKK (Gunicorn di belakang Nginx)
+#
+# Prasyarat (docs/DEPLOY-VPS.md): user sistem 'plkk' (tanpa shell/login), kode di /opt/plkk/app, virtualenv di /opt/plkk/venv,
+# /etc/plkk/plkk.env (0640 root:plkk), PostgreSQL lokal dengan role 'plkk'. Tidak diaktifkan otomatis oleh berkas ini.
+#
+# CATATAN SUMBER DAYA: VPS dipakai bersama aplikasi lain. MemoryHigh/MemoryMax di bawah adalah titik awal untuk VPS 4 GB;
+# sesuaikan setelah audit RAM (deploy/vps/scripts/audit-readonly.sh) dan pengukuran OCR (docs/DEPLOY-VPS.md).
+
+[Unit]
+Description=Kredensial PLKK (Gunicorn)
+Documentation=file:///opt/plkk/app/docs/DEPLOY-VPS.md
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=plkk
+# Grup yang dipakai worker Nginx pada VPS ini (www-data pada Debian/Ubuntu, nginx pada RHEL): audit-readonly.sh menampilkannya.
+# Socket /run/plkk/plkk.sock berpemilik plkk:<grup ini> dan mode 0770, sehingga hanya Nginx yang dapat tersambung.
+Group=www-data
+UMask=0007
+RuntimeDirectory=plkk
+RuntimeDirectoryMode=0750
+StateDirectory=plkk
+StateDirectoryMode=0700
+WorkingDirectory=/opt/plkk/app
+EnvironmentFile=/etc/plkk/plkk.env
+ExecStart=/opt/plkk/venv/bin/gunicorn --config /opt/plkk/app/deploy/vps/gunicorn.conf.py config.wsgi:application
+ExecReload=/bin/kill -s HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=40
+KillMode=mixed
+
+# Batas sumber daya agar aplikasi ini tidak mengganggu layanan lain di VPS.
+MemoryHigh=1200M
+MemoryMax=1500M
+TasksMax=256
+
+# Pengerasan (tidak mengubah layanan lain). Folder tulis hanya /var/lib/plkk (StateDirectory) dan /tmp privat.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+# Static hasil collectstatic ditulis saat pembaruan oleh pengguna deploy, bukan oleh service ini.
+ReadWritePaths=/var/lib/plkk
+
+[Install]
+WantedBy=multi-user.target
