@@ -165,24 +165,32 @@ class LintasBrowserTests(PemilikBase):
         self.a.cookies.clear()  # cookie dihapus / browser lain / mode penyamaran ditutup
         self.assertEqual(self.a.get(reverse("kredensial:detail", args=[draft_a.pk])).status_code, 404)
         self.assertEqual(list(self.dashboard(self.a).context["kredensial_terbaru"]), [])
-        # Draft tetap tersimpan, dan faskes + periode yang sama tidak dapat dibuat ulang (unik per periode).
+        # Draft lama tetap tersimpan; faskes + periode yang sama TETAP dapat diajukan ulang (pengajuan baru, bukan
+        # akses ke draft lama). Pengajuan baru memakai identitas browser baru, draft lama tetap milik identitas lama.
         r = self.buat(self.a, self.rs)
-        self.assertContains(r, "sudah ada")
-        self.assertContains(r, "dibuat dari browser lain")
-        self.assertNotContains(r, reverse("kredensial:detail", args=[draft_a.pk]))
-        self.assertEqual(Kredensial.objects.filter(faskes=self.rs).count(), 1)
-        # Draft berikutnya mendapat identitas baru (bukan identitas lama).
+        self.assertEqual(r.status_code, 302)
+        ulang = Kredensial.objects.get(faskes=self.rs, versi=2)
+        self.assertNotEqual(ulang.pemilik_browser, draft_a.pemilik_browser)
+        self.assertEqual(ulang.pemilik_browser, pemilik.hash_token(r.cookies[pemilik.NAMA_COOKIE].value))
+        self.assertEqual(Kredensial.objects.filter(faskes=self.rs).count(), 2)
+        self.assertEqual(self.a.get(reverse("kredensial:detail", args=[draft_a.pk])).status_code, 404)
+        self.assertEqual(self.a.get(reverse("kredensial:detail", args=[ulang.pk])).status_code, 200)
+        # Draft berikutnya memakai identitas browser yang baru itu (bukan identitas lama).
         r = self.buat(self.a, self.klinik)
         baru = Kredensial.objects.get(faskes=self.klinik)
         self.assertNotEqual(baru.pemilik_browser, draft_a.pemilik_browser)
-        self.assertEqual(baru.pemilik_browser, pemilik.hash_token(r.cookies[pemilik.NAMA_COOKIE].value))
+        self.assertEqual(baru.pemilik_browser, ulang.pemilik_browser)
 
-    def test_duplikat_milik_sendiri_tetap_bertautan(self):
+    def test_pengajuan_ulang_milik_sendiri_membuat_pengajuan_baru_dan_keduanya_terbuka(self):
         self.buat(self.a, self.rs)
         draft_a = Kredensial.objects.get(faskes=self.rs)
         r = self.buat(self.a, self.rs)
-        self.assertContains(r, reverse("kredensial:detail", args=[draft_a.pk]))
-        self.assertNotContains(r, "dibuat dari browser lain")
+        kedua = Kredensial.objects.get(faskes=self.rs, versi=2)
+        self.assertRedirects(r, reverse("kredensial:identitas", args=[kedua.pk]), fetch_redirect_response=False)
+        self.assertEqual(kedua.pemilik_browser, draft_a.pemilik_browser)
+        for k in (draft_a, kedua):
+            self.assertEqual(self.a.get(reverse("kredensial:detail", args=[k.pk])).status_code, 200)
+        self.assertEqual({k.pk for k in self.dashboard(self.a).context["kredensial_terbaru"]}, {draft_a.pk, kedua.pk})
 
     def test_cookie_diperpanjang_saat_membuat_draft_berikutnya_dengan_token_sama(self):
         token = self.buat(self.a, self.rs).cookies[pemilik.NAMA_COOKIE].value

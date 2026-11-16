@@ -121,8 +121,8 @@ class KlasifikasiBersamaanTests(TransactionTestCase):
         )
         log_awal = LogKlasifikasiFaskes.objects.get().pk
         jeda = Jeda("buat")
-        asli = kredensial_services._kredensial_terakhir  # dipanggil setelah baris faskes dikunci
-        with mock.patch.object(kredensial_services, "_kredensial_terakhir", jeda.fungsi(asli)):
+        asli = kredensial_services.nomor_pengajuan_berikutnya  # dipanggil setelah baris faskes dikunci
+        with mock.patch.object(kredensial_services, "nomor_pengajuan_berikutnya", jeda.fungsi(asli)):
             b = self.post("buat", self.dua, reverse("kredensial:baru"), {
                 "wilayah": self.faskes.wilayah_id, "kantor": self.kantor.pk, "faskes": self.faskes.pk,
                 "kode_faskes": "UJI-001", "periode": PERIODE_KREDENSIAL_BARU,

@@ -54,7 +54,7 @@
               <td data-label="Faskes"><a href="{% url 'kredensial:detail' k.pk %}">{{ k.nama_faskes_snapshot }}</a> <span class="badge">{{ k.get_jenis_formulir_display }}</span>{% if k.is_faskes_baru %} <span class="badge badge--faskes-baru">Faskes Baru / Belum Diverifikasi</span>{% endif %}</td>
               <td data-label="Kode">{{ k.kode_faskes_snapshot }}</td>
               <td data-label="Wilayah">{{ k.wilayah_snapshot }}</td>
-              <td data-label="Periode">{{ k.periode }}{% if k.versi > 1 %} <span class="muted">v{{ k.versi }}</span>{% endif %}</td>
+              <td data-label="Periode">{{ k.periode }}{% if k.versi > 1 %} <span class="muted">pengajuan ke-{{ k.versi }}</span>{% endif %} <span class="muted mono">#{{ k.pk }}</span></td>
               <td data-label="Status"><span class="badge badge--{{ k.status|lower }}">{{ k.get_status_display }}</span></td>
               <td data-label="Dibuat">{{ k.created_at|date:"d M Y H:i" }}</td>
               <td data-label="Aksi">{% if k.bisa_dihapus %}<a class="btn btn--danger btn--sm" href="{% url 'kredensial:hapus' k.pk %}" aria-label="Hapus draft {{ k.nama_faskes_snapshot }} periode {{ k.periode }}">Hapus Draft</a>{% endif %}</td>

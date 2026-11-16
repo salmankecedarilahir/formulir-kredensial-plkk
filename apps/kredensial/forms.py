@@ -1,5 +1,4 @@
 from django import forms
-from django.core.exceptions import ValidationError
 from django.forms.models import ModelChoiceIterator
 from django.urls import reverse
 
@@ -16,7 +15,6 @@ from .models import (
     IdentitasPLKK,
     JawabanLegalitas,
     JenisRumahSakit,
-    Kredensial,
     StatusKepemilikan,
 )
 
@@ -149,9 +147,6 @@ class KredensialBaruForm(forms.Form):
     )
     kode_peringatan = forms.CharField(required=False, widget=forms.HiddenInput)
 
-    # Diisi bila faskes + periode sudah memiliki kredensial (untuk tautan di template).
-    kredensial_ada = None
-
     def __init__(self, *args, boleh_klasifikasi=False, **kwargs):
         super().__init__(*args, **kwargs)
         self._submitted_periode = None
@@ -226,15 +221,8 @@ class KredensialBaruForm(forms.Form):
                 self.add_error("faskes", alasan)
                 return cleaned
 
-        if faskes and periode:
-            ada = Kredensial.objects.filter(faskes=faskes, periode=periode).order_by("-versi").first()
-            if ada is not None:
-                self.kredensial_ada = ada
-                raise ValidationError(
-                    f"Kredensial untuk faskes ini pada periode {periode} sudah ada (versi {ada.versi}). "
-                    "Pembuatan revisi belum tersedia pada tahap ini.",
-                    code="sudah_ada",
-                )
+        # Faskes + periode yang sudah memiliki pengajuan TIDAK ditolak: services membuat pengajuan baru bernomor
+        # berikutnya. Pengajuan lain tidak dibaca di sini (tidak ada tautan/ID/pemilik yang dibocorkan).
         return cleaned
 
     @property
@@ -246,7 +234,8 @@ class KredensialBaruForm(forms.Form):
         """ALUR B. Nama dirapikan; jenis dan formulir wajib dan harus dari daftar; Formulir Pratama hanya bila tersedia.
         Kode faskes tidak dibaca (tidak ada isian kode untuk faskes baru); nilai yang tetap terkirim diabaikan.
 
-        Faskes baru + periode yang sudah memiliki kredensial ditolak (tautan ke yang ada). Kombinasi tidak lazim dan nama
+        Faskes baru + periode yang sudah memiliki pengajuan TIDAK ditolak (pengajuan baru bernomor berikutnya, dibuat
+        services; pengajuan lain tidak dibaca di sini). Kombinasi tidak lazim dan nama
         yang mirip faskes lain pada Kanwil yang sama hanya lolos bila dikonfirmasi untuk PERINGATAN YANG SAMA
         (`kode_peringatan`); peringatan yang berubah (nama/jenis/formulir/kantor diganti) wajib dikonfirmasi ulang.
         Aturan nama/jenis/formulir diperiksa sekali lagi oleh services.buat_kredensial_faskes_baru.
@@ -267,15 +256,6 @@ class KredensialBaruForm(forms.Form):
 
         entri = faskes_baru.entri_untuk(kantor, nama)
         self.entri_faskes_baru = entri
-        if entri is not None:
-            ada = Kredensial.objects.filter(faskes=entri, periode=periode).order_by("-versi").first()
-            if ada is not None:
-                self.kredensial_ada = ada
-                raise ValidationError(
-                    f"Kredensial untuk faskes baru ini pada periode {periode} sudah ada (versi {ada.versi}). "
-                    "Pembuatan revisi belum tersedia pada tahap ini.",
-                    code="sudah_ada",
-                )
 
         peringatan = []
         if faskes_baru.kombinasi_tidak_lazim(jenis, formulir):
