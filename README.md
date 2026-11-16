@@ -122,7 +122,9 @@ Dashboard → Buat Kredensial Baru → pilih Wilayah → pilih Faskes → Kode F
   Lanjutkan pengisian Aspek Legalitas."). Status tidak pernah `COMPLETED` dari alur ini.
 - Nama faskes pada Identitas PLKK otomatis dari faskes yang dipilih dan tidak dapat diubah;
   Kode Faskes tampil di bagian atas halaman sebagai metadata kredensial.
-- Untuk faskes + periode yang sama, kredensial tidak dibuat dua kali (revisi/versi belum tersedia).
+- Faskes + periode yang sudah memiliki kredensial tetap dapat diajukan ulang: pengajuan baru adalah draft kosong
+  terpisah ber-ID sendiri dengan nomor urut "pengajuan ke-N" (kolom `versi`); pengajuan lama tidak diubah dan tidak
+  dapat dibuka browser lain. Hal yang sama berlaku untuk PLKB (Kantor Cabang + nama + periode).
 - Langkah Review tersedia sejak Tahap 7 ("Siap dinilai" / "Belum siap dinilai").
   Langkah yang lengkap diberi tanda ✓.
 
