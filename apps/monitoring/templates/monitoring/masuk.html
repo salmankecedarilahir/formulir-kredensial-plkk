@@ -1,0 +1,28 @@
+{% extends "monitoring/base_monitoring.html" %}
+{% block title %}Masuk{% endblock %}
+
+{% block content %}
+<section class="card form-card masuk-card">
+  <h1>Masuk</h1>
+  <p class="muted">Halaman ini khusus administrator monitoring.</p>
+
+  {% if pesan_tolak %}
+    <div class="alert alert--error" role="alert">{{ pesan_tolak }}</div>
+  {% endif %}
+
+  <form method="post" action="{% url 'monitoring:masuk' %}" autocomplete="off">
+    {% csrf_token %}
+    <div class="field">
+      <label for="{{ form.username.id_for_label }}">Username</label>
+      {{ form.username }}
+    </div>
+    <div class="field">
+      <label for="{{ form.password.id_for_label }}">Password</label>
+      {{ form.password }}
+    </div>
+    <div class="form-actions">
+      <button class="btn btn--primary btn--block" type="submit">Masuk</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

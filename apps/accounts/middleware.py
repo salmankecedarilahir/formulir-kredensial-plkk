@@ -33,4 +33,11 @@ class LoginDiperlukanMiddleware:
 
     @staticmethod
     def _dikecualikan(path):
-        return path.startswith(reverse("accounts:masuk").removesuffix("masuk/")) or path.startswith("/" + settings.STATIC_URL.lstrip("/"))
+        return (
+            path.startswith(reverse("accounts:masuk").removesuffix("masuk/"))
+            or path.startswith("/" + settings.STATIC_URL.lstrip("/"))
+            # Dashboard monitoring memakai login dan izin sendiri (apps.monitoring.akses); tanpa pengecualian ini halaman masuknya
+            # ikut dialihkan ke login Google bila AUTH_WAJIB aktif. Setiap view di bawah awalan ini WAJIB dilindungi
+            # (dijaga test_keamanan.py).
+            or path.startswith("/" + settings.MONITORING_URL_PREFIKS + "/")
+        )
