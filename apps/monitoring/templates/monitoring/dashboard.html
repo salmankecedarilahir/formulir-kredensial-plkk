@@ -1,0 +1,153 @@
+{% extends "monitoring/base_monitoring.html" %}
+{% block title %}Dashboard{% endblock %}
+
+{% block akun %}
+  <form class="nav__akun" method="post" action="{% url 'monitoring:keluar' %}">{% csrf_token %}
+    <button class="btn btn--ghost btn--sm btn--keluar" type="submit">Keluar</button>
+  </form>
+{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Monitoring Nasional</h1>
+    <p class="muted">Hanya-baca. Dihitung langsung dari database pada {{ waktu|date:"d M Y H:i" }} WIB.
+      {% if ada_filter %}Angka di bawah mengikuti filter yang dipilih.{% else %}Semua pengajuan, termasuk pengajuan ulang.{% endif %}</p>
+  </div>
+</div>
+
+<section class="stats" aria-label="Ringkasan">
+  <div class="card stat">
+    <span class="stat__label">Faskes unik (RS, Pratama, Faskes Baru)</span>
+    <span class="stat__value">{{ statistik.faskes_unik }}</span>
+  </div>
+  <div class="card stat">
+    <span class="stat__label">PLKB unik (kantor cabang + nama)</span>
+    <span class="stat__value">{{ statistik.plkb_unik }}</span>
+  </div>
+  <div class="card stat">
+    <span class="stat__label">Total pengajuan</span>
+    <span class="stat__value">{{ statistik.total_pengajuan }}</span>
+  </div>
+  <div class="card stat">
+    <span class="stat__label">Di antaranya pengajuan ulang</span>
+    <span class="stat__value">{{ statistik.pengajuan_ulang }}</span>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Pengajuan per jenis</h2>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Jenis</th><th class="angka">Total pengajuan</th><th class="angka">Faskes unik</th><th class="angka">Pengajuan ulang</th></tr></thead>
+      <tbody>
+        {% for kode, label, angka in statistik.per_kategori %}
+          <tr>
+            <td>{{ label }}</td>
+            <td class="angka">{{ angka.pengajuan }}</td>
+            <td class="angka">{{ angka.unik }}</td>
+            <td class="angka">{{ angka.ulang }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted catatan">Faskes unik dihitung per faskes, bukan per pengajuan: satu faskes dengan lima pengajuan dihitung satu. Satu faskes dapat
+    muncul di lebih dari satu jenis (mis. klasifikasi berubah), sehingga angka unik per jenis tidak dijumlahkan menjadi angka unik keseluruhan.
+    Faskes Baru = faskes yang diketik pengguna karena tidak ada di daftar master (formulirnya RS atau Pratama).</p>
+</section>
+
+<section class="card">
+  <h2>Status pengajuan</h2>
+  <ul class="status-list">
+    {% for kode, label, jumlah in statistik.per_status %}
+      <li><span>{{ label }}</span><strong>{{ jumlah }}</strong></li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="card">
+  <h2>Daftar pengajuan</h2>
+  <form method="get" action="{% url 'monitoring:dashboard' %}" class="filter" role="search">
+    <div class="filter-grid">
+      <div class="field field--cari">
+        <label for="{{ form.q.id_for_label }}">{{ form.q.label }}</label>
+        {{ form.q }}
+      </div>
+      <div class="field">
+        <label for="{{ form.wilayah.id_for_label }}">{{ form.wilayah.label }}</label>
+        {{ form.wilayah }}
+      </div>
+      <div class="field">
+        <label for="{{ form.kantor.id_for_label }}">{{ form.kantor.label }}</label>
+        {{ form.kantor }}
+      </div>
+      <div class="field">
+        <label for="{{ form.jenis.id_for_label }}">{{ form.jenis.label }}</label>
+        {{ form.jenis }}
+      </div>
+      <div class="field">
+        <label for="{{ form.periode.id_for_label }}">{{ form.periode.label }}</label>
+        {{ form.periode }}
+      </div>
+      <div class="field">
+        <label for="{{ form.status.id_for_label }}">{{ form.status.label }}</label>
+        {{ form.status }}
+      </div>
+    </div>
+    {% if filter_tidak_valid %}
+      <div class="alert alert--warning" role="alert">
+        Sebagian filter tidak valid dan diabaikan:
+        {% for nama, galat in form.errors.items %}{% for pesan in galat %}{{ pesan }} {% endfor %}{% endfor %}
+      </div>
+    {% endif %}
+    <div class="form-actions form-actions--kiri">
+      <button class="btn btn--primary" type="submit">Terapkan</button>
+      <a class="btn btn--ghost" href="{% url 'monitoring:dashboard' %}">Reset</a>
+    </div>
+  </form>
+
+  <p class="muted hasil-info">
+    {% if page.paginator.count %}Menampilkan {{ page.start_index }}–{{ page.end_index }} dari {{ page.paginator.count }} pengajuan.
+    {% else %}Tidak ada pengajuan yang cocok.{% endif %}
+    Kolom "Terakhir disimpan" = perubahan terakhir pada isian formulir pengajuan itu.
+  </p>
+
+  {% if baris %}
+    <div class="table-wrap">
+      <table class="table table--stack">
+        <thead>
+          <tr>
+            <th>Nama faskes</th><th>Wilayah</th><th>Kantor cabang</th><th>Jenis</th><th>Periode</th><th>Pengajuan</th>
+            <th>Status</th><th>Dibuat</th><th>Terakhir disimpan</th><th>ID</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for b in baris %}
+            <tr>
+              <td data-label="Nama faskes">{{ b.m_nama }}{% if b.m_kode %}<br><span class="muted mono kecil">{{ b.m_kode }}</span>{% endif %}</td>
+              <td data-label="Wilayah">{{ b.m_wilayah }}</td>
+              <td data-label="Kantor cabang">{{ b.m_kantor|default:"-" }}</td>
+              <td data-label="Jenis"><span class="badge{% if b.m_kategori == 'FASKES_BARU' %} badge--faskes-baru{% endif %}">{{ b.kategori_label }}</span><br><span class="muted kecil">{{ b.formulir_label }}</span></td>
+              <td data-label="Periode">{{ b.m_periode }}</td>
+              <td data-label="Pengajuan">ke-{{ b.m_nomor }}{% if b.ulang %} <span class="badge badge--ulang">ulang</span>{% endif %}</td>
+              <td data-label="Status"><span class="badge badge--{{ b.m_status|lower }}">{{ b.status_label }}</span></td>
+              <td data-label="Dibuat">{{ b.m_dibuat|date:"d M Y H:i" }}</td>
+              <td data-label="Terakhir disimpan">{{ b.terakhir_disimpan|date:"d M Y H:i" }}</td>
+              <td data-label="ID" class="mono kecil">{{ b.id_tampil }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if page.paginator.num_pages > 1 %}
+      <nav class="pagination" aria-label="Halaman daftar pengajuan">
+        {% if page.has_previous %}<a class="btn btn--ghost btn--sm" href="?{% if query_tanpa_halaman %}{{ query_tanpa_halaman }}&amp;{% endif %}halaman={{ page.previous_page_number }}">&laquo; Sebelumnya</a>{% endif %}
+        <span class="muted">Halaman {{ page.number }} dari {{ page.paginator.num_pages }}</span>
+        {% if page.has_next %}<a class="btn btn--ghost btn--sm" href="?{% if query_tanpa_halaman %}{{ query_tanpa_halaman }}&amp;{% endif %}halaman={{ page.next_page_number }}">Berikutnya &raquo;</a>{% endif %}
+      </nav>
+    {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

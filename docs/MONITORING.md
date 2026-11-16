@@ -1,0 +1,105 @@
+# Dashboard Monitoring Nasional
+
+Halaman **hanya-baca** untuk administrator: rekap seluruh pengajuan Kredensial PLKK (RS, Pratama, Faskes Baru, PLKB) dari semua kantor
+cabang. Alamat: `/bpjstkoklokem/` (ubah lewat `MONITORING_URL_PREFIKS`). Tidak ada tautan ke halaman ini dari menu, halaman utama, atau
+mana pun; tidak ada `robots.txt`/sitemap.
+
+> **URL tersembunyi bukan pengaman.** Yang melindungi data adalah **login khusus + izin eksplisit** di bawah. Mengetahui alamatnya tidak
+> memberi akses apa pun.
+
+## Yang ditampilkan dan tidak
+
+| Ditampilkan | Tidak pernah ditampilkan |
+|---|---|
+| Faskes unik, PLKB unik, total pengajuan, pengajuan ulang; rincian per jenis dan status | email, telepon, NPWP, nama pemilik/pimpinan, alamat |
+| Per pengajuan: nama faskes, kode, wilayah, kantor cabang, jenis formulir, periode, nomor pengajuan, status, dibuat, terakhir disimpan, ID | isi/berkas dokumen, PDF, ekspor, jawaban formulir, skor |
+| Filter wilayah, kantor cabang, jenis, periode, status; pencarian nama/kode/kantor; 50 baris per halaman | tautan ke halaman kredensial, unduhan, atau UUID PLKB penuh (hanya 8 karakter awal) |
+
+Pencarian hanya menjangkau nama faskes, kode, dan nama kantor. Wilayah demo fiktif (`seed_demo`) tidak dihitung, sama seperti dashboard utama.
+
+### Definisi angka
+
+- **Total pengajuan** = jumlah baris (pengajuan ulang ikut dihitung). **Pengajuan ulang** = pengajuan bernomor > 1.
+- **Faskes unik** = `COUNT(DISTINCT faskes)` pada RS/Pratama/Faskes Baru: satu faskes dengan 5 pengajuan dihitung 1.
+- **PLKB unik** = `COUNT(DISTINCT kantor cabang + nama PLKB)`; PLKB bukan Faskes dan aturan duplikatnya sama dengan aturan pembuatan PLKB.
+- Rincian per jenis saling lepas (**Faskes Baru** = faskes yang diketik pengguna karena tidak ada di master, apa pun formulirnya); jumlah
+  pengajuan per jenis = total pengajuan. Angka unik per jenis **tidak** dijumlahkan menjadi angka unik keseluruhan.
+- **Status** dibaca dari field aktual: `Kredensial.status`; untuk PLKB dihitung sama dengan `KredensialPLKB.status` (selesai → Siap export,
+  sudah disimpan → Sedang diisi, selain itu Draft).
+- **Terakhir disimpan** = perubahan terbaru pada baris pengajuan *atau* bagian isiannya (identitas, legalitas, SDM, sarpras, aspek lainnya,
+  formulir Pratama). Tidak membaca isi isiannya.
+
+## Desain autentikasi
+
+- Akun Django biasa, **terpisah** dari cookie `plkk_pemilik` dan dari login Google (`AUTH_WAJIB`); tidak mengubah kantor cabang: mereka tetap
+  tanpa login.
+- Hanya akun **aktif** dengan izin `monitoring.akses_monitoring` yang diberikan **secara eksplisit** (langsung atau lewat grup).
+  **Superuser tanpa pemberian eksplisit pun ditolak.** Izin dicek pada setiap request: akun yang dinonaktifkan atau dicabut izinnya
+  kehilangan akses seketika, dan mengganti sandi mengakhiri semua sesi lama.
+- Satu pesan untuk semua kegagalan masuk ("Username atau password salah."): tidak membedakan akun tidak ada, sandi salah, atau tanpa izin.
+- Sesi Django: cookie `HttpOnly`, `Secure` (di luar DEBUG), `SameSite=Lax`, **berakhir saat browser ditutup**, setelah **30 menit** tanpa
+  aktivitas (`MONITORING_IDLE_MENIT`), dan paling lama **8 jam** sejak masuk (`MONITORING_SESI_MAKS_JAM`). Kunci sesi diputar saat masuk.
+- Keluar: `POST` + CSRF; sesi dihapus di server (cookie lama yang disalin tidak berlaku lagi).
+- Formulir masuk: CSRF, tanpa parameter `next` (tidak ada pengalihan terbuka), sandi tidak pernah di URL, di-render ulang, atau di
+  laporan galat (`sensitive_post_parameters`); tidak memakai `localStorage`.
+- **Pembatas percobaan:** maksimal 5 kali gagal per klien per 15 menit (tabel `monitoring_percobaanloginmonitoring`, lintas instance);
+  setelah itu sandi benar pun ditolak (HTTP 429) sampai jendela berakhir. Yang disimpan hanya HMAC alamat klien + waktu, tanpa username/sandi.
+  Bila tabelnya belum ada, masuk **gagal tertutup** (503). Alamat klien memakai `apps.kredensial.pin.kunci_klien`, sehingga aturan IP VPS
+  (`DJANGO_IP_KLIEN_HEADER`/`X-Real-IP`) ikut berlaku otomatis.
+- Semua respons: `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow, noarchive`, `Vary: Cookie`.
+- Log hanya memuat ID akun dan sidik klien, **tidak pernah** username atau sandi yang diketik.
+
+## Menyiapkan akun (provisioning)
+
+Tidak ada akun dan tidak ada sandi di kode atau Git. Akun dibuat **sekali, oleh pemilik**, dengan perintah:
+
+```powershell
+# Dari folder proyek, dengan DATABASE_URL (koneksi direct) tujuan terpasang di PROSES itu saja.
+# Sandi acak 192-bit ditulis ke berkas BARU di luar folder proyek (perintah menolak path di dalam repo atau berkas yang sudah ada).
+python manage.py siapkan_akun_monitoring --berkas-sandi C:\Rahasia\sandi-monitoring.txt
+```
+
+Akun dibuat dengan username `plkkmonitor` (ubah lewat `--username`), aktif, bukan staff, bukan superuser, hanya berizin monitoring. Sandi
+disimpan **hanya sebagai hash PBKDF2 standar Django**; sandi tidak dicetak ke layar, log, atau riwayat shell.
+
+Penyerahan sandi yang aman:
+
+1. Simpan folder tujuan di drive terenkripsi yang hanya dapat dibaca akun Anda (di Windows izin `0600` tidak berlaku; di Linux berkas dibuat `0600`).
+2. Buka berkas, salin sandi **langsung ke pengelola sandi**, lalu **hapus berkas**. Jangan mengirim sandi lewat chat/email/tangkapan layar.
+3. **Sandi tidak dapat dipulihkan** dari database (hanya hash). Bila hilang, buat yang baru dengan `--reset-sandi`.
+
+| Perintah | Fungsi |
+|---|---|
+| `--cek` | Status akun (aktif, izin) tanpa mengubah apa pun dan tanpa menampilkan sandi/hash |
+| `--reset-sandi --berkas-sandi PATH` | Ganti sandi akun yang sudah ada, aktifkan kembali, akhiri semua sesi lama |
+| `--sandi-dari-env NAMA_VARIABEL` | Pakai sandi buatan sendiri dari variabel lingkungan (tidak dicetak). Minimal 16 karakter, lolos validator proyek, tidak memuat username atau kata tebakan umum (`password`, `sandi`, `admin`, `plkk`, `bpjs`, ...), minimal 3 jenis karakter kecuali frasa ≥ 24 karakter |
+| `--nonaktifkan` | Tutup akses (sesi yang terbuka tidak berlaku lagi pada request berikutnya) |
+
+Menjalankan perintah pada akun yang sudah ada **tidak mengubah sandi** tanpa `--reset-sandi`. Akun staff/superuser tidak pernah dipakai ulang.
+
+## Rilis ke Production (belum dilakukan)
+
+- **Migrasi `monitoring.0001_initial`**: aditif (satu tabel kecil `monitoring_percobaanloginmonitoring` + indeks; model izin tidak memiliki
+  tabel). `migrate` juga menambah baris `auth_permission`/`django_content_type` untuk izin baru. Tidak mengubah/menghapus data lama.
+  Jalankan **sebelum** kode dirilis (prosedur sama dengan `plkb.0002`: titik pemulihan Neon + backup, `migrate --plan` hanya berisi
+  `monitoring.0001`, koneksi direct). Kode lama tetap kompatibel dengan skema baru.
+- Tanpa migrasi, halaman masuk menjawab 503 dan tidak ada yang bisa masuk (gagal tertutup); halaman publik tidak terpengaruh.
+- Buat akun **setelah** migrasi dan deploy, dengan perintah di atas.
+- Rollback: kembalikan kode (Instant Rollback); jangan membalik migrasi (tabelnya tidak berbahaya). Menonaktifkan akses cepat: `--nonaktifkan`.
+- Variabel opsional: `MONITORING_URL_PREFIKS` (default `bpjstkoklokem`; satu segmen, huruf/angka/`-`/`_`), `MONITORING_IDLE_MENIT`, `MONITORING_SESI_MAKS_JAM`.
+
+## Batasan yang diketahui
+
+- **Satu akun bersama**: jejak "siapa yang melihat" tidak dapat dibedakan per orang, dan tidak ada 2FA. Untuk jangka panjang: akun per orang
+  (atau login Google domain BPJS dengan daftar izin) + 2FA. Tidak dikerjakan di sini agar tidak mengubah autentikasi besar-besaran.
+- Dashboard menampilkan nama faskes dan kantor cabang (data organisasi, bukan data pribadi). Jangan menambah kolom/ekspor yang memuat data
+  pribadi tanpa mekanisme otorisasi tambahan.
+- Tidak ada API JSON: satu-satunya endpoint data adalah halaman dashboard (lebih sedikit permukaan serangan).
+
+## Pengujian
+
+```powershell
+python manage.py test apps.monitoring    # keamanan (41), dashboard (27), provisioning akun (24)
+```
+
+`test_keamanan.py` menelusuri **setiap** pola URL di bawah awalan monitoring: view baru yang lupa dilindungi akan menggagalkan test.

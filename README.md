@@ -534,6 +534,7 @@ templates/
   official/             template PDF resmi (immutable)
 static/                 CSS & JS
 docs/ARSITEKTUR.md      rancangan arsitektur & keputusan terbuka
+docs/MONITORING.md      dashboard monitoring nasional (URL tersembunyi, login khusus, cara menyiapkan akun)
 ```
 
 ## 8. Database & deployment

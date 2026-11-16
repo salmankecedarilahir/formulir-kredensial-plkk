@@ -1,0 +1,33 @@
+{% load static %}<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <title>{% block title %}Monitoring{% endblock %} | Monitoring Kredensial PLKK</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="stylesheet" href="{% static 'css/monitoring.css' %}">
+</head>
+<body>
+  {# Halaman mandiri: sengaja TIDAK memakai base.html agar tidak memuat menu/tautan situs publik dan sebaliknya. #}
+  <header class="topbar">
+    <div class="container topbar__inner">
+      <span class="brand">
+        <img class="brand__logo" src="{% static 'images/bpjs-ketenagakerjaan-logo.webp' %}" alt="BPJS Ketenagakerjaan" width="1280" height="297">
+        <span class="brand__text">Monitoring Kredensial PLKK <span>Nasional</span></span>
+      </span>
+      <span class="nav"></span>
+      {% block akun %}{% endblock %}
+    </div>
+  </header>
+
+  <main class="container main">
+    {% for message in messages %}
+      <div class="alert alert--{{ message.tags|default:'info' }}" role="status">{{ message }}</div>
+    {% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

@@ -8,6 +8,7 @@ PostgreSQL / server tidak memerlukan perubahan kode.
 """
 
 import os
+import re
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -93,6 +94,7 @@ INSTALLED_APPS = [
     "apps.sarpras",
     "apps.aspek_lainnya",
     "apps.export_pdf",
+    "apps.monitoring",
 ]
 
 MIDDLEWARE = [
@@ -169,6 +171,16 @@ SESSION_EXPIRE_AT_BROWSER_CLOSE = env_bool("SESSION_EXPIRE_AT_BROWSER_CLOSE", de
 SESSION_COOKIE_AGE = int(os.environ.get("SESSION_MAKS_JAM", "8")) * 3600
 if AUTH_WAJIB and not (GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET and AUTH_DOMAIN_DIIZINKAN):
     raise ImproperlyConfigured("AUTH_WAJIB=True memerlukan GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, dan AUTH_DOMAIN_DIIZINKAN.")
+
+# Dashboard monitoring nasional (apps.monitoring): URL tersembunyi + login dan izin tersendiri (BUKAN cookie plkk_pemilik, BUKAN
+# login Google; tidak mengubah AUTH_WAJIB). URL tersembunyi hanya mengurangi sorotan, BUKAN pengaman: yang melindungi data adalah
+# login + izin `monitoring.akses_monitoring` yang diberikan eksplisit. Akun dibuat dengan `manage.py siapkan_akun_monitoring`.
+MONITORING_URL_PREFIKS = os.environ.get("MONITORING_URL_PREFIKS", "bpjstkoklokem").strip().strip("/")
+if not re.fullmatch(r"[A-Za-z0-9_-]{3,60}", MONITORING_URL_PREFIKS):
+    raise ImproperlyConfigured("MONITORING_URL_PREFIKS hanya boleh huruf, angka, '-' atau '_' (3-60 karakter, satu segmen).")
+MONITORING_IDLE_MENIT = int(os.environ.get("MONITORING_IDLE_MENIT", "30"))  # sesi berakhir setelah sekian menit tanpa aktivitas
+MONITORING_SESI_MAKS_JAM = int(os.environ.get("MONITORING_SESI_MAKS_JAM", "8"))  # batas mutlak sejak masuk
+SESSION_COOKIE_SAMESITE = "Lax"  # Lax (bukan Strict): alur login Google (AUTH_WAJIB=True) kembali dari domain lain
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},

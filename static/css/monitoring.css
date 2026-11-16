@@ -1,0 +1,17 @@
+/* Dashboard monitoring nasional: melengkapi app.css (tanpa framework, tanpa JavaScript). */
+
+.masuk-card { max-width: 420px; margin: 2rem auto; }
+.btn--keluar { color: #fff; border-color: rgba(255, 255, 255, .6); }
+.btn--keluar:hover { background: rgba(255, 255, 255, .15); }
+
+.angka { text-align: right !important; font-variant-numeric: tabular-nums; }
+.catatan { font-size: .85rem; margin-top: .75rem; }
+.kecil { font-size: .8rem; }
+.hasil-info { margin: .5rem 0 1rem; font-size: .9rem; }
+
+.filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 1rem; }
+.filter-grid .field--cari { grid-column: 1 / -1; }
+.form-actions--kiri { justify-content: flex-start; margin-top: .25rem; }
+
+.badge--ulang { background: #e0f2fe; color: #075985; font-size: .72rem; }
+.pagination { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: 1rem; flex-wrap: wrap; }

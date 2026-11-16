@@ -6,6 +6,7 @@ documents:unduh dan export_pdf:unduh / export_pdf:unduh_ttd (tanpa login: aplika
 autentikasi) yang memeriksa kepemilikan kredensial (dan versi export).
 """
 
+from django.conf import settings
 from django.urls import include, path
 
 # /admin/ SENGAJA tidak dipasang: aplikasi demo tanpa halaman login apa pun. django.contrib.admin/auth tetap
@@ -13,6 +14,8 @@ from django.urls import include, path
 
 urlpatterns = [
     path("akun/", include("apps.accounts.urls")),
+    # Dashboard monitoring nasional (login + izin tersendiri; tidak ditautkan dari halaman mana pun).
+    path(f"{settings.MONITORING_URL_PREFIKS}/", include("apps.monitoring.urls")),
     path("faskes/", include("apps.faskes.urls")),
     path("plkb/", include("apps.plkb.urls")),
     path("kredensial/<int:pk>/pratama/", include("apps.pratama.urls")),
