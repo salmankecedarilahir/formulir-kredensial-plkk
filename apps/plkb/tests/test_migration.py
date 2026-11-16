@@ -7,6 +7,8 @@ from django.test import TransactionTestCase
 
 from apps.faskes.models import Faskes, KantorCabang, Wilayah
 from apps.kredensial.models import Kredensial
+from apps.plkb.models import KredensialPLKB
+from apps.plkb.validators import kunci_nama
 
 
 class AdditiveMigrationTests(TransactionTestCase):
@@ -40,4 +42,48 @@ class AdditiveMigrationTests(TransactionTestCase):
             self.assertIn("plkb_kredensialplkb", connection.introspection.table_names())
             self.assertEqual((Faskes.objects.count(), Kredensial.objects.count()), (1, 1))
         finally:
+            MigrationExecutor(connection).migrate(leaves)
+
+
+class NomorPengajuanMigrationTests(TransactionTestCase):
+    """0002_nomor_pengajuan pada data PLKB sintetis bentuk lama: tidak ada baris hilang/berubah; semua bernomor 1."""
+
+    def test_existing_rows_kept_numbered_1_and_old_style_insert_still_valid(self):
+        executor = MigrationExecutor(connection)
+        leaves = executor.loader.graph.leaf_nodes()
+        try:
+            executor.migrate([("plkb", "0001_initial")])
+            lama = MigrationExecutor(connection).loader.project_state([("plkb", "0001_initial")]).apps
+            Lama = lama.get_model("plkb", "KredensialPLKB")
+            WilayahLama, KantorLama = lama.get_model("faskes", "Wilayah"), lama.get_model("faskes", "KantorCabang")
+            wilayah = WilayahLama.objects.create(nama="KANWIL MIGRASI SINTETIS")
+            kantor = KantorLama.objects.create(wilayah=wilayah, nama="KANTOR MIGRASI SINTETIS")
+            for i in range(3):
+                Lama.objects.create(wilayah=wilayah, kantor=kantor, nama=f"PLKB Lama {i}", nama_kunci=kunci_nama(f"PLKB Lama {i}"),
+                                    wilayah_snapshot=wilayah.nama, kantor_snapshot=kantor.nama, periode=2027,
+                                    jawaban={"x": i}, identitas={"alamat": f"Alamat {i}"}, revisi=i)
+
+            def rows():
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT id, nama, nama_kunci, periode, jawaban, identitas, revisi, pemilik_browser "
+                                   "FROM plkb_kredensialplkb ORDER BY nama")
+                    return [tuple(str(v) for v in r) for r in cursor.fetchall()]
+
+            before = rows()
+            MigrationExecutor(connection).migrate([("plkb", "0002_nomor_pengajuan")])
+            self.assertEqual(rows(), before)
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT nomor_pengajuan, count(*) FROM plkb_kredensialplkb GROUP BY nomor_pengajuan")
+                self.assertEqual(cursor.fetchall(), [(1, 3)])
+            # Kode versi lama (tanpa kolom baru) masih dapat INSERT: kolom diisi DEFAULT 1 oleh database.
+            Lama.objects.create(wilayah=wilayah, kantor=kantor, nama="PLKB Kode Lama", nama_kunci=kunci_nama("PLKB Kode Lama"),
+                                wilayah_snapshot=wilayah.nama, kantor_snapshot=kantor.nama, periode=2027)
+            self.assertEqual(KredensialPLKB.objects.get(nama="PLKB Kode Lama").nomor_pengajuan, 1)
+            # Kunci yang sama dengan nomor berikutnya kini sah.
+            KredensialPLKB.objects.create(wilayah_id=wilayah.pk, kantor_id=kantor.pk, nama="PLKB Lama 0",
+                                          wilayah_snapshot=wilayah.nama, kantor_snapshot=kantor.nama, periode=2027,
+                                          nomor_pengajuan=2)
+            self.assertEqual(KredensialPLKB.objects.filter(nama_kunci=kunci_nama("PLKB Lama 0")).count(), 2)
+        finally:
+            KredensialPLKB.objects.all().delete()
             MigrationExecutor(connection).migrate(leaves)

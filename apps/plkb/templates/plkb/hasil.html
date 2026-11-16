@@ -14,7 +14,7 @@
 {% else %}<p>Nilai akhir belum tersedia.</p>{% endif %}
 <p class="note">Legalitas adalah prasyarat dan tidak memiliki bobot nilai.</p>
 </section>
-<section class="card"><h2>Identitas PLKB</h2><dl class="info plkb-info"><dt>Nama PLKB</dt><dd>{{ record.nama }}</dd><dt>Kanwil</dt><dd>{{ record.wilayah_snapshot }}</dd><dt>Kantor Cabang</dt><dd>{{ record.kantor_snapshot }}</dd><dt>Periode</dt><dd>{{ record.periode }}</dd>
+<section class="card"><h2>Identitas PLKB</h2><dl class="info plkb-info"><dt>Nama PLKB</dt><dd>{{ record.nama }}</dd><dt>Kanwil</dt><dd>{{ record.wilayah_snapshot }}</dd><dt>Kantor Cabang</dt><dd>{{ record.kantor_snapshot }}</dd><dt>Periode</dt><dd>{{ record.periode }}{% if record.nomor_pengajuan > 1 %} (pengajuan ke-{{ record.nomor_pengajuan }}){% endif %}</dd>
 {% for label, value in identitas %}<dt>{{ label }}</dt><dd>{{ value|default:"Belum diisi"|linebreaksbr }}</dd>{% endfor %}</dl></section>
 <section class="card"><h2>Identitas Pemilik</h2><dl class="info plkb-info">{% for label, value in pemilik %}<dt>{{ label }}</dt><dd>{{ value|default:"Belum diisi"|linebreaksbr }}</dd>{% endfor %}</dl></section>
 {% for title, rows in bagian %}<section class="card"><h2>{{ title }}</h2>

@@ -13,8 +13,18 @@ from .scoring import hitung
 from .validators import kunci_nama
 
 
-class DuplikatPLKB(Exception):
-    pass
+class NomorPengajuanBentrok(Exception):
+    """Nomor pengajuan bentrok berulang kali karena pengiriman bersamaan; tidak ada data yang dibuat."""
+
+
+PERCOBAAN_NOMOR_PENGAJUAN = 5
+
+
+def nomor_pengajuan_berikutnya(key):
+    """Nomor pengajuan berikutnya untuk Kantor Cabang + nama (dinormalisasi) + periode: terbesar + 1 (1 bila belum ada)."""
+    from django.db.models import Max
+
+    return (KredensialPLKB.objects.filter(**key).aggregate(m=Max("nomor_pengajuan"))["m"] or 0) + 1
 
 
 def aktif():
@@ -48,23 +58,26 @@ def buat(*, data, request):
     # Lock the existing office; never insert into Wilayah, KantorCabang, Faskes or Kredensial.
     kantor = KantorCabang.objects.select_for_update().get(
         pk=data["kantor"].pk, wilayah=data["wilayah"], wilayah__in=Wilayah.objects.pilihan())
+    # Kantor + nama + periode yang sudah memiliki pengajuan TIDAK ditolak: pengajuan baru (kosong, ber-ID sendiri, milik
+    # browser pembuatnya) mendapat nomor berikutnya. Pengajuan lain tidak dibaca isinya maupun diubah. Kunci Kantor
+    # Cabang di atas menyerialkan pembuatan bersamaan; constraint unik (+ nomor) adalah pengaman terakhir.
     key = dict(kantor=kantor, nama_kunci=kunci_nama(data["nama"]), periode=data["periode"])
-    if KredensialPLKB.objects.filter(**key).exists():
-        raise DuplikatPLKB
-    record = KredensialPLKB(wilayah=data["wilayah"], kantor=kantor, nama=data["nama"],
-                            nama_kunci=key["nama_kunci"], periode=data["periode"],
-                            wilayah_snapshot=data["wilayah"].nama, kantor_snapshot=kantor.nama,
-                            dibuat_oleh=aktor_untuk(request),
-                            pemilik_browser=pemilik.pastikan_pemilik(request) if pemilik.fitur_aktif() else None)
-    record.full_clean(validate_unique=False, validate_constraints=False)
-    try:
-        with transaction.atomic():
-            record.save()
-    except IntegrityError:
-        if KredensialPLKB.objects.filter(**key).exists():
-            raise DuplikatPLKB from None
-        raise
-    return record
+    pemilik_baru = pemilik.pastikan_pemilik(request) if pemilik.fitur_aktif() else None
+    for _ in range(PERCOBAAN_NOMOR_PENGAJUAN):
+        record = KredensialPLKB(wilayah=data["wilayah"], kantor=kantor, nama=data["nama"],
+                                nama_kunci=key["nama_kunci"], periode=data["periode"],
+                                nomor_pengajuan=nomor_pengajuan_berikutnya(key),
+                                wilayah_snapshot=data["wilayah"].nama, kantor_snapshot=kantor.nama,
+                                dibuat_oleh=aktor_untuk(request), pemilik_browser=pemilik_baru)
+        record.full_clean(validate_unique=False, validate_constraints=False)
+        try:
+            with transaction.atomic():
+                record.save()
+            return record
+        except IntegrityError:
+            if not KredensialPLKB.objects.filter(**key, nomor_pengajuan=record.nomor_pengajuan).exists():
+                raise
+    raise NomorPengajuanBentrok
 
 
 @transaction.atomic

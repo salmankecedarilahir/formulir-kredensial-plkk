@@ -10,6 +10,12 @@ from . import katalog, services
 from .forms import BuatPLKBForm, FormulirPLKBForm
 
 
+PESAN_PENGAJUAN_ULANG = (
+    "PLKB dengan nama dan Kantor Cabang ini sudah pernah diajukan pada periode {periode}. Draft ini adalah pengajuan "
+    "baru yang terpisah (pengajuan ke-{nomor}): isian dan nilai pengajuan sebelumnya tidak disalin dan tidak diubah."
+)
+
+
 class AktifMixin:
     def dispatch(self, request, *args, **kwargs):
         if not services.aktif():
@@ -27,12 +33,14 @@ class BuatView(AktifMixin, View):
         if form.is_valid():
             try:
                 record = services.buat(data=form.cleaned_data, request=request)
-            except services.DuplikatPLKB:
-                # Same response for owners and other browsers: no ID, identity, answers or private link.
-                form.add_error(None, "Draft PLKB dengan nama, Kantor Cabang, dan periode tersebut sudah tersedia. Periksa Kredensial Saya.")
+            except services.NomorPengajuanBentrok:
+                form.add_error(None, "Pengajuan PLKB sedang dibuat bersamaan untuk nama yang sama. Coba kirim ulang.")
             except (KantorCabang.DoesNotExist, ValidationError):
                 form.add_error(None, "Kanwil atau Kantor Cabang telah berubah. Muat ulang dan periksa kembali pilihan.")
             else:
+                if record.nomor_pengajuan > 1:
+                    # Informasi, bukan larangan: tanpa ID, isian, status, atau tautan pengajuan lain.
+                    messages.info(request, PESAN_PENGAJUAN_ULANG.format(periode=record.periode, nomor=record.nomor_pengajuan))
                 return redirect("plkb:formulir", pk=record.pk)
         return render(request, "plkb/baru.html", {"form": form})
 

@@ -36,16 +36,17 @@ class ConcurrencyTests(TransactionTestCase):
         with ThreadPoolExecutor(max_workers=2) as pool:
             return sorted(pool.map(worker, range(2)))
 
-    def test_racing_creation_makes_one_document_only(self):
-        # Create the shared audit actor first; the race here targets the PLKB uniqueness key.
+    def test_racing_creation_makes_two_numbered_submissions(self):
+        # Create the shared audit actor first; the race here targets the PLKB numbering under the office row lock.
         from apps.accounts.aktor import get_system_actor
         get_system_actor()
-        self.assertEqual(self.race(reverse("plkb:baru"), self.data), [200, 302])
-        self.assertEqual(KredensialPLKB.objects.count(), 1)
+        self.assertEqual(self.race(reverse("plkb:baru"), self.data), [302, 302])
+        self.assertEqual(sorted(KredensialPLKB.objects.values_list("nomor_pengajuan", flat=True)), [1, 2])
 
     def test_racing_edits_do_not_lose_updates(self):
         owner = Client()
         owner.post(reverse("plkb:baru"), self.data)
+        self.assertEqual(KredensialPLKB.objects.count(), 1)
         record = KredensialPLKB.objects.get()
         codes = self.race(reverse("plkb:formulir", args=[record.pk]),
                           {"revisi": 0, "aksi": "draft", "alamat": "Alamat race"}, owner.cookies)

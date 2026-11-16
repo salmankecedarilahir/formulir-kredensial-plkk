@@ -90,21 +90,40 @@ class CreationTests(PlkbBase):
                 self.assertTrue(r.context["form"].errors)
                 self.assertFalse(KredensialPLKB.objects.exists())
 
-    def test_duplicate_is_normalized_and_never_shares_other_browser_data(self):
+    def test_resubmission_is_normalized_new_record_and_never_shares_other_browser_data(self):
         record = self.draft()
-        for client in (self.client, Client()):
+        self.client.post(reverse("plkb:formulir", args=[record.pk]), {"revisi": 0, "aksi": "draft", "alamat": "Alamat milik A"})
+        record.refresh_from_db()
+        sebelum = KredensialPLKB.objects.filter(pk=record.pk).values().get()
+        other = Client()
+        for nomor, client in ((2, self.client), (3, other)):
             r = self.create(client=client, nama="  ｐｌｋｂ   LATIHAN sintetis  ")
-            self.assertEqual(r.status_code, 200)
-            self.assertTrue(r.context["form"].errors)
-            self.assertNotContains(r, str(record.pk))
-        self.assertEqual(KredensialPLKB.objects.count(), 1)
+            self.assertEqual(r.status_code, 302)
+            baru = KredensialPLKB.objects.get(nomor_pengajuan=nomor)
+            self.assertRedirects(r, reverse("plkb:formulir", args=[baru.pk]), fetch_redirect_response=False)
+            self.assertEqual((baru.nama_kunci, baru.periode, baru.revisi, baru.jawaban, baru.identitas),
+                             (record.nama_kunci, 2027, 0, {}, {}))
+            halaman = client.get(r.url)
+            self.assertContains(halaman, f"pengajuan ke-{nomor}")
+            self.assertNotContains(halaman, str(record.pk))
+            self.assertNotContains(halaman, "Alamat milik A")
+        self.assertEqual(KredensialPLKB.objects.filter(pk=record.pk).values().get(), sebelum)
+        # Browser lain tidak dapat membuka pengajuan A; A tidak dapat membuka milik browser lain.
+        lain = KredensialPLKB.objects.get(nomor_pengajuan=3)
+        for route in ("formulir", "hasil", "pdf"):
+            self.assertEqual(other.get(reverse(f"plkb:{route}", args=[record.pk])).status_code, 404)
+            self.assertEqual(self.client.get(reverse(f"plkb:{route}", args=[lain.pk])).status_code, 404)
         self.assertEqual(self.create(nama="PLKB Periode Berikutnya", periode=2028).status_code, 200)
         self.assertEqual(self.create(wilayah=self.other.pk, kantor=self.k_other.pk).status_code, 302)
+        self.assertEqual(KredensialPLKB.objects.get(kantor=self.k_other).nomor_pengajuan, 1)
 
-    def test_database_constraint_prevents_racing_duplicate(self):
+    def test_database_constraint_prevents_duplicate_number(self):
         record = self.draft()
         with self.assertRaises(IntegrityError), transaction.atomic():
-            KredensialPLKB.objects.create(wilayah=self.w, kantor=self.k, nama=record.nama,
+            KredensialPLKB.objects.create(wilayah=self.w, kantor=self.k, nama=record.nama, nomor_pengajuan=1,
+                                         periode=record.periode, wilayah_snapshot=self.w.nama, kantor_snapshot=self.k.nama)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            KredensialPLKB.objects.create(wilayah=self.w, kantor=self.k, nama=record.nama, nomor_pengajuan=0,
                                          periode=record.periode, wilayah_snapshot=self.w.nama, kantor_snapshot=self.k.nama)
 
     def test_csrf_and_methods(self):
