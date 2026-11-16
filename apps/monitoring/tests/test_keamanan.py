@@ -1,6 +1,7 @@
 """Keamanan dashboard monitoring: anonim, kredensial salah, tanpa izin, sesi, logout, CSRF, pembatas, log, header, pemisahan dari
 cookie plkk_pemilik dan dari login Google. Semua akun dan sandi fiktif."""
 
+import re
 import time
 from unittest import mock
 
@@ -396,3 +397,44 @@ class TersembunyiDanTerpisahTests(DataMonitoring, TestCase):
     def test_awalan_tersembunyi_sesuai_permintaan(self):
         self.assertEqual(reverse("monitoring:dashboard"), "/bpjstkoklokem/")
         self.assertEqual(reverse("monitoring:masuk"), "/bpjstkoklokem/masuk/")
+
+
+@override_settings(**PRODUCTION)
+class OriginBrowserTests(DataMonitoring, TestCase):
+    """Regresi: browser SUNGGUHAN mengirim header Origin pada POST form, sedangkan klien test biasa tidak.
+
+    Halaman monitoring pernah memasang <meta name="referrer" content="no-referrer">. Dengan kebijakan itu browser mengirim
+    "Origin: null" (dan tanpa Referer) pada POST same-origin, sehingga CSRF Django menjawab 403 "Sesi formulir kedaluwarsa" dan
+    login tidak pernah berhasil di browser, padahal semua test lain lulus. Dibuktikan di Edge headless (CDP), bukan hanya di sini.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.siapkan_data()
+        akun()
+
+    def test_halaman_monitoring_tidak_memasang_kebijakan_referrer_yang_membuat_origin_null(self):
+        halaman = [self.client.get(reverse("monitoring:masuk"))]
+        masuk(self.client)
+        halaman.append(self.client.get(reverse("monitoring:dashboard")))
+        for r in halaman:
+            self.assertNotContains(r, 'name="referrer"')
+            self.assertEqual(r["Referrer-Policy"], "same-origin")  # bawaan SecurityMiddleware: Origin tetap dikirim pada form same-origin
+
+    def _kirim_login(self, origin):
+        klien = Client(enforce_csrf_checks=True)
+        token = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', klien.get(reverse("monitoring:masuk")).content.decode()).group(1)
+        return klien, klien.post(reverse("monitoring:masuk"), {"csrfmiddlewaretoken": token, "username": USERNAME_MONITOR, "password": SANDI_UJI},
+                                 HTTP_ORIGIN=origin)
+
+    def test_login_dengan_origin_sama_seperti_browser_berhasil(self):
+        klien, r = self._kirim_login("http://testserver")
+        self.assertRedirects(r, reverse("monitoring:dashboard"), fetch_redirect_response=False)
+        self.assertEqual(klien.get(reverse("monitoring:dashboard")).status_code, 200)
+
+    def test_origin_null_dan_origin_asing_ditolak_csrf(self):
+        for origin in ("null", "https://contoh-jahat.example"):
+            with self.subTest(origin=origin):
+                klien, r = self._kirim_login(origin)
+                self.assertEqual(r.status_code, 403)
+                self.assertNotIn("_auth_user_id", klien.session)

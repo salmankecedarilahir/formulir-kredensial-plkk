@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow, noarchive">
-  <meta name="referrer" content="no-referrer">
+  {# JANGAN memasang <meta name="referrer" content="no-referrer"> di halaman berformulir: browser lalu mengirim "Origin: null" pada POST #}
+  {# same-origin dan CSRF Django menolak login (403 "Sesi formulir kedaluwarsa"). Kebijakan bawaan SecurityMiddleware (same-origin) cukup. #}
   <title>{% block title %}Monitoring{% endblock %} | Monitoring Kredensial PLKK</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
