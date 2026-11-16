@@ -75,12 +75,13 @@ class FaskesBaruBersamaanTests(TransactionTestCase):
             self.tunggu(a, b)
         return {nama: getattr(r, "status_code", r.__class__.__name__) for nama, r in self.hasil.items()}
 
-    def test_pengiriman_ganda_periode_sama_satu_draft(self):
+    def test_pengiriman_ganda_periode_sama_dua_pengajuan_satu_entri(self):
+        """Faskes baru yang sama, periode sama, bersamaan: satu entri faskes, dua pengajuan bernomor 1 dan 2 (tanpa galat)."""
         status = self.balapan(PERIODE_KREDENSIAL_BARU, PERIODE_KREDENSIAL_BARU)
-        self.assertEqual(status, {"a": 302, "b": 200}, status)
-        self.assertIn("sudah ada", self.hasil["b"].content.decode())
+        self.assertEqual(status, {"a": 302, "b": 302}, status)
         self.assertEqual(Faskes.objects.faskes_baru().count(), 1)
-        self.assertEqual(Kredensial.objects.count(), 1)
+        self.assertEqual(sorted(Kredensial.objects.values_list("versi", flat=True)), [1, 2])
+        self.assertEqual(Kredensial.objects.values("faskes_id").distinct().count(), 1)
 
     def test_periode_berbeda_bersamaan_memakai_satu_entri(self):
         """Dua periode berbeda, faskes baru yang sama, bersamaan: satu entri faskes, dua kredensial (lewat layanan, bukan form)."""

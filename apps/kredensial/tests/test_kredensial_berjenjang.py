@@ -146,12 +146,11 @@ class RegresiKredensialLamaTests(BerjenjangBase):
                 self.assertEqual(self.client.get(reverse(nama, args=[kredensial.pk])).status_code, 200)
         self.assertEqual((kredensial.kode_faskes_snapshot, kredensial.nama_faskes_snapshot), ("LAMA-1", "RS Lama Tanpa Kantor"))
 
-    def test_faskes_dan_periode_yang_sudah_ada_tetap_ditolak(self):
+    def test_faskes_dan_periode_yang_sudah_ada_menjadi_pengajuan_baru(self):
         self.kirim()
         response = self.kirim()
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "sudah ada (versi 1)")
-        self.assertEqual(Kredensial.objects.count(), 1)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(sorted(Kredensial.objects.values_list("versi", flat=True)), [1, 2])
 
 
 class WilayahDemoTests(BerjenjangBase):

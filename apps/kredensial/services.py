@@ -37,36 +37,40 @@ class FaskesTidakEligible(KredensialError):
     pass
 
 
-class KredensialSudahAda(KredensialError):
-    """Faskes + periode sudah memiliki kredensial; revisi (versi baru) tidak dibuat otomatis."""
-
-    def __init__(self, kredensial):
-        self.kredensial = kredensial
-        super().__init__(
-            f"Kredensial untuk {kredensial.nama_faskes_snapshot} periode {kredensial.periode} sudah ada "
-            f"(versi {kredensial.versi}). Pembuatan revisi belum tersedia pada tahap ini."
-        )
-
-
 class FaskesBaruTidakValid(KredensialError):
     """Isian faskes baru tidak sah atau fitur faskes baru tidak aktif (diperiksa ulang di server)."""
+
+
+class NomorPengajuanBentrok(KredensialError):
+    """Nomor pengajuan (versi) bentrok berulang kali karena pengiriman bersamaan; tidak ada data yang dibuat."""
 
 
 PESAN_FASKES_BARU_LEWAT_ALUR_BARU = (
     "Faskes baru yang belum terverifikasi hanya dapat dipakai melalui pilihan “+ Faskes Baru / Tidak Ada di Daftar”."
 )
 
+# Percobaan menetapkan nomor pengajuan bila INSERT bentrok dengan constraint unik faskes + periode + versi.
+PERCOBAAN_NOMOR_PENGAJUAN = 5
 
-def _kredensial_terakhir(faskes, periode):
-    return Kredensial.objects.filter(faskes=faskes, periode=periode).order_by("-versi").first()
+
+def nomor_pengajuan_berikutnya(faskes, periode):
+    """Nomor pengajuan (kolom `versi`) berikutnya untuk faskes + periode: nomor terbesar yang ada + 1 (1 bila belum ada).
+
+    `versi` pada Kredensial = nomor urut pengajuan untuk faskes + periode yang sama (1, 2, 3, ...). Pengajuan baru
+    adalah draft KOSONG yang berdiri sendiri: tidak menyalin isian, dokumen, nilai, maupun kepemilikan pengajuan lain.
+    Celah nomor diperbolehkan. Bila pengajuan bernomor TERTINGGI dihapus (Hapus Draft: hanya draft tanpa export), nomornya
+    dapat dipakai lagi oleh pengajuan berikutnya; ID (pk) tidak pernah dipakai ulang dan tetap menjadi identitas unik.
+    """
+    terbesar = Kredensial.objects.filter(faskes=faskes, periode=periode).aggregate(m=models.Max("versi"))["m"]
+    return (terbesar or 0) + 1
 
 
 @transaction.atomic
 def buat_kredensial(*, faskes, periode, dibuat_oleh=None, pemilik_browser=None):
-    """Buat draft kredensial (versi 1) beserta baris identitas dan aspek (legalitas, SDM, Sarpras, lainnya) kosongnya.
+    """Buat draft kredensial (pengajuan baru) beserta baris identitas dan aspek (legalitas, SDM, Sarpras, lainnya) kosongnya.
 
-    Menolak faskes yang ditandai bukan rumah sakit, dan faskes + periode yang
-    sudah memiliki kredensial (revisi tidak pernah dibuat otomatis).
+    Menolak faskes yang ditandai bukan rumah sakit. Faskes + periode yang sudah memiliki pengajuan TIDAK ditolak:
+    pengajuan baru mendapat nomor berikutnya dan berdiri sendiri (lihat `_buat_draft`); pengajuan lama tidak diubah.
 
     Guard jenis faskes ditegakkan DI SINI (bukan hanya di form/UI) dan selalu terhadap keadaan database, bukan objek
     `faskes` yang diterima pemanggil: baris faskes dikunci (SELECT ... FOR UPDATE) lalu dibaca ulang, sehingga objek
@@ -100,8 +104,8 @@ def buat_kredensial_faskes_baru(*, kantor, nama, jenis, formulir, periode, dibua
 
     Entri faskes baru (Faskes bersumber FASKES_BARU, jenis master tetap belum diverifikasi) dipakai ulang bila kantor +
     nama (tanpa beda huruf besar/kecil) sudah tercatat, beserta kodenya (kode sementara "BARU-...", atau kode yang dulu
-    diisi pengguna pada versi sebelumnya), sehingga faskes baru + periode yang sudah memiliki kredensial ditolak seperti
-    faskes master (KredensialSudahAda). Entri baru diberi kode sementara (`faskes_baru.kode_sementara`). Master tidak
+    diisi pengguna pada versi sebelumnya), sehingga pengajuan berikutnya untuk faskes baru + periode yang sama mendapat
+    nomor pengajuan berikutnya seperti faskes master (tidak ditolak). Entri baru diberi kode sementara (`faskes_baru.kode_sementara`). Master tidak
     pernah diubah. Jenis pilihan pengguna disimpan di `jenis_faskes_snapshot`, formulir di `jenis_formulir`, dasar
     FASKES_BARU. Peringatan (kombinasi tidak lazim, nama mirip) adalah urusan form: konfirmasinya tidak mengubah aturan
     di sini.
@@ -148,27 +152,35 @@ def _buat_entri_faskes_baru(kantor, nama, buat_kode, percobaan=5):
 
 
 def _buat_draft(faskes, periode, dibuat_oleh, *, jenis_formulir, jenis_faskes_snapshot, dasar_formulir, pemilik_browser=None):
-    """Draft versi 1 + baris isian kosong sesuai formulir. Dipanggil di dalam transaksi dengan baris faskes terkunci.
+    """Draft pengajuan BARU + baris isian kosong sesuai formulir. Dipanggil di dalam transaksi dengan baris faskes terkunci.
+
+    Faskes + periode yang sudah memiliki pengajuan TIDAK ditolak: pengajuan baru mendapat nomor berikutnya
+    (`nomor_pengajuan_berikutnya`, disimpan di kolom `versi`) dan ID (pk) sendiri. Pengajuan lain tidak dibaca isinya,
+    tidak diubah, dan tidak disalin; kepemilikannya juga tidak berpindah (`pemilik_browser` hanya milik pengajuan baru).
+
+    Konkurensi: pemanggil mengunci baris faskes (SELECT ... FOR UPDATE), sehingga pembuatan bersamaan untuk faskes yang
+    sama diserialkan dan masing-masing melihat nomor yang sudah di-commit. Constraint unik faskes + periode + versi tetap
+    menjadi pengaman terakhir: bila INSERT tetap bentrok (mis. baris dibuat lewat jalur lain tanpa kunci), nomor dihitung
+    ulang dalam savepoint, paling banyak PERCOBAAN_NOMOR_PENGAJUAN kali.
 
     `pemilik_browser` = hash identitas browser pembuat (apps.kredensial.pemilik), disimpan dalam INSERT yang sama.
     """
-    ada = _kredensial_terakhir(faskes, periode)
-    if ada is not None:
-        raise KredensialSudahAda(ada)
-
-    try:
-        with transaction.atomic():  # savepoint: gagal unik tidak membatalkan transaksi luar
-            kredensial = Kredensial.objects.create(
-                faskes=faskes, periode=periode, status=StatusKredensial.DRAFT, dibuat_oleh=dibuat_oleh,
-                jenis_formulir=jenis_formulir, jenis_faskes_snapshot=jenis_faskes_snapshot,
-                dasar_formulir=dasar_formulir, pemilik_browser=pemilik_browser,
-            )
-    except IntegrityError:
-        # Admin lain membuat kredensial yang sama pada saat bersamaan.
-        ada = _kredensial_terakhir(faskes, periode)
-        if ada is None:
-            raise
-        raise KredensialSudahAda(ada) from None
+    for _ in range(PERCOBAAN_NOMOR_PENGAJUAN):
+        nomor = nomor_pengajuan_berikutnya(faskes, periode)
+        try:
+            with transaction.atomic():  # savepoint: gagal unik tidak membatalkan transaksi luar
+                kredensial = Kredensial.objects.create(
+                    faskes=faskes, periode=periode, versi=nomor, status=StatusKredensial.DRAFT, dibuat_oleh=dibuat_oleh,
+                    jenis_formulir=jenis_formulir, jenis_faskes_snapshot=jenis_faskes_snapshot,
+                    dasar_formulir=dasar_formulir, pemilik_browser=pemilik_browser,
+                )
+            break
+        except IntegrityError:
+            # Hanya bentrok nomor pengajuan yang dicoba ulang; pelanggaran constraint lain tetap dilempar.
+            if not Kredensial.objects.filter(faskes=faskes, periode=periode, versi=nomor).exists():
+                raise
+    else:
+        raise NomorPengajuanBentrok("Pengajuan sedang dibuat bersamaan untuk faskes yang sama. Coba kirim ulang.")
 
     if kredensial.jenis_formulir == klasifikasi.FORMULIR_PRATAMA:
         from apps.pratama.models import FormulirPratama

@@ -47,11 +47,13 @@ def validasi_mengandung_angka(nilai):
 
 
 class Kredensial(TimeStampedModel):
-    """Satu proses kredensial untuk satu faskes pada satu periode (tahun) dan versi.
+    """Satu pengajuan kredensial untuk satu faskes pada satu periode (tahun).
 
-    Satu faskes boleh memiliki banyak kredensial (histori). Kombinasi
-    faskes + periode + versi unik; revisi pada periode yang sama kelak berupa
-    versi baru yang dibuat atas tindakan admin (tidak pernah otomatis).
+    Satu faskes boleh memiliki banyak kredensial (histori), termasuk beberapa pengajuan pada periode yang sama.
+    `versi` = nomor urut pengajuan untuk faskes + periode (1, 2, 3, ...; ditetapkan services.nomor_pengajuan_berikutnya,
+    sama dengan arti nomor yang diberikan migrasi 0002 kepada kredensial ganda lama). Kombinasi faskes + periode + versi
+    unik. Setiap pengajuan berdiri sendiri: pengajuan baru adalah draft kosong (bukan salinan/revisi pengajuan lain) dan
+    tidak mengubah pengajuan lain. Identitas unik pengajuan = pk.
 
     Kredensial adalah dokumen historis, karena itu nama, kode, dan wilayah faskes
     disalin (snapshot) saat dibuat dan tidak berubah walau master Faskes

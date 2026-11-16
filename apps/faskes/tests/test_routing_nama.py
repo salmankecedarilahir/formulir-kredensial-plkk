@@ -373,11 +373,13 @@ class BuatDraftDariNamaTests(RoutingBase):
         )
         self.assertContains(response, "Buat Draft Kredensial")
 
-    def test_periode_yang_sama_tidak_membuat_duplikat(self):
+    def test_periode_yang_sama_membuat_pengajuan_baru_dengan_routing_sama(self):
         self.kirim(self.klinik)
         response = self.kirim(self.klinik)
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(Kredensial.objects.filter(faskes=self.klinik).count(), 1)
+        self.assertEqual(response.status_code, 302)
+        daftar = Kredensial.objects.filter(faskes=self.klinik).order_by("versi")
+        self.assertEqual([k.versi for k in daftar], [1, 2])
+        self.assertEqual({(k.jenis_formulir, k.dasar_formulir) for k in daftar}, {(daftar[0].jenis_formulir, daftar[0].dasar_formulir)})
 
 
 @ROUTING_NAMA

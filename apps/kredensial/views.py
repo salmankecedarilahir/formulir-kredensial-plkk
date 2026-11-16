@@ -46,6 +46,10 @@ AKSI_LANJUT = "simpan_lanjut"
 # diterima (simpan otomatis sebelum upload memakai AKSI_DRAFT).
 AKSI_SIMPAN = "simpan"
 PESAN_BELUM_LENGKAP = "{nama} tersimpan, tetapi belum lengkap. Lengkapi isian yang bertanda merah untuk melanjutkan."
+PESAN_PENGAJUAN_ULANG = (
+    "Faskes ini sudah pernah diajukan pada periode {periode}. Draft ini adalah pengajuan baru yang terpisah "
+    "(pengajuan ke-{nomor}): isian, dokumen, dan nilai pengajuan sebelumnya tidak disalin dan tidak diubah."
+)
 
 
 def simpan_satu_tombol(request, simpan, *, nama, render_halaman):
@@ -198,11 +202,6 @@ class KredensialBaruView(FormView):
                     "label_jenis": {str(k): v for k, v in faskes_baru.LABEL_JENIS.items()},
                 },
             )
-        form = context.get("form")
-        ada = getattr(form, "kredensial_ada", None)
-        # Tautan "Buka kredensial yang sudah ada" hanya bila browser ini boleh membukanya (mode per browser).
-        context["kredensial_ada_terbuka"] = ada if ada is not None and pemilik.boleh_dibuka(self.request, ada) else None
-        context["kredensial_ada_milik_lain"] = ada is not None and context["kredensial_ada_terbuka"] is None
         return context
 
     def form_valid(self, form):
@@ -224,10 +223,12 @@ class KredensialBaruView(FormView):
                     faskes=data["faskes"], periode=data["periode"], dibuat_oleh=aktor_untuk(self.request), **milik
                 )
         except services.KredensialError as exc:
-            # Mis. dibuat bersamaan oleh admin lain, atau klasifikasi faskes berubah.
-            form.kredensial_ada = getattr(exc, "kredensial", None)
+            # Mis. klasifikasi faskes berubah, atau nomor pengajuan bentrok berulang kali saat pengiriman bersamaan.
             form.add_error(None, str(exc))
             return self.form_invalid(form)
+        if kredensial.versi > 1:
+            # Informasi, bukan larangan. Tanpa ID, status, pemilik, maupun tautan ke pengajuan lain.
+            messages.info(self.request, PESAN_PENGAJUAN_ULANG.format(periode=kredensial.periode, nomor=kredensial.versi))
         if kredensial.is_faskes_baru:
             messages.success(
                 self.request,

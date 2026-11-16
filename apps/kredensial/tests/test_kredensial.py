@@ -75,27 +75,44 @@ class ServiceBuatKredensialTests(DataUjiMixin, TestCase):
         self.assertEqual(kredensial.identitas_pemilik.field_kosong(), list(IdentitasPemilik.FIELD_WAJIB))
         self.assertFalse(kredensial.identitas_lengkap)
 
-    def test_revisi_tidak_dibuat_otomatis_untuk_faskes_dan_periode_yang_sama(self):
+    def test_faskes_dan_periode_yang_sama_menjadi_pengajuan_baru_bernomor_berikutnya(self):
         pertama = self.buat_kredensial()
+        kedua = self.buat_kredensial()
+        ketiga = self.buat_kredensial()
 
-        with self.assertRaises(services.KredensialSudahAda) as ctx:
-            self.buat_kredensial()
-
-        self.assertEqual(ctx.exception.kredensial, pertama)
-        self.assertEqual(Kredensial.objects.count(), 1)
+        self.assertEqual([k.versi for k in (pertama, kedua, ketiga)], [1, 2, 3])
+        self.assertEqual(len({pertama.pk, kedua.pk, ketiga.pk}), 3)
+        pertama.refresh_from_db()
+        self.assertEqual((pertama.versi, pertama.status), (1, StatusKredensial.DRAFT))
 
     def test_periode_lain_diizinkan(self):
         self.buat_kredensial(periode=2026)
         self.buat_kredensial(periode=2027)
         self.assertEqual(self.faskes.kredensial.count(), 2)
 
-    def test_balapan_pembuatan_ditangani_sebagai_sudah_ada(self):
+    def test_balapan_nomor_pengajuan_dihitung_ulang(self):
         ada = Kredensial.objects.create(faskes=self.faskes, periode=2026)
-        # Pemeriksaan awal belum melihatnya (admin lain baru saja membuat), constraint DB yang menolak.
-        with mock.patch.object(services, "_kredensial_terakhir", side_effect=[None, ada]):
-            with self.assertRaises(services.KredensialSudahAda) as ctx:
+        # Perhitungan pertama belum melihatnya (dibuat bersamaan lewat jalur lain); constraint DB menolak nomor 1,
+        # nomor dihitung ulang dalam savepoint dan pengajuan baru tetap dibuat.
+        asli = services.nomor_pengajuan_berikutnya
+        with mock.patch.object(services, "nomor_pengajuan_berikutnya", side_effect=[1, asli(self.faskes, 2026)]):
+            baru = services.buat_kredensial(faskes=self.faskes, periode=2026)
+        self.assertEqual((ada.versi, baru.versi), (1, 2))
+        self.assertTrue(baru.identitas_plkk)
+
+    def test_bentrok_nomor_berulang_berhenti_tanpa_data_setengah_jadi(self):
+        Kredensial.objects.create(faskes=self.faskes, periode=2026)
+        with mock.patch.object(services, "nomor_pengajuan_berikutnya", return_value=1):
+            with self.assertRaises(services.NomorPengajuanBentrok):
                 services.buat_kredensial(faskes=self.faskes, periode=2026)
-        self.assertEqual(ctx.exception.kredensial, ada)
+        self.assertEqual(Kredensial.objects.count(), 1)
+        self.assertEqual(IdentitasPLKK.objects.count(), 0)
+
+    def test_pelanggaran_constraint_lain_tidak_dicoba_ulang(self):
+        with mock.patch.object(services, "nomor_pengajuan_berikutnya", return_value=0):  # melanggar versi >= 1
+            with self.assertRaises(IntegrityError):
+                services.buat_kredensial(faskes=self.faskes, periode=2026)
+        self.assertFalse(Kredensial.objects.exists())
 
     def test_faskes_bukan_rumah_sakit_ditolak(self):
         bukan = self.buat_faskes("K900", "KLINIK X", scope_rumah_sakit=ScopeRumahSakit.NON_RUMAH_SAKIT)
@@ -258,17 +275,20 @@ class KredensialBaruViewTests(DataUjiMixin, TestCase):
         self.assertEqual(set(errors), {"wilayah", "kantor", "faskes", "periode"})
         self.assertFalse(Kredensial.objects.exists())
 
-    def test_faskes_dan_periode_yang_sudah_ada_ditolak_dengan_tautan_ke_kredensial_lama(self):
+    def test_faskes_dan_periode_yang_sudah_ada_menjadi_pengajuan_baru_tanpa_tautan_ke_kredensial_lama(self):
         ada = self.buat_kredensial(periode=2027)
 
         response = self.client.post(
-            self.url, {"wilayah": self.jakarta.pk, "kantor": self.kantor.pk, "faskes": self.faskes.pk, "periode": 2027}
+            self.url, {"wilayah": self.jakarta.pk, "kantor": self.kantor.pk, "faskes": self.faskes.pk, "periode": 2027},
+            follow=True,
         )
 
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "sudah ada (versi 1)")
-        self.assertContains(response, reverse("kredensial:detail", args=[ada.pk]))
-        self.assertEqual(Kredensial.objects.count(), 1)  # tidak ada revisi otomatis
+        baru = Kredensial.objects.exclude(pk=ada.pk).get()
+        self.assertEqual((baru.faskes_id, baru.periode, baru.versi), (self.faskes.pk, 2027, 2))
+        self.assertRedirects(response, reverse("kredensial:identitas", args=[baru.pk]))
+        self.assertContains(response, "pengajuan ke-2")
+        self.assertNotContains(response, reverse("kredensial:detail", args=[ada.pk]))
+        self.assertNotContains(response, "Pembuatan revisi belum tersedia")
 
     def test_kredensial_historis_tidak_menghalangi_dan_tidak_diubah_saat_membuat_2027(self):
         historis = Kredensial.objects.create(faskes=self.faskes, periode=2026, dibuat_oleh=self.admin)

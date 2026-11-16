@@ -287,17 +287,19 @@ class AlurBFaskesBaruTests(FaskesBaruBase):
                 services.buat_kredensial_faskes_baru(**{**dasar, **ubah})
         self.assertFalse(Faskes.objects.faskes_baru().exists())
 
-    def test_faskes_baru_dan_periode_sama_ditolak_dengan_tautan_periode_lain_memakai_entri_sama(self):
+    def test_faskes_baru_dan_periode_sama_menjadi_pengajuan_baru_pada_entri_sama(self):
         self.post_baru(nama_faskes_baru="Klinik Sehat Sentosa")
         pertama = self.kredensial_baru()
         response = self.post_baru(nama_faskes_baru="KLINIK SEHAT  SENTOSA")  # beda huruf/spasi = faskes baru yang sama
-        self.assertContains(response, "sudah ada")
-        self.assertContains(response, reverse("kredensial:detail", args=[pertama.pk]))
-        with self.assertRaises(services.KredensialSudahAda):
-            self.buat_baru(nama="klinik sehat sentosa")
+        self.assertEqual(response.status_code, 302)  # tidak ditolak: pengajuan baru
+        kedua = Kredensial.objects.exclude(pk=pertama.pk).get()
+        self.assertEqual((kedua.faskes_id, kedua.periode, kedua.versi), (pertama.faskes_id, 2027, 2))
+        self.assertEqual(kedua.kode_faskes_snapshot, pertama.kode_faskes_snapshot)
+        ketiga = self.buat_baru(nama="klinik sehat sentosa")
+        self.assertEqual((ketiga.faskes_id, ketiga.versi), (pertama.faskes_id, 3))
         rejected = self.post_baru(nama_faskes_baru="Klinik Sehat Sentosa", periode=2028)
         self.assertContains(rejected, "Periode kredensial baru harus 2027.")
-        self.assertEqual(Kredensial.objects.count(), 1)
+        self.assertEqual(Kredensial.objects.count(), 3)
         self.assertEqual(Faskes.objects.faskes_baru().count(), 1)
         # Kantor cabang lain = entri lain dengan kode sementara lain (dengan peringatan kemungkinan duplikat).
         peringatan, _ = self.post_dengan_konfirmasi(kantor=self.kantor_lain.pk, nama_faskes_baru="Klinik Sehat Sentosa")

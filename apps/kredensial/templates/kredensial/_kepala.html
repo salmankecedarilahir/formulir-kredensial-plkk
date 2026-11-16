@@ -13,7 +13,8 @@
     <dt>Nama Faskes</dt><dd>{{ kredensial.nama_faskes_snapshot }}{% if kredensial.is_faskes_baru %} <span class="badge badge--faskes-baru">Faskes Baru / Belum Diverifikasi</span>{% endif %}</dd>
     <dt>Kode Faskes</dt><dd class="mono">{{ kredensial.kode_faskes_snapshot }}{% if kredensial.is_faskes_baru %} <span class="muted">({% if kredensial.kode_sementara %}kode sementara, bukan kode resmi{% else %}diisi pengguna, belum diverifikasi{% endif %})</span>{% endif %}</dd>
     {% if kredensial.is_faskes_baru %}<dt>Jenis Faskes</dt><dd>{{ kredensial.label_jenis_faskes_baru }} <span class="muted">(dipilih pengguna, belum diverifikasi)</span></dd>{% endif %}
-    <dt>Periode</dt><dd>{{ kredensial.periode }} <span class="muted">(versi {{ kredensial.versi }})</span></dd>
+    <dt>Periode</dt><dd>{{ kredensial.periode }} <span class="muted">(pengajuan ke-{{ kredensial.versi }})</span></dd>
+    <dt>ID Pengajuan</dt><dd class="mono">{{ kredensial.pk }}</dd>
     <dt>Status</dt><dd>{{ kredensial.get_status_display }}</dd>
   </dl>
   {% if kredensial.is_faskes_baru %}
