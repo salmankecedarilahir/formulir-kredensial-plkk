@@ -135,9 +135,11 @@ Nilai maksimum aspek **25**; bobot **2** (D131).
 - Satu tabel baru `plkb_kredensialplkb`, UUID PK, FK PROTECT ke Wilayah/KantorCabang existing; tidak berelasi ke
   `Faskes` atau `Kredensial` RS/Pratama. Tidak ada master PLKB nasional.
 - Nama manual NFKC + normalisasi spasi, 3–255 karakter, harus mengandung huruf, tanpa markup/control/directional
-  characters; kunci SHA-256 nama casefold. UNIQUE `(kantor, nama_kunci, periode)` mencegah duplikasi termasuk race.
-- Unik lintas browser, konsisten dengan aturan dokumen existing per fasilitas/periode. Konflik mengembalikan pesan
-  generik tanpa UUID, nama pemilik, jawaban, atau tautan milik browser lain.
+  characters; kunci SHA-256 nama casefold. Sejak migrasi `plkb.0002`: `nomor_pengajuan` (1, 2, 3, ...; DEFAULT 1 untuk
+  baris lama) dan UNIQUE `(kantor, nama_kunci, periode, nomor_pengajuan)`.
+- Pengajuan ulang untuk kantor + nama + periode yang sama dibuat sebagai record baru bernomor berikutnya (di bawah kunci
+  Kantor Cabang; constraint unik pengaman terakhir), dari browser mana pun. Pesan informasi tidak memuat UUID, nama
+  pemilik, jawaban, atau tautan milik browser lain; record lain tidak dibaca maupun diubah.
 - Nama Kanwil/Kantor disnapshot; riwayat tidak mengikuti perubahan nama master. Identitas dokumen tidak diubah saat edit.
 - JSON identitas/jawaban hanya menerima kode katalog. Nilai kiriman klien tidak dipakai; scoring PLKB mandiri.
 - `versi_katalog` adalah hash katalog terstruktur; versi berbeda ditolak, bukan dinilai ulang diam-diam.

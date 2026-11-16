@@ -311,9 +311,14 @@ Faskes A
   versi belakangan berarti mengubah constraint pada tabel yang sudah berisi data nyata;
   sekarang tabel masih kosong dan biayanya satu migrasi kecil. Index `(faskes, periode)` lama
   dihapus karena sudah tercakup oleh index unik baru.
-- **Revisi tidak pernah dibuat otomatis.** Membuat kredensial untuk faskes + periode yang
-  sudah ada ditolak dengan pesan dan tautan ke kredensial yang ada; membuat versi 2 baru
-  akan menjadi tindakan eksplisit admin pada tahap berikutnya (belum ada UI-nya).
+- **Pengajuan ulang (sejak 2026-11).** Membuat kredensial untuk faskes + periode yang sudah ada
+  TIDAK ditolak: pengajuan baru adalah draft kosong terpisah (ID sendiri) dengan `versi` = nomor
+  urut pengajuan berikutnya (`services.nomor_pengajuan_berikutnya`, dihitung di bawah kunci baris
+  faskes; constraint unik faskes + periode + versi tetap pengaman terakhir). Ini arti yang sama
+  dengan nomor yang diberikan migrasi `kredensial.0002` kepada kredensial ganda lama. Tidak ada
+  isian, dokumen, nilai, export, maupun kepemilikan yang disalin dari pengajuan lain; halaman
+  "Buat Kredensial Baru" tidak lagi menautkan/menyebut pengajuan lain. "Revisi" dalam arti
+  salinan data yang diedit (versi baru atas tindakan admin) tetap BELUM ada.
 - Desain tidak bergantung pada asumsi "satu kredensial per faskes" atau "per periode".
 - Semua data formulir, dokumen, hasil OCR, nilai, dan PDF mengacu ke **satu baris
   `Kredensial` (= satu versi)**, bukan ke `Faskes`, agar setiap versi lengkap dan terlacak.
@@ -507,8 +512,8 @@ dan memilih formulir. Dua alur pada halaman "Buat Kredensial Baru" (UI dan URL y
   Kredensial: `dasar_formulir=FASKES_BARU`, `jenis_formulir` = pilihan pengguna, `jenis_faskes_snapshot` = jenis pilihan
   (CHECK: salah satu dari lima jenis; Pratama + Rumah Sakit hanya sah untuk dasar ini). Snapshot nama/kode/wilayah
   seperti biasa. Formulir tersimpan tidak berubah saat dibuka ulang, termasuk bila saklar diubah kemudian.
-- **Faskes + periode**: entri (beserta kodenya) dipakai ulang untuk kantor + nama yang sama (tanpa beda huruf/spasi). Periode yang sama ditolak lewat constraint existing (faskes, periode, versi) dengan
-  tautan ke kredensial yang ada. Kantor Cabang dikunci `SELECT ... FOR UPDATE` saat membuat (`buat_kredensial_faskes_baru`).
+- **Faskes + periode**: entri (beserta kodenya) dipakai ulang untuk kantor + nama yang sama (tanpa beda huruf/spasi). Periode yang sama menjadi pengajuan baru bernomor berikutnya pada
+  entri yang sama (tanpa tautan ke pengajuan lain). Kantor Cabang dikunci `SELECT ... FOR UPDATE` saat membuat (`buat_kredensial_faskes_baru`).
   Dua faskes berbeda bernama persis sama di satu kantor tidak dapat dibedakan (beri pembeda pada nama).
 - **Bukan master**: `Faskes.objects.master()` dipakai dropdown/API, hitungan dashboard & halaman, halaman/daftar
   klasifikasi (faskes baru 404), import, dan laporan. `buat_kredensial` (ALUR A) menolak entri faskes baru. Klasifikasi
@@ -535,8 +540,9 @@ Saklar `KREDENSIAL_PER_BROWSER_AKTIF` (default mati; tidak berlaku bila `AUTH_WA
   + `Vary: Cookie`.
 - **Kredensial lama** (dibuat sebelum saklar hidup, `pemilik_browser` kosong): tidak ditetapkan ke siapa pun, tidak tampil,
   dan 404 untuk semua browser selama saklar hidup. Datanya tidak diubah; mematikan saklar mengembalikan perilaku lama.
-- **Unik faskes + periode** tetap berlaku global: browser lain yang mencoba faskes + periode yang sudah ada menerima pesan
-  "sudah ada" tanpa tautan ("dibuat dari browser lain").
+- **Membuat ≠ membuka.** Cookie tidak pernah menghalangi PEMBUATAN: browser mana pun (tanpa cookie, cookie rusak, browser
+  lain) dapat mengajukan ulang faskes + periode yang sudah ada; pengajuan baru milik browser pembuatnya. Hak MEMBUKA tetap
+  per browser: pengajuan lama browser lain tetap 404 dan tidak disebut/ditautkan di halaman pembuatan.
 - **Bukan autentikasi**: pemegang cookie (komputer bersama, cookie disalin) dapat membuka kredensial browser itu. Cookie
   dihapus / mode penyamaran ditutup / berpindah browser atau perangkat = kredensial sebelumnya tidak dapat dibuka dari sana.
 - **Sementara, menuju login akun BPJS Ketenagakerjaan.** Token browser BUKAN bukti identitas petugas maupun Kantor

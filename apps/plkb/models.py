@@ -21,6 +21,9 @@ class KredensialPLKB(TimeStampedModel):
     wilayah_snapshot = models.CharField(max_length=100, editable=False)
     kantor_snapshot = models.CharField(max_length=100, editable=False)
     periode = models.PositiveSmallIntegerField(validators=[MinValueValidator(PERIODE_MIN), MaxValueValidator(PERIODE_MAX)])
+    # Nomor urut pengajuan untuk Kantor Cabang + nama (dinormalisasi) + periode yang sama: 1, 2, 3, ... (services.buat).
+    # db_default=1: baris lama dan INSERT dari kode versi sebelumnya (tidak mengenal kolom ini) bernilai 1.
+    nomor_pengajuan = models.PositiveSmallIntegerField(default=1, db_default=1, editable=False)
     pemilik_browser = models.CharField(max_length=64, null=True, blank=True, editable=False, db_index=True)
     dibuat_oleh = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     disimpan_oleh = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
@@ -34,7 +37,9 @@ class KredensialPLKB(TimeStampedModel):
         ordering = ["-created_at", "-pk"]
         verbose_name = "kredensial PLKB"
         constraints = [
-            models.UniqueConstraint(fields=["kantor", "nama_kunci", "periode"], name="plkb_kantor_nama_periode_unik"),
+            models.UniqueConstraint(fields=["kantor", "nama_kunci", "periode", "nomor_pengajuan"],
+                                    name="plkb_kantor_nama_periode_nomor_unik"),
+            models.CheckConstraint(condition=models.Q(nomor_pengajuan__gte=1), name="plkb_nomor_pengajuan_positif"),
             models.CheckConstraint(condition=models.Q(periode__gte=PERIODE_MIN, periode__lte=PERIODE_MAX), name="plkb_periode_valid"),
         ]
 

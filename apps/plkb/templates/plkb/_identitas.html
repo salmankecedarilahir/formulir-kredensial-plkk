@@ -1,1 +1,1 @@
-<p>{{ record.nama }} · {{ record.wilayah_snapshot }} · {{ record.kantor_snapshot }} · {{ record.periode }}</p>
+<p>{{ record.nama }} · {{ record.wilayah_snapshot }} · {{ record.kantor_snapshot }} · {{ record.periode }}{% if record.nomor_pengajuan > 1 %} (pengajuan ke-{{ record.nomor_pengajuan }}){% endif %}</p>
