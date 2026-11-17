@@ -105,6 +105,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "apps.accounts.middleware.LoginDiperlukanMiddleware",
     "apps.kredensial.pemilik.PemilikBrowserMiddleware",  # mode demo: kredensial hanya untuk browser pembuatnya (saklar)
+    "apps.monitoring.draft.DraftDihapusMiddleware",  # draft yang dihapus tim monitoring (soft delete) tidak dapat dibuka/diubah
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "apps.core.konkurensi.KonflikKonkurensiMiddleware",  # deadlock/serialization failure -> 409, bukan 500

@@ -15,3 +15,18 @@
 
 .badge--ulang { background: #e0f2fe; color: #075985; font-size: .72rem; }
 .pagination { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: 1rem; flex-wrap: wrap; }
+
+/* Hapus Draft (soft delete) / Pulihkan */
+.tab-daftar { display: flex; gap: .25rem; border-bottom: 1px solid var(--border); margin: .25rem 0 1rem; flex-wrap: wrap; }
+.tab-daftar__item { padding: .5rem .9rem; border: 1px solid transparent; border-bottom: none; border-radius: .5rem .5rem 0 0;
+  text-decoration: none; color: var(--muted); font-weight: 600; margin-bottom: -1px; }
+.tab-daftar__item--aktif { color: var(--primary); border-color: var(--border); background: #fff; }
+.konfirmasi-draft { max-width: 44rem; margin: 1rem auto; }
+.rincian-draft { display: grid; grid-template-columns: minmax(9rem, max-content) 1fr; gap: .4rem 1rem; margin: 1rem 0 1.25rem; }
+.rincian-draft dt { color: var(--muted); font-size: .9rem; }
+.rincian-draft dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.field--centang label { display: flex; gap: .5rem; align-items: flex-start; font-weight: 600; }
+@media (max-width: 640px) {
+  .rincian-draft { grid-template-columns: 1fr; gap: .1rem; }
+  .rincian-draft dd { margin-bottom: .5rem; }
+}

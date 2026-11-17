@@ -296,7 +296,8 @@ class PrivasiTests(DasborBase):
         # Kata "export" hanya boleh muncul sebagai label status ("Siap export PDF"), tidak pernah di tautan/aksi.
         tujuan = re.findall(r'(?:href|action|src)="([^"]*)"', html)
         for url in tujuan:
-            self.assertRegex(url, r"^(/bpjstkoklokem/[a-z]*/?|/static/[^\s]+|\?[^\s]*|data:,|)$", url)
+            # Tab daftar (?tab=dihapus) diizinkan; tautan aksi draft hanya untuk akun berizin kelola (lihat test_hapus_draft_monitoring).
+            self.assertRegex(url, r"^(/bpjstkoklokem/[a-z]*/?(\?[^\s]*)?|/static/[^\s]+|\?[^\s]*|data:,|)$", url)
         gabungan = " ".join(tujuan).lower()
         for kata in ("unduh", "dokumen-akhir", "/pdf", "ekspor", "media"):
             self.assertNotIn(kata, gabungan)

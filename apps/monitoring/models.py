@@ -1,4 +1,7 @@
+from django.conf import settings
 from django.db import models
+from django.db.models import Q
+from django.utils import timezone
 
 
 class AksesMonitoring(models.Model):
@@ -32,3 +35,73 @@ class PercobaanLoginMonitoring(models.Model):
 
     def __str__(self):
         return f"Percobaan login monitoring {self.waktu:%Y-%m-%d %H:%M:%S}"
+
+
+class DraftDihapus(models.Model):
+    """SOFT DELETE draft oleh tim monitoring: baris penanda di tabel terpisah, BUKAN penghapusan data.
+
+    Pengajuan, isian, lampiran (file di Blob), skor, status, nomor pengajuan, dan kepemilikan browser TIDAK diubah. Selama baris
+    ini ada, pengajuan tidak tampil di daftar/statistik aktif (monitoring dan dashboard cabang) dan semua route penyuntingannya
+    menjawab "draft dihapus" (apps.monitoring.draft.DraftDihapusMiddleware). Pulihkan = hapus baris ini.
+
+    Tepat satu tujuan: Kredensial (RS, Pratama, Faskes Baru) ATAU KredensialPLKB. CASCADE: bila pengajuannya kelak dihapus permanen
+    lewat jalur resmi lain, penandanya ikut hilang (jejak tetap ada di LogDraftMonitoring yang tidak memakai foreign key).
+    """
+
+    kredensial = models.OneToOneField("kredensial.Kredensial", on_delete=models.CASCADE, null=True, blank=True,
+                                      related_name="penghapusan_monitoring")
+    plkb = models.OneToOneField("plkb.KredensialPLKB", on_delete=models.CASCADE, null=True, blank=True,
+                                related_name="penghapusan_monitoring")
+    dihapus_pada = models.DateTimeField("dihapus pada", default=timezone.now)
+    dihapus_oleh = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    alasan = models.CharField("alasan", max_length=200, blank=True)
+
+    class Meta:
+        verbose_name = "draft dihapus (monitoring)"
+        verbose_name_plural = "draft dihapus (monitoring)"
+        default_permissions = ()
+        permissions = [("kelola_draft", "Boleh menghapus (soft delete) dan memulihkan draft dari dashboard monitoring")]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(kredensial__isnull=False, plkb__isnull=True) | Q(kredensial__isnull=True, plkb__isnull=False),
+                name="monitoring_draftdihapus_satu_tujuan",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Draft dihapus {self.kredensial_id or self.plkb_id} ({self.dihapus_pada:%Y-%m-%d %H:%M})"
+
+
+class LogDraftMonitoring(models.Model):
+    """Jejak audit SETIAP hapus/pulihkan draft dari dashboard monitoring. Hanya ditambah, tidak pernah diubah oleh aplikasi.
+
+    Sengaja TANPA foreign key ke pengajuan (snapshot teks + ID) agar jejak tetap utuh apa pun yang terjadi pada pengajuannya.
+    Tidak memuat data pribadi isian/dokumen; `klien` = HMAC alamat klien (sama dengan pembatas login), bukan IP mentah.
+    """
+
+    HAPUS, PULIHKAN = "HAPUS", "PULIHKAN"
+    PILIHAN_AKSI = [(HAPUS, "Hapus draft"), (PULIHKAN, "Pulihkan draft")]
+
+    waktu = models.DateTimeField("waktu", default=timezone.now, db_index=True)
+    aksi = models.CharField("aksi", max_length=10, choices=PILIHAN_AKSI)
+    sumber = models.CharField("sumber", max_length=12)  # KREDENSIAL / PLKB
+    objek_id = models.CharField("ID pengajuan", max_length=36, db_index=True)
+    kategori = models.CharField("jenis", max_length=12)
+    nama = models.CharField("nama faskes / PLKB", max_length=255)
+    kode = models.CharField("kode faskes", max_length=64, blank=True)
+    periode = models.PositiveSmallIntegerField("periode")
+    nomor = models.PositiveSmallIntegerField("nomor pengajuan")
+    status = models.CharField("status saat aksi", max_length=30)
+    akun = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    akun_username = models.CharField("username", max_length=150)
+    klien = models.CharField("kunci klien (HMAC)", max_length=64, blank=True)
+    alasan = models.CharField("alasan", max_length=200, blank=True)
+
+    class Meta:
+        verbose_name = "log hapus/pulihkan draft monitoring"
+        verbose_name_plural = "log hapus/pulihkan draft monitoring"
+        default_permissions = ()
+        ordering = ["-waktu", "-pk"]
+
+    def __str__(self):
+        return f"{self.aksi} {self.sumber} {self.objek_id} oleh {self.akun_username} ({self.waktu:%Y-%m-%d %H:%M})"

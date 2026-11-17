@@ -104,7 +104,11 @@ def galat_db(kode):
 class RelasiTerdaftarTests(TestCase):
     def test_semua_model_yang_merujuk_kredensial_ditangani_penghapusan(self):
         """Penjaga: relasi baru ke Kredensial/Dokumen/dst. HARUS ditangani `hapus_kredensial`, bukan membuat hapus gagal."""
-        yang_ditangani = {*MODEL_PENDUKUNG, ExportPDF, PDFBertandaTangan}
+        from apps.monitoring.models import DraftDihapus
+
+        # DraftDihapus: penanda soft delete monitoring, CASCADE (ikut hilang bila kredensial dihapus permanen; diuji di
+        # apps/monitoring/tests/test_hapus_draft_monitoring.py).
+        yang_ditangani = {*MODEL_PENDUKUNG, ExportPDF, PDFBertandaTangan, DraftDihapus}
         for model in (Kredensial, Dokumen, HasilEkstraksi, KandidatDokter, VerifikasiDaftarDokter):
             for relasi in model._meta.related_objects:
                 if relasi.related_model.__module__.startswith("django."):

@@ -11,7 +11,7 @@
 <div class="page-head">
   <div>
     <h1>Monitoring Nasional</h1>
-    <p class="muted">Hanya-baca. Dihitung langsung dari database pada {{ waktu|date:"d M Y H:i" }} WIB.
+    <p class="muted">{% if boleh_kelola %}Akun ini dapat menghapus (soft delete) dan memulihkan draft; data lain hanya-baca.{% else %}Hanya-baca.{% endif %} Dihitung langsung dari database pada {{ waktu|date:"d M Y H:i" }} WIB.
       {% if ada_filter %}Angka di bawah mengikuti filter yang dipilih.{% else %}Semua pengajuan, termasuk pengajuan ulang.{% endif %}</p>
   </div>
 </div>
@@ -33,7 +33,13 @@
     <span class="stat__label">Di antaranya pengajuan ulang</span>
     <span class="stat__value">{{ statistik.pengajuan_ulang }}</span>
   </div>
+  <div class="card stat">
+    <span class="stat__label">Draft dihapus (tidak dihitung)</span>
+    <span class="stat__value">{{ statistik.draft_dihapus }}</span>
+  </div>
 </section>
+<p class="muted catatan">Total pengajuan dan semua angka di halaman ini = pengajuan aktif. Total tercatat (aktif + draft dihapus) =
+  {{ statistik.total_pengajuan }} + {{ statistik.draft_dihapus }} = <strong>{{ statistik.total_tercatat }}</strong>.</p>
 
 <section class="card">
   <h2>Pengajuan per jenis</h2>
@@ -68,7 +74,14 @@
 
 <section class="card">
   <h2>Daftar pengajuan</h2>
+  <nav class="tab-daftar" aria-label="Pilih daftar">
+    <a class="tab-daftar__item{% if not tab_dihapus %} tab-daftar__item--aktif{% endif %}" {% if not tab_dihapus %}aria-current="page"{% endif %}
+       href="{% url 'monitoring:dashboard' %}{% if query_filter %}?{{ query_filter }}{% endif %}">Pengajuan aktif ({{ statistik.total_pengajuan }})</a>
+    <a class="tab-daftar__item{% if tab_dihapus %} tab-daftar__item--aktif{% endif %}" {% if tab_dihapus %}aria-current="page"{% endif %}
+       href="{% url 'monitoring:dashboard' %}?tab=dihapus{% if query_filter %}&amp;{{ query_filter }}{% endif %}">Draft Dihapus ({{ statistik.draft_dihapus }})</a>
+  </nav>
   <form method="get" action="{% url 'monitoring:dashboard' %}" class="filter" role="search">
+    {% if tab_dihapus %}<input type="hidden" name="tab" value="dihapus">{% endif %}
     <div class="filter-grid">
       <div class="field field--cari">
         <label for="{{ form.q.id_for_label }}">{{ form.q.label }}</label>
@@ -103,14 +116,15 @@
     {% endif %}
     <div class="form-actions form-actions--kiri">
       <button class="btn btn--primary" type="submit">Terapkan</button>
-      <a class="btn btn--ghost" href="{% url 'monitoring:dashboard' %}">Reset</a>
+      <a class="btn btn--ghost" href="{% url 'monitoring:dashboard' %}{% if tab_dihapus %}?tab=dihapus{% endif %}">Reset</a>
     </div>
   </form>
 
   <p class="muted hasil-info">
-    {% if page.paginator.count %}Menampilkan {{ page.start_index }}–{{ page.end_index }} dari {{ page.paginator.count }} pengajuan.
-    {% else %}Tidak ada pengajuan yang cocok.{% endif %}
+    {% if page.paginator.count %}Menampilkan {{ page.start_index }}–{{ page.end_index }} dari {{ page.paginator.count }} {% if tab_dihapus %}draft dihapus{% else %}pengajuan{% endif %}.
+    {% else %}{% if tab_dihapus %}Tidak ada draft dihapus yang cocok.{% else %}Tidak ada pengajuan yang cocok.{% endif %}{% endif %}
     Kolom "Terakhir disimpan" = perubahan terakhir pada isian formulir pengajuan itu.
+    {% if tab_dihapus %}Draft di sini tidak dihitung di statistik dan tidak dapat disunting cabang sampai dipulihkan.{% endif %}
   </p>
 
   {% if baris %}
@@ -120,6 +134,8 @@
           <tr>
             <th>Nama faskes</th><th>Wilayah</th><th>Kantor cabang</th><th>Jenis</th><th>Periode</th><th>Pengajuan</th>
             <th>Status</th><th>Dibuat</th><th>Terakhir disimpan</th><th>ID</th>
+            {% if tab_dihapus %}<th>Dihapus</th>{% endif %}
+            {% if boleh_kelola %}<th>Aksi</th>{% endif %}
           </tr>
         </thead>
         <tbody>
@@ -135,6 +151,18 @@
               <td data-label="Dibuat">{{ b.m_dibuat|date:"d M Y H:i" }}</td>
               <td data-label="Terakhir disimpan">{{ b.terakhir_disimpan|date:"d M Y H:i" }}</td>
               <td data-label="ID" class="mono kecil">{{ b.id_tampil }}</td>
+              {% if tab_dihapus %}
+                <td data-label="Dihapus">{{ b.dihapus_pada|date:"d M Y H:i" }}<br><span class="muted kecil">oleh {{ b.dihapus_oleh }}{% if b.alasan %} — {{ b.alasan }}{% endif %}</span></td>
+              {% endif %}
+              {% if boleh_kelola %}
+                <td data-label="Aksi">
+                  {% if tab_dihapus %}
+                    <a class="btn btn--ghost btn--sm" href="{% url 'monitoring:draft_pulihkan' b.sumber_url b.id_url %}">Pulihkan</a>
+                  {% elif b.bisa_dihapus %}
+                    <a class="btn btn--danger btn--sm" href="{% url 'monitoring:draft_hapus' b.sumber_url b.id_url %}">Hapus Draft</a>
+                  {% else %}<span class="muted kecil">-</span>{% endif %}
+                </td>
+              {% endif %}
             </tr>
           {% endfor %}
         </tbody>

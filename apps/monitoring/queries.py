@@ -19,9 +19,11 @@ Duplikasi:
 - PENGAJUAN ULANG = pengajuan bernomor > 1.
 
 Wilayah demo fiktif (`seed_demo`) tidak dihitung, sama seperti statistik dashboard utama.
-Data pribadi (email, nomor identitas, isi dokumen, PDF) tidak pernah dibaca modul ini.
+Draft yang di-soft-delete lewat Hapus Draft (apps.monitoring.draft) dikecualikan dari daftar dan statistik aktif; tab Draft Dihapus
+menampilkannya terpisah. Data pribadi (email, nomor identitas, isi dokumen, PDF) tidak pernah dibaca modul ini.
 """
 
+import uuid
 from dataclasses import dataclass
 
 from django.core.paginator import Paginator
@@ -77,10 +79,15 @@ def _status_plkb():
     )
 
 
-def _dasar():
+def _dasar(dihapus=False):
+    """Pengajuan AKTIF (bawaan) atau yang di-soft-delete lewat Hapus Draft (`dihapus=True`). Keduanya tanpa wilayah demo."""
+    from .draft import kredensial_aktif, kredensial_dihapus, plkb_aktif, plkb_dihapus
+
     kredensial = Kredensial.objects.exclude(faskes__wilayah__nama__iexact=NAMA_WILAYAH_DEMO)
     plkb = KredensialPLKB.objects.exclude(wilayah__nama__iexact=NAMA_WILAYAH_DEMO)
-    return kredensial, plkb
+    if dihapus:
+        return kredensial_dihapus(kredensial), plkb_dihapus(plkb)
+    return kredensial_aktif(kredensial), plkb_aktif(plkb)
 
 
 def terapkan_filter(kredensial, plkb, f):
@@ -184,25 +191,58 @@ def _terakhir_disimpan(ids_kredensial):
     return hasil
 
 
-def halaman(kredensial, plkb, nomor):
-    """Halaman daftar (50 baris) + baris yang sudah diperkaya (label, ID tampil, terakhir disimpan)."""
+def _info_penghapusan(baris):
+    """{(sumber, id): DraftDihapus} untuk baris halaman yang ditampilkan (tab Draft Dihapus)."""
+    from .models import DraftDihapus
+
+    ids_k = [int(b["m_id"]) for b in baris if b["m_sumber"] == "KREDENSIAL"]
+    ids_p = [b["m_id"] for b in baris if b["m_sumber"] == "PLKB"]
+    hasil = {}
+    for d in DraftDihapus.objects.filter(Q(kredensial_id__in=ids_k) | Q(plkb_id__in=ids_p)).select_related("dihapus_oleh"):
+        kunci = ("KREDENSIAL", str(d.kredensial_id)) if d.kredensial_id else ("PLKB", d.plkb_id.hex)
+        hasil[kunci] = d
+    return hasil
+
+
+def halaman(kredensial, plkb, nomor, *, dihapus=False):
+    """Halaman daftar (50 baris) + baris yang sudah diperkaya (label, ID tampil, terakhir disimpan, info penghapusan)."""
     paginator = Paginator(daftar(kredensial, plkb), HALAMAN_UKURAN)
     page = paginator.get_page(nomor)
     baris = list(page.object_list)
     terakhir = _terakhir_disimpan([int(b["m_id"]) for b in baris if b["m_sumber"] == "KREDENSIAL"])
+    info = _info_penghapusan(baris) if dihapus else {}
     for b in baris:
         plkb_ = b["m_sumber"] == "PLKB"
         b["id_tampil"] = f"PLKB-{b['m_id'].replace('-', '')[:8]}" if plkb_ else f"#{b['m_id']}"
+        b["sumber_url"] = "plkb" if plkb_ else "kredensial"
+        b["id_url"] = str(uuid.UUID(b["m_id"])) if plkb_ else b["m_id"]  # bentuk UUID baku (SQLite dan PostgreSQL sama)
         b["kategori_label"] = LABEL_KATEGORI[b["m_kategori"]]
         b["formulir_label"] = LABEL_FORMULIR.get(b["m_formulir"], b["m_formulir"])
         b["status_label"] = LABEL_STATUS.get(b["m_status"], b["m_status"])
         b["ulang"] = b["m_nomor"] > 1
+        b["bisa_dihapus"] = not dihapus and b["m_status"] == StatusKredensial.DRAFT
         b["terakhir_disimpan"] = b["m_diubah"] if plkb_ else max(b["m_diubah"], terakhir.get(int(b["m_id"]), b["m_diubah"]))
+        penanda = info.get(("PLKB", uuid.UUID(b["m_id"]).hex) if plkb_ else ("KREDENSIAL", b["m_id"]))
+        if penanda is not None:
+            b["dihapus_pada"] = penanda.dihapus_pada
+            b["dihapus_oleh"] = penanda.dihapus_oleh.get_username() if penanda.dihapus_oleh else "-"
+            b["alasan"] = penanda.alasan
     return page, baris
 
 
-def ambil(f, nomor_halaman):
-    """Titik masuk untuk view: (statistik, page, baris) untuk filter `f`."""
+def ambil(f, nomor_halaman, *, tab_dihapus=False):
+    """Titik masuk untuk view: (statistik, page, baris) untuk filter `f`.
+
+    Statistik SELALU atas pengajuan aktif (draft yang dihapus tidak dihitung), ditambah jumlah draft dihapus dan total tercatat
+    (aktif + dihapus) agar angka historis tetap dapat direkonsiliasi. Daftar mengikuti tab yang dipilih.
+    """
     kredensial, plkb = terapkan_filter(*_dasar(), f)
-    page, baris = halaman(kredensial, plkb, nomor_halaman)
-    return statistik(kredensial, plkb), page, baris
+    hapus_k, hapus_p = terapkan_filter(*_dasar(dihapus=True), f)
+    stat = statistik(kredensial, plkb)
+    stat["draft_dihapus"] = hapus_k.count() + hapus_p.count()
+    stat["total_tercatat"] = stat["total_pengajuan"] + stat["draft_dihapus"]
+    if tab_dihapus:
+        page, baris = halaman(hapus_k, hapus_p, nomor_halaman, dihapus=True)
+    else:
+        page, baris = halaman(kredensial, plkb, nomor_halaman)
+    return stat, page, baris
