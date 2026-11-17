@@ -85,5 +85,8 @@ class NomorPengajuanMigrationTests(TransactionTestCase):
                                           nomor_pengajuan=2)
             self.assertEqual(KredensialPLKB.objects.filter(nama_kunci=kunci_nama("PLKB Lama 0")).count(), 2)
         finally:
-            KredensialPLKB.objects.all().delete()
+            # Maju ke semua leaf DULU: migrasi lain yang bergantung pada plkb.0002 (mis. monitoring.0002, tabel penanda
+            # draft dihapus yang merujuk PLKB) ikut mundur saat test ini kembali ke plkb.0001, sedangkan delete() memakai
+            # model terkini yang memeriksa relasi CASCADE ke tabel tersebut.
             MigrationExecutor(connection).migrate(leaves)
+            KredensialPLKB.objects.all().delete()

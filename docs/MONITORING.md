@@ -88,6 +88,51 @@ Menjalankan perintah pada akun yang sudah ada **tidak mengubah sandi** tanpa `--
 - Rollback: kembalikan kode (Instant Rollback); jangan membalik migrasi (tabelnya tidak berbahaya). Menonaktifkan akses cepat: `--nonaktifkan`.
 - Variabel opsional: `MONITORING_URL_PREFIKS` (default `bpjstkoklokem`; satu segmen, huruf/angka/`-`/`_`), `MONITORING_IDLE_MENIT`, `MONITORING_SESI_MAKS_JAM`.
 
+## Hapus Draft (soft delete) dan Pulihkan
+
+Untuk membersihkan draft ganda/salah dari daftar nasional **tanpa memusnahkan data**.
+
+- **Siapa:** hanya akun monitoring yang juga diberi izin eksplisit `monitoring.kelola_draft`, langsung atau lewat grup. Superuser
+  tidak otomatis mendapatkannya. Akun lain (termasuk akun monitoring tanpa izin itu) tidak melihat kolom Aksi, dan URL aksi menjawab 403.
+- **Apa:** hanya pengajuan berstatus **Draft** (RS, Pratama, Faskes Baru, PLKB, termasuk pengajuan ulang). Status diperiksa ulang
+  di server setelah baris pengajuan dikunci (`SELECT … FOR UPDATE`). Klik ganda/dua admin bersamaan menghasilkan satu penghapusan.
+- **Cara:** Daftar pengajuan → tombol **Hapus Draft** → halaman konfirmasi (nama, jenis, periode, nomor pengajuan, ID, status,
+  wilayah/kantor) → centang konfirmasi, isi alasan bila perlu → **Hapus Draft** (POST + CSRF). GET hanya menampilkan konfirmasi.
+- **Efek:** baris penanda di tabel `monitoring_draftdihapus`. Pengajuan, isian, lampiran (file di Blob), skor, status, nomor
+  pengajuan, dan kepemilikan browser **tidak diubah**. Pengajuan lain dari faskes yang sama tidak tersentuh, dan nomor berikutnya
+  tetap melanjutkan.
+  - Draft hilang dari daftar dan statistik aktif monitoring, serta dari dashboard cabang.
+  - Kartu **Draft dihapus** dan baris "Total tercatat = aktif + draft dihapus" menjaga angka historis tetap dapat direkonsiliasi.
+  - Semua route `kredensial/<pk>/…` dan `plkb/<uuid>/…` (lihat, ubah, unggah, unduh, PDF, hapus permanen) menjawab **410 "Draft ini
+    sudah dihapus"** untuk browser pemiliknya. Browser lain tetap 404, seperti sebelumnya.
+- **Pulihkan:** tab **Draft Dihapus** → **Pulihkan** → konfirmasi. Penanda dihapus dan draft kembali persis seperti saat dihapus.
+- **Audit:** setiap hapus/pulihkan dicatat di `monitoring_logdraftmonitoring` (waktu, aksi, ID, jenis, nama, kode, periode, nomor,
+  status, akun, HMAC klien, alasan). Log tanpa foreign key ke pengajuan, sehingga tetap ada walau pengajuannya kelak dihapus permanen.
+- **Batas yang diketahui:**
+  - Permintaan simpan dari cabang yang SUDAH berjalan pada detik yang sama dengan Hapus Draft masih dapat selesai. Untuk PLKB
+    hal ini dicegah karena simpan mengunci baris lalu memeriksa ulang. Isian yang sempat tersimpan tidak hilang dan ikut kembali
+    saat dipulihkan.
+  - UUID PLKB lengkap muncul di tautan aksi, hanya untuk akun berizin kelola.
+
+Memberi/mencabut izin (tidak mengubah sandi, status aktif, atau izin lain; menolak akun staff/superuser/nonaktif/tanpa izin akses):
+
+```powershell
+python manage.py izin_kelola_draft_monitoring --cek     # status plkkmonitor
+python manage.py izin_kelola_draft_monitoring --beri
+python manage.py izin_kelola_draft_monitoring --cabut
+```
+
+Rilis:
+1. Migrasi `monitoring.0002_draft_dihapus` lebih dulu. Migrasi ini aditif: dua tabel baru + indeks, tanpa ALTER pada tabel lama;
+   `migrate` menambah satu baris izin. Ikuti prosedur `monitoring.0001`: backup segar + uji pulih, `migrate --plan` hanya berisi
+   0002, koneksi direct.
+2. Rilis kode. Kode lama tetap kompatibel dengan skema baru. Kode baru TANPA migrasi akan galat di dashboard dan rute pengajuan,
+   jadi urutan ini wajib.
+3. Beri izin: `izin_kelola_draft_monitoring --beri`.
+
+Rollback: cabut izin (`--cabut`), atau kembalikan kode (Instant Rollback). Jangan membalik migrasi. Catatan: setelah rollback kode,
+draft yang masih ditandai dihapus akan tampil dan dapat disunting lagi oleh kode lama.
+
 ## Batasan yang diketahui
 
 - **Satu akun bersama**: jejak "siapa yang melihat" tidak dapat dibedakan per orang, dan tidak ada 2FA. Untuk jangka panjang: akun per orang
@@ -99,7 +144,7 @@ Menjalankan perintah pada akun yang sudah ada **tidak mengubah sandi** tanpa `--
 ## Pengujian
 
 ```powershell
-python manage.py test apps.monitoring    # keamanan (41), dashboard (27), provisioning akun (24)
+python manage.py test apps.monitoring    # keamanan, dashboard, provisioning akun, hapus draft (izin, CSRF, semua jenis, statistik, audit, cabang, Blob sintetis, balapan PostgreSQL)
 ```
 
 `test_keamanan.py` menelusuri **setiap** pola URL di bawah awalan monitoring: view baru yang lupa dilindungi akan menggagalkan test.

@@ -27,6 +27,7 @@ from apps.sarpras.models import AspekSarpras
 from apps.sdm import services as sdm_services
 from apps.export_pdf import services as export_services
 from apps.export_pdf.models import ExportPDF
+from apps.monitoring import draft as draft_monitoring
 
 from apps.scoring import kredensial as aturan_kredensial
 
@@ -82,6 +83,8 @@ class DashboardView(TemplateView):
         per_browser = pemilik.fitur_aktif()
         # Mode per browser: HANYA kredensial milik browser ini (filter query server), termasuk hitungan status.
         daftar = pemilik.milik(Kredensial.objects.all(), self.request) if per_browser else Kredensial.objects.all()
+        # Draft yang dihapus (soft delete) dari dashboard monitoring tidak tampil dan tidak dihitung sampai dipulihkan.
+        daftar = draft_monitoring.kredensial_aktif(daftar)
         halaman = Paginator(daftar.annotate(pernah_export=pernah_export), JUMLAH_PER_HALAMAN_DASHBOARD).get_page(
             self.request.GET.get("page")
         )

@@ -66,3 +66,12 @@ class FormFilter(forms.Form):
             periode=int(data["periode"]) if data.get("periode") else None,
             status=data.get("status") or "",
         )
+
+
+class FormKonfirmasiDraft(forms.Form):
+    """Konfirmasi eksplisit Hapus Draft / Pulihkan (POST + CSRF). Alasan opsional, hanya untuk log audit."""
+
+    konfirmasi = forms.BooleanField(label="Saya sudah memeriksa data di atas dan yakin.", required=True,
+                                    error_messages={"required": "Centang konfirmasi terlebih dahulu."})
+    alasan = forms.CharField(label="Alasan (opsional, tercatat di log audit)", required=False, max_length=200, strip=True,
+                             widget=forms.TextInput(attrs={"placeholder": "mis. draft ganda / salah pilih faskes", "maxlength": 200}))

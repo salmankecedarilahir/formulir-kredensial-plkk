@@ -1,0 +1,66 @@
+{% extends "monitoring/base_monitoring.html" %}
+{% block title %}{% if aksi == "hapus" %}Hapus draft{% else %}Pulihkan draft{% endif %}{% endblock %}
+
+{% block akun %}
+  <form class="nav__akun" method="post" action="{% url 'monitoring:keluar' %}">{% csrf_token %}
+    <button class="btn btn--ghost btn--sm btn--keluar" type="submit">Keluar</button>
+  </form>
+{% endblock %}
+
+{% block content %}
+<section class="card konfirmasi-draft">
+  <h1>{% if aksi == "hapus" %}Hapus draft pengajuan?{% else %}Pulihkan draft pengajuan?{% endif %}</h1>
+  {% if aksi == "hapus" %}
+    <p class="muted">Draft akan disembunyikan dari daftar dan statistik aktif (monitoring dan dashboard cabang) serta tidak dapat
+      disunting oleh cabang sampai dipulihkan. Isian, lampiran, nomor pengajuan, dan pengajuan lain dari faskes yang sama TIDAK diubah
+      atau dihapus.</p>
+  {% else %}
+    <p class="muted">Draft akan kembali ke daftar aktif dan dapat dibuka/disunting lagi oleh browser pembuatnya. Isinya sama seperti saat dihapus.</p>
+  {% endif %}
+
+  <dl class="rincian-draft">
+    <dt>Nama faskes / PLKB</dt><dd>{{ data.nama }}{% if data.kode %} <span class="muted mono kecil">{{ data.kode }}</span>{% endif %}</dd>
+    <dt>Jenis</dt><dd>{{ data.kategori_label }} <span class="muted kecil">({{ data.formulir_label }})</span></dd>
+    <dt>Periode</dt><dd>{{ data.periode }}</dd>
+    <dt>Nomor pengajuan</dt><dd>ke-{{ data.nomor }}</dd>
+    <dt>ID</dt><dd class="mono">{{ data.id_tampil }}</dd>
+    <dt>Status</dt><dd><span class="badge badge--{{ data.status|lower }}">{{ data.status_label }}</span></dd>
+    <dt>Wilayah / kantor cabang</dt><dd>{{ data.wilayah }} / {{ data.kantor|default:"-" }}</dd>
+    {% if penanda %}
+      <dt>Dihapus</dt><dd>{{ penanda.dihapus_pada|date:"d M Y H:i" }} oleh {{ penanda.dihapus_oleh.get_username|default:"-" }}{% if penanda.alasan %} — {{ penanda.alasan }}{% endif %}</dd>
+    {% endif %}
+  </dl>
+
+  {% if dapat_dijalankan %}
+    <form method="post" class="form-konfirmasi">{% csrf_token %}
+      {% if form.non_field_errors %}<div class="alert alert--error" role="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+      {% if aksi == "hapus" %}
+        <div class="field">
+          <label for="{{ form.alasan.id_for_label }}">{{ form.alasan.label }}</label>
+          {{ form.alasan }}
+          {% for e in form.alasan.errors %}<p class="field__error">{{ e }}</p>{% endfor %}
+        </div>
+      {% endif %}
+      <div class="field field--centang">
+        <label>{{ form.konfirmasi }} {{ form.konfirmasi.label }}</label>
+        {% for e in form.konfirmasi.errors %}<p class="field__error" role="alert">{{ e }}</p>{% endfor %}
+      </div>
+      <div class="form-actions form-actions--kiri">
+        {% if aksi == "hapus" %}
+          <button class="btn btn--danger" type="submit">Hapus Draft</button>
+        {% else %}
+          <button class="btn btn--primary" type="submit">Pulihkan</button>
+        {% endif %}
+        <a class="btn btn--ghost" href="{% url 'monitoring:dashboard' %}{% if aksi == 'pulihkan' %}?tab=dihapus{% endif %}">Batal</a>
+      </div>
+    </form>
+  {% else %}
+    <div class="alert alert--warning" role="alert">
+      {% if aksi == "hapus" %}
+        {% if penanda %}Draft ini sudah dihapus sebelumnya.{% else %}Hanya pengajuan berstatus Draft yang dapat dihapus.{% endif %}
+      {% else %}Pengajuan ini tidak berada di daftar Draft Dihapus.{% endif %}
+    </div>
+    <p><a class="btn btn--ghost" href="{% url 'monitoring:dashboard' %}">Kembali ke dashboard</a></p>
+  {% endif %}
+</section>
+{% endblock %}

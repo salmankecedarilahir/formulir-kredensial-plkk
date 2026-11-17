@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Draft dihapus{% endblock %}
+{% block content %}
+<section class="card" style="max-width: 36rem; margin: 2rem auto;">
+  <h1>Draft ini sudah dihapus</h1>
+  <p class="muted">Draft pengajuan ini telah dihapus dari daftar oleh tim monitoring nasional, sehingga tidak dapat dibuka atau diubah lagi.
+    Data dan lampirannya tidak dimusnahkan. Bila draft ini masih diperlukan, hubungi tim monitoring/Kanwil agar dipulihkan;
+    setelah dipulihkan, draft dapat dibuka kembali dari browser ini.</p>
+  <p><a class="btn btn--primary" href="{% url 'kredensial:dashboard' %}">Kembali ke Dashboard</a></p>
+</section>
+{% endblock %}

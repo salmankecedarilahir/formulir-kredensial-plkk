@@ -31,6 +31,13 @@ def _pola_monitoring():
     return nama
 
 
+def _url_contoh(nama):
+    """URL untuk nama pola; pola berparameter (aksi draft) diisi contoh yang sah."""
+    if nama.startswith("monitoring:draft_"):
+        return reverse(nama, kwargs={"sumber": "kredensial", "objek_id": "1"})
+    return reverse(nama)
+
+
 class IzinTests(TestCase):
     def test_izin_monitoring_ada_di_database_uji(self):
         """Model tanpa tabel tetap menghasilkan baris Permission lewat post_migrate (dipakai provisioning dan otorisasi)."""
@@ -45,7 +52,7 @@ class AnonimTests(TestCase):
         nama_url = _pola_monitoring()
         self.assertGreaterEqual(len(nama_url), 3, nama_url)  # dashboard, masuk, keluar
         for nama in nama_url:
-            url = reverse(nama)
+            url = _url_contoh(nama)
             for metode in ("get", "head", "post"):
                 with self.subTest(url=url, metode=metode):
                     r = getattr(self.client, metode)(url, {"x": "1"} if metode == "post" else {})

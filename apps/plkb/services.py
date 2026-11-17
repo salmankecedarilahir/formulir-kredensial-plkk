@@ -40,7 +40,9 @@ def dashboard(request):
     from django.core.paginator import Paginator
     from django.db.models import Count, Q
 
-    qs = terlihat(request)
+    from apps.monitoring.draft import plkb_aktif
+
+    qs = plkb_aktif(terlihat(request))  # draft yang dihapus dari dashboard monitoring tidak tampil/dihitung sampai dipulihkan
     counts = qs.aggregate(
         DRAFT=Count("pk", filter=Q(revisi=0, selesai=False)),
         IN_PROGRESS=Count("pk", filter=Q(revisi__gt=0, selesai=False)),
@@ -85,6 +87,9 @@ def simpan(*, pk, data, request, lengkap):
     if not aktif():
         raise PermissionDenied("Pengisian PLKB tidak aktif.")
     record = terlihat(request).select_for_update().get(pk=pk)
+    from apps.monitoring.draft import pastikan_plkb_belum_dihapus
+
+    pastikan_plkb_belum_dihapus(record)  # setelah baris terkunci: Hapus Draft yang menang lebih dulu selalu terlihat
     if record.versi_katalog != katalog.VERSI:
         raise ValidationError("Versi katalog PLKB berbeda.")
     form = FormulirPLKBForm(data, record=record, lengkap=lengkap)

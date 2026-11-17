@@ -1,0 +1,9 @@
+{% extends "monitoring/base_monitoring.html" %}
+{% block title %}Akses ditolak{% endblock %}
+{% block content %}
+<section class="card" style="max-width: 36rem; margin: 2rem auto;">
+  <h1>Akses ditolak</h1>
+  <p class="muted">Akun ini tidak memiliki izin untuk menghapus atau memulihkan draft. Dashboard monitoring tetap dapat dibuka.</p>
+  <p><a class="btn btn--primary" href="{% url 'monitoring:dashboard' %}">Kembali ke dashboard</a></p>
+</section>
+{% endblock %}

@@ -14,4 +14,7 @@ urlpatterns = [
     path("", views.dashboard, name="dashboard"),
     path("masuk/", views.masuk, name="masuk"),
     path("keluar/", views.keluar, name="keluar"),
+    # Hapus Draft (soft delete) / Pulihkan: GET = konfirmasi, POST + CSRF = aksi; wajib izin monitoring.kelola_draft.
+    path("draft/<str:sumber>/<str:objek_id>/hapus/", views.hapus_draft, name="draft_hapus"),
+    path("draft/<str:sumber>/<str:objek_id>/pulihkan/", views.pulihkan_draft, name="draft_pulihkan"),
 ]
