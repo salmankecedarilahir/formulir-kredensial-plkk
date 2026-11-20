@@ -29,6 +29,37 @@ Pencarian hanya menjangkau nama faskes, kode, dan nama kantor. Wilayah demo fikt
 - **Terakhir disimpan** = perubahan terbaru pada baris pengajuan *atau* bagian isiannya (identitas, legalitas, SDM, sarpras, aspek lainnya,
   formulir Pratama). Tidak membaca isi isiannya.
 
+## Monitoring bertingkat: Nasional → Kanwil → Kantor Cabang
+
+Navigasi hanya-baca di dalam dashboard yang sama (izin `monitoring.akses_monitoring`, login dan sesi yang sama; tanpa API JSON):
+
+| Tingkat | URL (di bawah awalan) | Isi |
+|---|---|---|
+| Nasional | `/` bagian **Pengajuan per Kanwil** | Semua Kanwil (termasuk yang belum punya pengajuan): total pengajuan, faskes & PLKB unik, pengajuan ulang, jumlah per status (Draft, Sedang diisi, Siap export PDF, Menunggu PDF bertanda tangan, Selesai), draft dihapus. Urutan bawaan terbanyak dulu; `?urut=nama` untuk abjad. Mengikuti filter dashboard. |
+| Kanwil | `kanwil/<id>/` | Kartu ringkasan Kanwil + tabel semua Kantor Cabang Kanwil itu (kolom sama) + baris **Belum terpetakan ke Kantor Cabang** bila ada. Filter Cari/Jenis/Periode/Status. |
+| Kantor Cabang | `kanwil/<id>/cabang/<id>/` atau `kanwil/<id>/belum-terpetakan/` | Ringkasan + daftar pengajuan (nama faskes, kode, jenis/formulir, periode, nomor pengajuan, status, dibuat, terakhir disimpan, ID), satu baris per pengajuan, pencarian + filter, 50 baris per halaman (server-side). |
+
+Breadcrumb `Monitoring Nasional › Kanwil › Kantor Cabang` dan tombol **Kembali ke Nasional** / **Kembali ke Kanwil** membawa filter
+Cari/Jenis/Periode/Status yang valid. ID Kanwil/cabang yang tidak ada, wilayah demo, cabang milik Kanwil lain, atau ID di luar batas
+integer menjawab 404 tanpa data. Halaman rincian tidak memiliki aksi tulis (Hapus Draft tetap hanya di daftar dashboard nasional).
+
+**Pemetaan** (tanpa tabel/kolom/migrasi baru, data historis tidak diubah):
+- Kanwil = master `Wilayah`. RS/Pratama/Faskes Baru: Kanwil = `faskes.wilayah`, Kantor Cabang = `faskes.kantor` (relasi master saat ini,
+  sama dengan filter Wilayah/Kantor cabang dashboard). PLKB: `wilayah` dan `kantor` yang dipilih saat pengajuan.
+- **Belum terpetakan ke Kantor Cabang** = faskes lama tanpa Kantor Cabang di master terbaru, atau Kantor Cabang yang berada di Kanwil lain
+  daripada Kanwil faskes/PLKB-nya. Tetap dihitung pada total Kanwil-nya (tidak hilang dan tidak masuk cabang Kanwil lain).
+- Kanwil adalah foreign key wajib, sehingga pengajuan tanpa Kanwil tidak mungkin ada; selisih "jumlah seluruh Kanwil − total nasional"
+  tetap dihitung dan ditampilkan (peringatan kuning bila ≠ 0).
+
+**Aturan hitung** sama dengan statistik nasional di atas: pengajuan ulang = pengajuan baru (ikut total), faskes unik dan PLKB unik tidak
+bertambah karena pengajuan ulang, draft yang di-soft-delete tidak dihitung pada angka aktif tetapi tampil di kolom **Draft dihapus**.
+"Faskes & PLKB unik" = faskes unik + PLKB unik. Setiap halaman menampilkan baris **Rekonsiliasi**: jumlah Kanwil = total nasional;
+jumlah cabang + belum terpetakan = total Kanwil (total Kanwil/cabang di kartu dihitung TERPISAH lewat `queries.statistik`).
+
+**Kinerja:** angka per Kanwil/cabang berasal dari empat query `GROUP BY (Kanwil, Kantor Cabang)` (aktif/dihapus × Kredensial/PLKB) yang
+memakai indeks foreign key yang sudah ada; jumlah query tidak bergantung pada banyaknya Kanwil/cabang/pengajuan (diuji). Daftar cabang
+memakai pagination database 50 baris. Tidak ada indeks atau migrasi baru.
+
 ## Desain autentikasi
 
 - Akun Django biasa, **terpisah** dari cookie `plkk_pemilik` dan dari login Google (`AUTH_WAJIB`); tidak mengubah kantor cabang: mereka tetap
@@ -144,7 +175,16 @@ draft yang masih ditandai dihapus akan tampil dan dapat disunting lagi oleh kode
 ## Pengujian
 
 ```powershell
-python manage.py test apps.monitoring    # keamanan, dashboard, provisioning akun, hapus draft (izin, CSRF, semua jenis, statistik, audit, cabang, Blob sintetis, balapan PostgreSQL)
+python manage.py test apps.monitoring    # keamanan, dashboard, provisioning akun, hapus draft (izin, CSRF, semua jenis, statistik, audit, cabang, Blob sintetis, balapan PostgreSQL), rekap Kanwil/cabang (test_kanwil)
 ```
 
 `test_keamanan.py` menelusuri **setiap** pola URL di bawah awalan monitoring: view baru yang lupa dilindungi akan menggagalkan test.
+
+### Hasil validasi lokal Monitoring Kanwil (20 November 2026)
+
+- Monitoring SQLite: 167 tes, lulus (3 dilewati); termasuk keamanan dan Hapus Draft.
+- Monitoring PostgreSQL 18.7 scratch di localhost: 167 tes, lulus (1 dilewati).
+- Regresi penuh SQLite: 1.977 tes, lulus (43 dilewati). Tes pengajuan ulang terpisah: 21 tes, lulus (2 dilewati).
+- Edge headless dengan database sintetis lokal: 33/33 pemeriksaan lulus, termasuk navigasi desktop/HP, filter, pagination, dan konsol.
+- `manage.py check`, `makemigrations --check --dry-run`, dan `git diff --check`: lulus.
+- Tes kinerja memeriksa jumlah query tetap ketika Kanwil, cabang, dan pengajuan bertambah (tanpa N+1).
