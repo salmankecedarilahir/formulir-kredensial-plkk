@@ -1,0 +1,67 @@
+{% comment %}
+Tabel rekap Kanwil (tingkat "nasional") atau Kantor Cabang (tingkat "kanwil"). Konteks: baris, jumlah, tingkat, judul_kolom,
+jangkar, rekap.urut, query_tanpa_urut, query_rincian; tingkat kanwil juga: wilayah, belum (Angka belum terpetakan).
+Kolom status mengikuti pilihan status pengajuan; Draft = pengajuan aktif berstatus Draft (draft dihapus dihitung terpisah).
+{% endcomment %}
+<div class="table-wrap">
+  <table class="table table--stack table--rekap-wilayah">
+    <thead>
+      <tr>
+        <th scope="col">
+          {% if rekap.urut == "nama" %}{{ judul_kolom }} <span class="muted kecil" aria-label="diurutkan menurut nama">&#9650;</span>
+          {% else %}<a href="?{% if query_tanpa_urut %}{{ query_tanpa_urut }}&amp;{% endif %}urut=nama#{{ jangkar }}" title="Urutkan menurut nama">{{ judul_kolom }}</a>{% endif %}
+        </th>
+        <th scope="col" class="angka">
+          {% if rekap.urut == "jumlah" %}Total pengajuan <span class="muted kecil" aria-label="diurutkan dari terbanyak">&#9660;</span>
+          {% else %}<a href="?{% if query_tanpa_urut %}{{ query_tanpa_urut }}&amp;{% endif %}urut=jumlah#{{ jangkar }}" title="Urutkan dari pengajuan terbanyak">Total pengajuan</a>{% endif %}
+        </th>
+        <th scope="col" class="angka">Faskes &amp; PLKB unik</th>
+        <th scope="col" class="angka">Pengajuan ulang</th>
+        {% for kode, label, n in jumlah.per_status %}<th scope="col" class="angka">{{ label }}</th>{% endfor %}
+        <th scope="col" class="angka">Draft dihapus</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for b in baris %}
+        <tr{% if not b.angka.total and not b.angka.dihapus %} class="baris-kosong"{% endif %}>
+          <th scope="row" data-label="{{ judul_kolom }}" class="sel-nama">
+            {% if tingkat == "nasional" %}
+              <a href="{% url 'monitoring:kanwil' b.id %}{% if query_rincian %}?{{ query_rincian }}{% endif %}">{{ b.nama }}</a>
+            {% else %}
+              <a href="{% url 'monitoring:cabang' wilayah.pk b.id %}{% if query_rincian %}?{{ query_rincian }}{% endif %}">{{ b.nama }}</a>
+            {% endif %}
+          </th>
+          <td data-label="Total pengajuan" class="angka"><strong>{{ b.angka.total }}</strong></td>
+          <td data-label="Faskes &amp; PLKB unik" class="angka">{{ b.angka.unik }}</td>
+          <td data-label="Pengajuan ulang" class="angka">{{ b.angka.ulang }}</td>
+          {% for kode, label, n in b.angka.per_status %}<td data-label="{{ label }}" class="angka">{{ n }}</td>{% endfor %}
+          <td data-label="Draft dihapus" class="angka">{{ b.angka.dihapus }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="10" class="muted">Belum ada {{ judul_kolom|lower }} di master.</td></tr>
+      {% endfor %}
+      {% if belum.total or belum.dihapus %}
+        <tr class="baris-belum-terpetakan">
+          <th scope="row" data-label="{{ judul_kolom }}" class="sel-nama">
+            <a href="{% url 'monitoring:cabang_belum_terpetakan' wilayah.pk %}{% if query_rincian %}?{{ query_rincian }}{% endif %}">Belum terpetakan ke Kantor Cabang</a>
+          </th>
+          <td data-label="Total pengajuan" class="angka"><strong>{{ belum.total }}</strong></td>
+          <td data-label="Faskes &amp; PLKB unik" class="angka">{{ belum.unik }}</td>
+          <td data-label="Pengajuan ulang" class="angka">{{ belum.ulang }}</td>
+          {% for kode, label, n in belum.per_status %}<td data-label="{{ label }}" class="angka">{{ n }}</td>{% endfor %}
+          <td data-label="Draft dihapus" class="angka">{{ belum.dihapus }}</td>
+        </tr>
+      {% endif %}
+    </tbody>
+    <tfoot>
+      <tr class="baris-jumlah">
+        <th scope="row" data-label="{{ judul_kolom }}" class="sel-nama">Jumlah</th>
+        <td data-label="Total pengajuan" class="angka"><strong>{{ total_baris.total }}</strong></td>
+        <td data-label="Faskes &amp; PLKB unik" class="angka">{{ total_baris.unik }}</td>
+        <td data-label="Pengajuan ulang" class="angka">{{ total_baris.ulang }}</td>
+        {% for kode, label, n in total_baris.per_status %}<td data-label="{{ label }}" class="angka">{{ n }}</td>{% endfor %}
+        <td data-label="Draft dihapus" class="angka">{{ total_baris.dihapus }}</td>
+      </tr>
+    </tfoot>
+  </table>
+</div>

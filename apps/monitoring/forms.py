@@ -68,6 +68,23 @@ class FormFilter(forms.Form):
         )
 
 
+class FormFilterRincian(FormFilter):
+    """Filter halaman Kanwil / Kantor Cabang: sama dengan dashboard, tetapi Kanwil dan cabang ditentukan path URL (bukan GET)."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        del self.fields["wilayah"], self.fields["kantor"]
+        self.fields["q"].widget.attrs["placeholder"] = "Nama faskes / PLKB atau kode faskes"
+
+
+URUT_SAH = ("jumlah", "nama")
+
+
+def urut_valid(nilai):
+    """Urutan tabel rekap: 'jumlah' (bawaan, terbanyak dulu) atau 'nama'. Nilai lain diabaikan."""
+    return nilai if nilai in URUT_SAH else URUT_SAH[0]
+
+
 class FormKonfirmasiDraft(forms.Form):
     """Konfirmasi eksplisit Hapus Draft / Pulihkan (POST + CSRF). Alasan opsional, hanya untuk log audit."""
 

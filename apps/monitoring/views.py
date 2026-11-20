@@ -1,7 +1,8 @@
-"""Halaman masuk, keluar, dan dashboard monitoring nasional (read-only)."""
+"""Halaman masuk, keluar, dashboard monitoring nasional, dan rincian per Kanwil / Kantor Cabang (read-only)."""
 
 import logging
 from functools import wraps
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
@@ -13,8 +14,9 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from . import draft, pembatas, queries
+from . import kanwil as kanwil_
 from .akses import halaman_monitoring, mulai_sesi, monitoring_wajib, punya_izin, sesi_kedaluwarsa
-from .forms import FormFilter, FormKonfirmasiDraft, FormMasuk
+from .forms import FormFilter, FormFilterRincian, FormKonfirmasiDraft, FormMasuk, urut_valid
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +62,20 @@ def keluar(request):
 TAB_DIHAPUS = "dihapus"
 
 
+def _tanpa(get, *kunci):
+    """Query string GET saat ini tanpa parameter `kunci` (untuk tautan urutan/halaman)."""
+    salinan = get.copy()
+    for k in kunci:
+        salinan.pop(k, None)
+    return salinan.urlencode()
+
+
+def _query_rincian(filter_):
+    """Query string filter yang dibawa ke halaman Kanwil/cabang: hanya nilai yang SUDAH lolos validasi, tanpa Wilayah/Kantor."""
+    data = {"q": filter_.q, "jenis": filter_.jenis, "periode": filter_.periode or "", "status": filter_.status}
+    return urlencode({k: v for k, v in data.items() if v})
+
+
 @halaman_monitoring
 @monitoring_wajib
 @require_safe
@@ -69,11 +85,17 @@ def dashboard(request):
     filter_ = form.nilai_valid()
     tab_dihapus = request.GET.get("tab") == TAB_DIHAPUS
     statistik, page, baris = queries.ambil(filter_, request.GET.get("halaman"), tab_dihapus=tab_dihapus)
+    urut = urut_valid(request.GET.get("urut"))
+    rekap = kanwil_.rekap_nasional(filter_, urut, total_nasional=kanwil_.ringkas(statistik, statistik["draft_dihapus"]))
     parameter = request.GET.copy()
     parameter.pop("halaman", None)
     filter_saja = parameter.copy()
     filter_saja.pop("tab", None)
+    filter_saja.pop("urut", None)
     konteks = {
+        "rekap": rekap,
+        "query_rincian": _query_rincian(filter_),
+        "query_tanpa_urut": _tanpa(request.GET, "urut", "halaman"),
         "form": form,
         "statistik": statistik,
         "page": page,
@@ -87,6 +109,67 @@ def dashboard(request):
         "waktu": timezone.localtime(),
     }
     return render(request, "monitoring/dashboard.html", konteks)
+
+
+def _form_rincian(request):
+    form = FormFilterRincian(request.GET)
+    form.is_valid()
+    return form, form.nilai_valid()
+
+
+@halaman_monitoring
+@monitoring_wajib
+@require_safe
+def kanwil(request, wilayah_id):
+    """Rincian satu Kanwil: jumlah pengajuan per Kantor Cabang (hanya-baca)."""
+    wilayah = kanwil_.wilayah_atau_none(wilayah_id)
+    if wilayah is None:
+        raise Http404("Kanwil tidak ditemukan.")
+    form, filter_ = _form_rincian(request)
+    urut = urut_valid(request.GET.get("urut"))
+    konteks = {
+        "wilayah": wilayah,
+        "rekap": kanwil_.rekap_kanwil(wilayah, filter_, urut),
+        "query_tanpa_urut": _tanpa(request.GET, "urut"),
+        "form": form,
+        "ada_filter": any(filter_.__dict__.values()),
+        "filter_tidak_valid": bool(form.errors),
+        "query_rincian": _query_rincian(filter_),
+        "waktu": timezone.localtime(),
+    }
+    return render(request, "monitoring/kanwil.html", konteks)
+
+
+@halaman_monitoring
+@monitoring_wajib
+@require_safe
+def cabang(request, wilayah_id, kantor_id=None):
+    """Daftar pengajuan satu Kantor Cabang (atau yang belum terpetakan ke cabang) dalam satu Kanwil, 50 baris per halaman."""
+    wilayah = kanwil_.wilayah_atau_none(wilayah_id)
+    if wilayah is None:
+        raise Http404("Kanwil tidak ditemukan.")
+    kantor = None
+    if kantor_id is not None:
+        kantor = kanwil_.kantor_atau_none(wilayah, kantor_id)
+        if kantor is None:  # cabang tidak ada atau milik Kanwil lain
+            raise Http404("Kantor cabang tidak ditemukan pada Kanwil ini.")
+    form, filter_ = _form_rincian(request)
+    total, page, baris = kanwil_.daftar_cabang(wilayah, kantor, filter_, request.GET.get("halaman"))
+    konteks = {
+        "wilayah": wilayah,
+        "kantor": kantor,
+        "nama_cabang": kantor.nama if kantor else kanwil_.LABEL_BELUM_TERPETAKAN,
+        "total": total,
+        "page": page,
+        "baris": baris,
+        "form": form,
+        "ada_filter": any(filter_.__dict__.values()),
+        "filter_tidak_valid": bool(form.errors),
+        "query_tanpa_halaman": _tanpa(request.GET, "halaman"),
+        "query_rincian": _query_rincian(filter_),
+        "waktu": timezone.localtime(),
+    }
+    return render(request, "monitoring/cabang.html", konteks)
 
 
 def kelola_draft_wajib(view):

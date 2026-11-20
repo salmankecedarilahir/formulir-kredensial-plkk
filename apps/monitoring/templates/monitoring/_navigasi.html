@@ -1,0 +1,18 @@
+{% comment %}Breadcrumb + tombol kembali halaman rincian. Konteks: wilayah, (opsional) nama_cabang, query_rincian.{% endcomment %}
+<nav class="breadcrumb" aria-label="Lokasi halaman">
+  <ol>
+    <li><a href="{% url 'monitoring:dashboard' %}{% if query_rincian %}?{{ query_rincian }}{% endif %}#rekap-kanwil">Monitoring Nasional</a></li>
+    {% if nama_cabang %}
+      <li><a href="{% url 'monitoring:kanwil' wilayah.pk %}{% if query_rincian %}?{{ query_rincian }}{% endif %}">{{ wilayah.nama }}</a></li>
+      <li aria-current="page">{{ nama_cabang }}</li>
+    {% else %}
+      <li aria-current="page">{{ wilayah.nama }}</li>
+    {% endif %}
+  </ol>
+</nav>
+<div class="tombol-kembali">
+  <a class="btn btn--ghost btn--sm" href="{% url 'monitoring:dashboard' %}{% if query_rincian %}?{{ query_rincian }}{% endif %}#rekap-kanwil">&larr; Kembali ke Nasional</a>
+  {% if nama_cabang %}
+    <a class="btn btn--ghost btn--sm" href="{% url 'monitoring:kanwil' wilayah.pk %}{% if query_rincian %}?{{ query_rincian }}{% endif %}">&larr; Kembali ke Kanwil</a>
+  {% endif %}
+</div>

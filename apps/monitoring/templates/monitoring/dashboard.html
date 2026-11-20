@@ -41,6 +41,26 @@
 <p class="muted catatan">Total pengajuan dan semua angka di halaman ini = pengajuan aktif. Total tercatat (aktif + draft dihapus) =
   {{ statistik.total_pengajuan }} + {{ statistik.draft_dihapus }} = <strong>{{ statistik.total_tercatat }}</strong>.</p>
 
+<section class="card" id="rekap-kanwil" aria-labelledby="judul-rekap-kanwil">
+  <h2 id="judul-rekap-kanwil">Pengajuan per Kanwil</h2>
+  <p class="muted catatan catatan--atas">Klik nama Kanwil untuk melihat jumlah pengajuan per Kantor Cabang.
+    {% if ada_filter %}Angka mengikuti filter Daftar pengajuan di bawah; filter Cari/Jenis/Periode/Status ikut dibawa ke halaman Kanwil.{% endif %}</p>
+  {% include "monitoring/_rekap_tabel.html" with baris=rekap.baris jumlah=rekap.jumlah total_baris=rekap.jumlah tingkat="nasional" judul_kolom="Kanwil" jangkar="rekap-kanwil" belum=None %}
+  {% if rekap.cocok %}
+    <p class="rekonsiliasi rekonsiliasi--cocok">Rekonsiliasi: jumlah seluruh Kanwil = <strong>{{ rekap.jumlah.total }}</strong> pengajuan
+      = total nasional <strong>{{ rekap.nasional.total }}</strong>; draft dihapus {{ rekap.jumlah.dihapus }} = {{ rekap.nasional.dihapus }}.
+      Tidak terpetakan ke Kanwil: 0.</p>
+  {% else %}
+    <p class="alert alert--warning rekonsiliasi" role="status">Rekonsiliasi: jumlah seluruh Kanwil {{ rekap.jumlah.total }} pengajuan,
+      total nasional {{ rekap.nasional.total }}. <strong>Tidak terpetakan ke Kanwil: {{ rekap.tidak_terpetakan }} pengajuan</strong>
+      (draft dihapus: {{ rekap.tidak_terpetakan_dihapus }}). Data tidak diubah; laporkan ke pengelola master wilayah.</p>
+  {% endif %}
+  <p class="muted catatan">Total pengajuan menghitung setiap pengajuan, termasuk pengajuan ulang. "Faskes &amp; PLKB unik" = faskes unik
+    (RS, Pratama, Faskes Baru) + PLKB unik (kantor cabang + nama); pengajuan ulang tidak menambahnya. Kolom status dan Draft hanya
+    pengajuan aktif; draft yang dihapus tim monitoring (soft delete) dihitung di kolom terakhir saja. Kanwil RS/Pratama/Faskes Baru mengikuti
+    master faskes saat ini; PLKB mengikuti Kanwil yang dipilih saat pengajuan.</p>
+</section>
+
 <section class="card">
   <h2>Pengajuan per jenis</h2>
   <div class="table-wrap">

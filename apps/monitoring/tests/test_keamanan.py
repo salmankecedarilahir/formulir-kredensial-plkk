@@ -32,9 +32,13 @@ def _pola_monitoring():
 
 
 def _url_contoh(nama):
-    """URL untuk nama pola; pola berparameter (aksi draft) diisi contoh yang sah."""
+    """URL untuk nama pola; pola berparameter (aksi draft, rincian Kanwil/cabang) diisi contoh yang sah."""
     if nama.startswith("monitoring:draft_"):
         return reverse(nama, kwargs={"sumber": "kredensial", "objek_id": "1"})
+    if nama in ("monitoring:kanwil", "monitoring:cabang_belum_terpetakan"):
+        return reverse(nama, kwargs={"wilayah_id": 1})
+    if nama == "monitoring:cabang":
+        return reverse(nama, kwargs={"wilayah_id": 1, "kantor_id": 1})
     return reverse(nama)
 
 

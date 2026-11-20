@@ -1,0 +1,31 @@
+{% comment %}Filter GET halaman Kanwil / Kantor Cabang (Kanwil dan cabang dari path URL). Konteks: form, filter_tidak_valid, aksi_reset.{% endcomment %}
+<form method="get" class="filter" role="search">
+  <div class="filter-grid">
+    <div class="field field--cari">
+      <label for="{{ form.q.id_for_label }}">{{ form.q.label }}</label>
+      {{ form.q }}
+    </div>
+    <div class="field">
+      <label for="{{ form.jenis.id_for_label }}">{{ form.jenis.label }}</label>
+      {{ form.jenis }}
+    </div>
+    <div class="field">
+      <label for="{{ form.periode.id_for_label }}">{{ form.periode.label }}</label>
+      {{ form.periode }}
+    </div>
+    <div class="field">
+      <label for="{{ form.status.id_for_label }}">{{ form.status.label }}</label>
+      {{ form.status }}
+    </div>
+  </div>
+  {% if filter_tidak_valid %}
+    <div class="alert alert--warning" role="alert">
+      Sebagian filter tidak valid dan diabaikan:
+      {% for nama, galat in form.errors.items %}{% for pesan in galat %}{{ pesan }} {% endfor %}{% endfor %}
+    </div>
+  {% endif %}
+  <div class="form-actions form-actions--kiri">
+    <button class="btn btn--primary" type="submit">Terapkan</button>
+    <a class="btn btn--ghost" href="{{ aksi_reset }}">Reset</a>
+  </div>
+</form>
