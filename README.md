@@ -559,6 +559,28 @@ berguna selama `/admin/` tidak dipasang (disimpan untuk kemungkinan pemasangan u
 > Batasan yang diketahui (hanya relevan untuk **SQLite lokal**): penulisan serempak dari beberapa proses/tab dapat
 > memunculkan `database is locked`. Deployment demo memakai PostgreSQL sehingga tidak terdampak.
 
+## 8a. Download Semua Pengajuan (Monitoring)
+
+Untuk uji lokal, terapkan migrasi `monitoring.0003_ekspor_nasional` pada database sintetis, set
+`MONITORING_EKSPOR_AKTIF=True`, dan berikan `monitoring.ekspor_nasional` secara eksplisit kepada akun uji yang
+sudah memiliki `monitoring.akses_monitoring`. Tidak ada pemberian otomatis. Soft-deleted memerlukan
+izin `monitoring.kelola_draft` dan pilihan eksplisit.
+
+Di **Monitoring Nasional → Download Semua Pengajuan**, pilih cakupan dan siapkan inventaris. Unduh setiap bagian
+ZIP dan manifest/rekap induk; gunakan **Buat ulang bagian** untuk retry sambil mempertahankan inventaris. Inventaris
+berlaku paling lama dua jam dalam sesi asal. Hasil parsial diberi penanda `PARSIAL`. Pembuatan paket tidak dapat
+dilanjutkan setelah tab ditutup atau dimuat ulang. Arsip/hasil unduhan bukan snapshot atomik isi nasional.
+
+ZIP maksimal 32 MiB; per bagian maksimum 40 lampiran, dengan anggaran isi 28 MiB dan cadangan 4 MiB per jawaban.
+Lampiran di atas 24 MiB dan jawaban di atas 512 KiB dilaporkan gagal secara eksplisit. Inventaris dibatasi 2.000
+pengajuan, 12.000 lampiran dan 1.500 bagian; jika melebihi batas, pecah cakupan menurut Kanwil/cabang/periode.
+File asli yang telah diganti serta riwayat PDF resmi/bertanda tangan ikut bila opsi lampiran aktif.
+
+Tes browser opt-in: dengan `playwright`, Chromium, dan `psutil` terpasang pada lingkungan pengujian, set
+`PLKK_UJI_BROWSER=1` dan jalankan `python manage.py test apps.monitoring.tests.test_ekspor_browser`. Tes memakai
+database uji dan emulator Blob loopback. Sebelum mengaktifkan fitur pada deployment, verifikasi proxy streaming
+Vercel dengan store terisolasi, atur retensi inventaris sementara dan audit, dan lakukan provisioning akun terpisah.
+
 ## 9. Keamanan
 
 - `data/raw/`, `storage/`, `*.sqlite3`, `.env`, dan virtualenv tidak masuk Git.

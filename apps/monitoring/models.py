@@ -1,3 +1,5 @@
+import uuid
+
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
@@ -105,3 +107,58 @@ class LogDraftMonitoring(models.Model):
 
     def __str__(self):
         return f"{self.aksi} {self.sumber} {self.objek_id} oleh {self.akun_username} ({self.waktu:%Y-%m-%d %H:%M})"
+
+
+class EksporMonitoring(models.Model):
+    """Inventaris privat sementara; tidak menyimpan isi formulir atau file."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    akun = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    sesi = models.CharField(max_length=64)  # HMAC terpisah, bukan session key
+    waktu = models.DateTimeField()
+    berakhir = models.DateTimeField(db_index=True)
+    filter = models.JSONField()
+    jumlah = models.PositiveIntegerField()
+
+    class Meta:
+        default_permissions = ()
+        permissions = [("ekspor_nasional", "Boleh mengekspor formulir dan dokumen monitoring nasional")]
+
+
+class BagianEksporMonitoring(models.Model):
+    ekspor = models.ForeignKey(EksporMonitoring, on_delete=models.CASCADE, related_name="bagian")
+    nomor = models.PositiveIntegerField()
+    wilayah_id = models.PositiveIntegerField()
+    jumlah = models.PositiveIntegerField()
+    jumlah_file = models.PositiveIntegerField()
+    byte_file = models.PositiveBigIntegerField()
+    rencana = models.JSONField()
+
+    class Meta:
+        default_permissions = ()
+        constraints = [models.UniqueConstraint(fields=["ekspor", "nomor"], name="monitoring_ekspor_bagian_unik")]
+
+
+class SlotEksporMonitoring(models.Model):
+    """Lease lintas proses: maksimal satu stream per akun dan satu pembentukan inventaris pada saat yang sama."""
+
+    akun = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True, related_name="+")
+    sampai = models.DateTimeField(default=timezone.now)
+    klaim = models.UUIDField(null=True)
+
+    class Meta:
+        default_permissions = ()
+
+
+class LogEksporMonitoring(models.Model):
+    """Audit tanpa nama faskes, isi, storage key, atau kredensial (tetap ada setelah TTL inventaris)."""
+
+    waktu = models.DateTimeField(default=timezone.now, db_index=True)
+    akun_id = models.BigIntegerField()
+    ekspor_id = models.UUIDField(db_index=True, null=True)
+    aksi = models.CharField(max_length=20)
+    hasil = models.CharField(max_length=24)
+    rincian = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        default_permissions = ()

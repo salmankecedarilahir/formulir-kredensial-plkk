@@ -1,0 +1,342 @@
+/* global fflate */
+/* All payloads are held in memory for the selected bounded part only. No client-side persistence. */
+(() => {
+  "use strict";
+  const form = document.querySelector("#ekspor-form");
+  const message = document.querySelector("#ekspor-pesan");
+  const list = document.querySelector("#ekspor-bagian");
+  const save = document.querySelector("#ekspor-simpan");
+  const index = document.querySelector("#ekspor-indeks");
+  const overview = document.querySelector("#ekspor-rekap");
+  const maxZip = Number(form.dataset.maxZip);
+  const maxFile = Number(form.dataset.maxFile);
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder("utf-8", {fatal: true});
+  let busy = false;
+  let job;
+  let result;
+  let activeUrl;
+  let indexUrl;
+  const submit = form.querySelector("button[type=submit]");
+  if (!window.crypto?.subtle || !window.fflate || !window.AbortSignal?.timeout) return;
+  submit.disabled = false;
+  message.textContent = "Pilih cakupan dan siapkan inventaris.";
+
+  const csrf = () => form.elements.csrfmiddlewaretoken.value;
+  const id = (m) => `${m.sumber}:${m.id}`;
+  const safe = (value, length = 26) => String(value ?? "").normalize("NFKD")
+    .replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^[-_]+|[-_]+$/g, "").slice(0, length) || "tanpa-nama";
+  const folder = (m) => `KANWIL-${safe(m.kanwil)}-${m.wilayah_id}/CABANG-${safe(m.cabang)}-${m.kantor_id ?? 0}/` +
+    `F-${safe(m.nama)}-${safe(m.sumber)}-${safe(m.id, 36)}`;
+  function html(value) {
+    const escaped = String(value).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+    return `<!doctype html><html lang="id"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'">` +
+      `<title>Ringkasan data tersimpan</title><h1>Ringkasan pengajuan</h1><p>Data sensitif. Nilai null, kosong, atau BELUM_DIJAWAB tidak diisi oleh ekspor. ` +
+      `Ini bukan formulir PDF resmi.</p><pre>${escaped}</pre></html>`;
+  }
+  const columns = ["sumber", "id", "nama", "kode", "kategori", "formulir", "kanwil", "cabang", "periode", "nomor", "status",
+    "status_label", "dibuat", "disimpan", "dihapus_pada"];
+  function csvCell(value) {
+    let s = String(value ?? "");
+    if (/^[\t\r\n]/.test(s) || /^[=+\-@]/.test(s.normalize("NFKC").replace(/^[\s\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u206f]+/, ""))) s = "'" + s;
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  const csv = (rows) => "\uFEFF" + [columns.join(","), ...rows.map(m => columns.map(col => csvCell(m[col])).join(","))].join("\r\n") + "\r\n";
+  const json = (value) => JSON.stringify(value, null, 2);
+  const pause = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+  const hash = async (data) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data)),
+    byte => byte.toString(16).padStart(2, "0")).join("");
+
+  class Kegagalan extends Error {
+    constructor(code, retry = false, stop = false) { super(code); this.retry = retry; this.stop = stop; }
+  }
+  async function requestBytes(path, {size, limit, body, type = "application/json", timeout = 50000}) {
+    const url = new URL(path, location.href);
+    if (url.origin !== location.origin) throw new Kegagalan("URL_TIDAK_SAH", false, true);
+    let response;
+    try {
+      response = await fetch(url, {method: body ? "POST" : "GET", body, credentials: "same-origin", mode: "same-origin",
+        redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(timeout),
+        headers: body ? {"X-CSRFToken": csrf()} : undefined});
+    } catch (e) {
+      throw new Kegagalan(e.name === "TimeoutError" ? "TIMEOUT" : "JARINGAN", true);
+    }
+    if (response.type === "opaqueredirect" || [401, 403].includes(response.status)) {
+      await response.body?.cancel();
+      throw new Kegagalan("SESI_ATAU_IZIN", false, true);
+    }
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Kegagalan(`HTTP_${response.status}`, response.status >= 500 || response.status === 429);
+    }
+    if (!response.headers.get("Content-Type")?.startsWith(type) || (size != null && response.headers.get("Content-Length") !== String(size))) {
+      await response.body?.cancel();
+      throw new Kegagalan("RESPONS_TIDAK_VALID");
+    }
+    const buffer = new Uint8Array(size ?? limit);
+    let offset = 0;
+    const reader = response.body.getReader();
+    try {
+      while (true) {
+        const {value, done} = await reader.read();
+        if (done) break;
+        if (offset + value.length > buffer.length) throw new Kegagalan("BATAS_BYTE");
+        buffer.set(value, offset);
+        offset += value.length;
+      }
+      if (size != null && offset !== size) throw new Kegagalan("STREAM_TERPOTONG", true);
+      return buffer.subarray(0, offset);
+    } catch (e) {
+      if (e instanceof Kegagalan) throw e;
+      throw new Kegagalan(e.name === "TimeoutError" ? "TIMEOUT" : "STREAM_TERPUTUS", true);
+    } finally {
+      await reader.cancel().catch(() => {});
+      reader.releaseLock();
+    }
+  }
+
+  const requestJson = async (path, opts = {}) => JSON.parse(decoder.decode(await requestBytes(path, {limit: 512 * 1024, ...opts})));
+  async function retry(action) {
+    try { return await action(); }
+    catch (e) {
+      if (!e.retry) throw e;
+      await pause(600);
+      return action();
+    }
+  }
+
+  class Paket {
+    constructor() {
+      this.chunks = [];
+      this.paths = new Set();
+      this.size = 0;
+      this.zip = new fflate.Zip((error, bytes) => {
+        if (error) throw error;
+        this.size += bytes.byteLength;
+        if (this.size > maxZip) throw new Kegagalan("BATAS_ZIP");
+        this.chunks.push(bytes);
+      });
+    }
+    add(path, bytes) {
+      const normalized = path.toLowerCase();
+      if (this.paths.has(normalized) || !path.split("/").every(s => /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9]+)?$/.test(s))) {
+        throw new Kegagalan("PATH_ZIP_TIDAK_VALID");
+      }
+      this.paths.add(normalized);
+      const entry = new fflate.ZipPassThrough(path);
+      this.zip.add(entry);
+      entry.push(typeof bytes === "string" ? encoder.encode(bytes) : bytes, true);
+    }
+    finish() {
+      this.zip.end();
+      const blob = new Blob(this.chunks, {type: "application/zip"});
+      this.chunks.length = 0;
+      return blob;
+    }
+  }
+
+  function clearArchive() {
+    if (activeUrl) URL.revokeObjectURL(activeUrl);
+    activeUrl = undefined;
+    save.removeAttribute("href");
+    save.hidden = true;
+  }
+  function setBusy(value) {
+    busy = value;
+    submit.disabled = value;
+    list.querySelectorAll("button").forEach(node => { node.disabled = value; });
+    index.disabled = value;
+    overview.disabled = value;
+  }
+  function namedPart(part) {
+    return `PLKK-Nasional-${job.waktu_inventaris.slice(0, 10)}-${job.id.slice(0, 8)}-K${part.wilayah_id}-bagian-${String(part.nomor).padStart(3, "0")}`;
+  }
+  function statusSummary() {
+    const summaries = job.bagian.map(b => result.get(b.nomor));
+    const complete = summaries.filter(b => b?.hasil === "LENGKAP").length;
+    const partial = summaries.filter(b => ["PARSIAL", "GAGAL"].includes(b?.hasil)).length;
+    return `${complete}/${job.bagian.length} bagian lengkap; ${partial} parsial/gagal. Lengkap berarti ZIP dapat disimpan, bukan konfirmasi tersimpan.`;
+  }
+  async function report(part, summary) {
+    const body = new URLSearchParams({job: job.id, bagian: part.nomor, hasil: summary.hasil,
+      jawaban_gagal: summary.jawaban_gagal + 1, file_gagal: summary.file_gagal + 1});
+    await requestJson(form.dataset.lapor, {body, timeout: 15000});
+  }
+
+  async function build(part, label, button) {
+    if (busy) return;
+    setBusy(true);
+    clearArchive();
+    const prior = result.get(part.nomor);
+    const summary = {hasil: "GAGAL", jawaban_gagal: part.jumlah, file_gagal: part.jumlah_file};
+    const occurred = new Date().toISOString();
+    label.textContent = " sedang diproses…";
+    message.textContent = `Menyiapkan bagian ${part.nomor}…`;
+    try {
+      const data = await retry(() => requestJson(part.url));
+      if (data.anggota.length !== part.jumlah || data.lampiran.length !== part.jumlah_file) throw new Kegagalan("INVENTARIS_TIDAK_COCOK");
+      const archive = new Paket();
+      const members = [];
+      const docs = [];
+      for (const m of data.anggota) {
+        const {url, ...record} = m;
+        const path = folder(m);
+        const item = {...record, hasil: "GAGAL"};
+        try {
+          if (m.galat) throw new Kegagalan(m.galat);
+          const raw = await retry(() => requestBytes(url, {limit: 512 * 1024}));
+          const answer = JSON.parse(decoder.decode(raw));
+          if (id(answer.pengajuan) !== id(m)) throw new Kegagalan("ANGGOTA_TIDAK_COCOK", false, true);
+          const reportHtml = encoder.encode(html(decoder.decode(raw)));
+          // 4 MiB reserved per member, including offline HTML and JSON.
+          if (reportHtml.length + raw.length > 4 * 1024 * 1024) throw new Kegagalan("BATAS_RINGKASAN");
+          archive.add(`${path}/Jawaban.json`, raw);
+          archive.add(`${path}/Ringkasan.html`, reportHtml);
+          Object.assign(item, {hasil: "OK", sha256_jawaban: await hash(raw), sha256_ringkasan: await hash(reportHtml),
+            dibaca_pada: answer.dibaca_pada, status_dibaca: answer.pengajuan.status, berubah: answer.berubah_sejak_inventaris});
+          summary.jawaban_gagal--;
+        } catch (e) {
+          if (e.stop || !(e instanceof Kegagalan) || ["BATAS_ZIP", "PATH_ZIP_TIDAK_VALID"].includes(e.message)) throw e;
+          item.galat = e.message;
+        }
+        members.push(item);
+      }
+      for (const f of data.lampiran) {
+        const ext = ["pdf", "jpg", "png", "xlsx"].includes(f.ext) ? f.ext : "bin";
+        const prefix = f.jenis === "formulir" ? "Formulir" : f.jenis === "ttd" ? "Bertanda-Tangan" : "Dokumen";
+        const stem = f.nama.replace(/\.[^.]*$/, "");
+        const path = `${folder(f.anggota)}/Lampiran/${prefix}-${f.id}-${safe(stem, 28)}.${ext}`;
+        const doc = {pengajuan: id(f.anggota), bagian_jawaban: f.bagian_jawaban, id: f.id, jenis: f.jenis, tipe: f.tipe, current: f.current,
+          nama_asli: f.nama, byte_sumber: f.byte, sha256_sumber: f.sha256 || null, hasil: "GAGAL"};
+        try {
+          if (f.galat || !Number.isSafeInteger(f.byte) || f.byte < 1 || f.byte > maxFile) throw new Kegagalan(f.galat || "BATAS_FILE");
+          const raw = await retry(() => requestBytes(f.url, {size: f.byte, type: "application/octet-stream"}));
+          const digest = await hash(raw);
+          if (f.sha256 && digest !== f.sha256) throw new Kegagalan("HASH_TIDAK_COCOK");
+          archive.add(path, raw);
+          Object.assign(doc, {path, hasil: "OK", byte: raw.byteLength, sha256: digest,
+            verifikasi: f.sha256 ? "COCOK_DENGAN_HASH_SUMBER" : "HASH_EKSPOR_TANPA_HASH_SUMBER"});
+          summary.file_gagal--;
+        } catch (e) {
+          if (e.stop || !(e instanceof Kegagalan) || ["BATAS_ZIP", "PATH_ZIP_TIDAK_VALID"].includes(e.message)) throw e;
+          doc.galat = e.message;
+        }
+        docs.push(doc);
+        message.textContent = `Bagian ${part.nomor}: ${docs.length}/${data.lampiran.length} lampiran diperiksa.`;
+      }
+      summary.hasil = summary.jawaban_gagal || summary.file_gagal ? "PARSIAL" : "LENGKAP";
+      const recap = encoder.encode(csv(members));
+      const manifest = {versi: 1, id_ekspor: job.id, bagian: part.nomor, jumlah_bagian: job.bagian.length,
+        wilayah_id: part.wilayah_id, filter: job.filter, waktu_inventaris: job.waktu_inventaris, waktu_ekspor: occurred,
+        snapshot_atomik_isi: false, jumlah_pengajuan: part.jumlah, jumlah_file: part.jumlah_file,
+        ...summary, sha256_csv: await hash(recap), pengajuan: members, dokumen: docs};
+      archive.add("Rekap-Seluruh-Pengajuan.csv", recap);
+      archive.add("MANIFEST.json", json(manifest));
+      archive.add("BACA-SAYA.txt", "DATA SENSITIF. Simpan pada perangkat yang disetujui.\n" +
+        `Bagian ${part.nomor}/${job.bagian.length}. Status ${summary.hasil}. Periksa MANIFEST.json dan manifest induk.\n` +
+        "Rekap menghitung tiap pengajuan sekali. Bagian lanjutan dapat hanya berisi lampiran; bagian jawaban dicatat di manifest.\n" +
+        "Isi dibaca bertahap; bukan snapshot atomik. Nama asli dokumen ada di manifest. Jangan menjalankan lampiran yang tidak dipercaya.\n");
+      const blob = archive.finish();
+      const digestZip = await hash(await blob.arrayBuffer());
+      await report(part, summary);
+      const filename = `${namedPart(part)}${summary.hasil === "PARSIAL" ? "-PARSIAL" : ""}.zip`;
+      result.set(part.nomor, {...summary, nama: filename, byte: blob.size, sha256: digestZip, waktu_ekspor: occurred,
+        pengajuan: members.map(m => ({sumber: m.sumber, id: m.id, hasil: m.hasil, galat: m.galat})),
+        dokumen: docs.map(d => ({pengajuan: d.pengajuan, jenis: d.jenis, id: d.id, hasil: d.hasil, galat: d.galat, sha256: d.sha256}))});
+      activeUrl = URL.createObjectURL(blob);
+      save.href = activeUrl;
+      save.download = filename;
+      save.textContent = `Simpan ZIP bagian ${part.nomor}${summary.hasil === "PARSIAL" ? " (PARSIAL)" : ""}`;
+      save.hidden = false;
+      label.textContent = ` ${summary.hasil}: ${summary.jawaban_gagal} jawaban dan ${summary.file_gagal} file gagal.`;
+      message.textContent = statusSummary();
+    } catch (e) {
+      const failed = {hasil: "GAGAL", jawaban_gagal: part.jumlah, file_gagal: part.jumlah_file, waktu_ekspor: occurred,
+        galat: e instanceof Kegagalan ? e.message : "PEMBUATAN_PAKET_GAGAL"};
+      if (!prior) result.set(part.nomor, failed);
+      await report(part, failed).catch(() => {});
+      label.textContent = ` GAGAL (${failed.galat}).${prior ? " Hasil percobaan sebelumnya masih tercatat di indeks." : ""}`;
+      message.textContent = `${label.textContent} ${statusSummary()}`;
+    } finally {
+      button.textContent = `Buat ulang bagian ${part.nomor}`;
+      setBusy(false);
+    }
+  }
+
+  const region = form.elements.wilayah;
+  const branch = form.elements.kantor;
+  function filterBranches() {
+    const name = region.selectedOptions[0].textContent;
+    for (const group of branch.querySelectorAll("optgroup")) {
+      group.disabled = !region.value || group.label !== name;
+      group.hidden = group.disabled;
+    }
+    if (branch.selectedOptions[0]?.parentElement.disabled) branch.value = "";
+  }
+  region.addEventListener("change", filterBranches);
+  filterBranches();
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (busy) return;
+    const body = new FormData(form);
+    setBusy(true);
+    clearArchive();
+    if (indexUrl) URL.revokeObjectURL(indexUrl);
+    list.replaceChildren();
+    index.hidden = true;
+    overview.hidden = true;
+    job = undefined;
+    try {
+      job = await requestJson(form.action, {body});
+      result = new Map();
+      message.textContent = `${job.jumlah} pengajuan, ${job.jumlah_file} file; perkiraan ${job.estimasi_byte_file.toLocaleString("id-ID")} byte lampiran yang berada dalam batas. ${statusSummary()}`;
+      index.hidden = false;
+      overview.hidden = false;
+      for (const part of job.bagian) {
+        const row = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = `Buat ZIP bagian ${part.nomor}`;
+        const label = document.createElement("span");
+        label.textContent = " belum diproses.";
+        row.append(button, ` Kanwil ${part.wilayah_id}: ${part.jumlah} pengajuan, ${part.jumlah_file} file;`, label);
+        button.addEventListener("click", () => build(part, label, button));
+        list.append(row);
+      }
+    } catch (e) {
+      message.textContent = `Inventaris gagal (${e.message}). Periksa sesi dan filter, lalu coba lagi.`;
+    } finally { setBusy(false); }
+  });
+
+  index.addEventListener("click", () => {
+    if (!job || busy) return;
+    const {bagian, anggota, ...summary} = job;
+    const data = {...summary, versi: 1, dicatat_pada: new Date().toISOString(), snapshot_atomik_isi: false,
+      pengajuan_inventaris: anggota.map(row => Object.fromEntries(masterColumns.map((k, i) => [k, row[i]]))),
+      bagian: bagian.map(({url, ...b}) => ({...b, ...(result.get(b.nomor) || {hasil: "BELUM_DIPROSES"})})),
+      lengkap: bagian.every(b => result.get(b.nomor)?.hasil === "LENGKAP")};
+    downloadIndex(json(data), "application/json", "indeks.json");
+  });
+
+  const masterColumns = ["sumber", "id", "bagian_jawaban", "wilayah_id", "kantor_id", "kategori", "status", "periode", "nomor"];
+  overview.addEventListener("click", () => {
+    if (!job || busy) return;
+    const recap = "\uFEFF" + [masterColumns.join(","), ...job.anggota.map(row => row.map(csvCell).join(","))].join("\r\n") + "\r\n";
+    downloadIndex(recap, "text/csv;charset=utf-8", "rekap-induk.csv");
+  });
+
+  function downloadIndex(data, type, suffix) {
+    if (indexUrl) URL.revokeObjectURL(indexUrl);
+    indexUrl = URL.createObjectURL(new Blob([data], {type}));
+    const link = document.createElement("a");
+    link.href = indexUrl;
+    link.download = `PLKK-Nasional-${job.waktu_inventaris.slice(0, 10)}-${job.id.slice(0, 8)}-${suffix}`;
+    link.click();
+  }
+
+  window.addEventListener("pagehide", () => {
+    clearArchive();
+    if (indexUrl) URL.revokeObjectURL(indexUrl);
+  });
+})();

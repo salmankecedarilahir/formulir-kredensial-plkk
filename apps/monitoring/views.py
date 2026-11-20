@@ -13,7 +13,7 @@ from django.utils import timezone
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
-from . import draft, pembatas, queries
+from . import draft, ekspor_views, pembatas, queries
 from . import kanwil as kanwil_
 from .akses import halaman_monitoring, mulai_sesi, monitoring_wajib, punya_izin, sesi_kedaluwarsa
 from .forms import FormFilter, FormFilterRincian, FormKonfirmasiDraft, FormMasuk, urut_valid
@@ -102,6 +102,7 @@ def dashboard(request):
         "baris": baris,
         "tab_dihapus": tab_dihapus,
         "boleh_kelola": draft.boleh_kelola(request.user),
+        "boleh_ekspor": ekspor_views.boleh_ekspor(request.user),
         "ada_filter": any(filter_.__dict__.values()),
         "filter_tidak_valid": bool(form.errors),
         "query_tanpa_halaman": parameter.urlencode(),

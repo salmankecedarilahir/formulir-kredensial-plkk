@@ -6,7 +6,7 @@ menelusuri setiap pola URL di bawah awalan ini sehingga view baru yang lupa dili
 
 from django.urls import path
 
-from . import views
+from . import ekspor_views, views
 
 app_name = "monitoring"
 
@@ -14,6 +14,10 @@ urlpatterns = [
     path("", views.dashboard, name="dashboard"),
     path("masuk/", views.masuk, name="masuk"),
     path("keluar/", views.keluar, name="keluar"),
+    path("ekspor/", ekspor_views.halaman, name="ekspor"),
+    path("ekspor/mulai/", ekspor_views.mulai, name="ekspor_mulai"),
+    path("ekspor/data/", ekspor_views.data, name="ekspor_data"),
+    path("ekspor/lapor/", ekspor_views.lapor, name="ekspor_lapor"),
     # Monitoring bertingkat (hanya-baca): Nasional -> Kanwil -> Kantor Cabang -> daftar pengajuan.
     path("kanwil/<int:wilayah_id>/", views.kanwil, name="kanwil"),
     path("kanwil/<int:wilayah_id>/cabang/<int:kantor_id>/", views.cabang, name="cabang"),

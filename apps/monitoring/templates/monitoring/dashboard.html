@@ -14,6 +14,7 @@
     <p class="muted">{% if boleh_kelola %}Akun ini dapat menghapus (soft delete) dan memulihkan draft; data lain hanya-baca.{% else %}Hanya-baca.{% endif %} Dihitung langsung dari database pada {{ waktu|date:"d M Y H:i" }} WIB.
       {% if ada_filter %}Angka di bawah mengikuti filter yang dipilih.{% else %}Semua pengajuan, termasuk pengajuan ulang.{% endif %}</p>
   </div>
+  {% if boleh_ekspor %}<a class="btn btn--primary" href="{% url 'monitoring:ekspor' %}">Download Semua Pengajuan</a>{% endif %}
 </div>
 
 <section class="stats" aria-label="Ringkasan">
@@ -155,7 +156,7 @@
             <th>Nama faskes</th><th>Wilayah</th><th>Kantor cabang</th><th>Jenis</th><th>Periode</th><th>Pengajuan</th>
             <th>Status</th><th>Dibuat</th><th>Terakhir disimpan</th><th>ID</th>
             {% if tab_dihapus %}<th>Dihapus</th>{% endif %}
-            {% if boleh_kelola %}<th>Aksi</th>{% endif %}
+             {% if boleh_kelola or boleh_ekspor %}<th>Aksi</th>{% endif %}
           </tr>
         </thead>
         <tbody>
@@ -174,14 +175,17 @@
               {% if tab_dihapus %}
                 <td data-label="Dihapus">{{ b.dihapus_pada|date:"d M Y H:i" }}<br><span class="muted kecil">oleh {{ b.dihapus_oleh }}{% if b.alasan %} — {{ b.alasan }}{% endif %}</span></td>
               {% endif %}
-              {% if boleh_kelola %}
-                <td data-label="Aksi">
-                  {% if tab_dihapus %}
-                    <a class="btn btn--ghost btn--sm" href="{% url 'monitoring:draft_pulihkan' b.sumber_url b.id_url %}">Pulihkan</a>
-                  {% elif b.bisa_dihapus %}
-                    <a class="btn btn--danger btn--sm" href="{% url 'monitoring:draft_hapus' b.sumber_url b.id_url %}">Hapus Draft</a>
-                  {% else %}<span class="muted kecil">-</span>{% endif %}
-                </td>
+               {% if boleh_kelola or boleh_ekspor %}
+                 <td data-label="Aksi">
+                   {% if boleh_kelola and tab_dihapus %}
+                     <a class="btn btn--ghost btn--sm" href="{% url 'monitoring:draft_pulihkan' b.sumber_url b.id_url %}">Pulihkan</a>
+                   {% elif boleh_kelola and b.bisa_dihapus %}
+                     <a class="btn btn--danger btn--sm" href="{% url 'monitoring:draft_hapus' b.sumber_url b.id_url %}">Hapus Draft</a>
+                   {% endif %}
+                   {% if boleh_ekspor and not tab_dihapus %}
+                     <a class="btn btn--ghost btn--sm" href="{% url 'monitoring:ekspor' %}?sumber={{ b.m_sumber }}&amp;objek_id={{ b.id_url }}">Download pengajuan</a>
+                   {% endif %}
+                 </td>
               {% endif %}
             </tr>
           {% endfor %}
