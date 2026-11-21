@@ -26,7 +26,7 @@ from django.views.decorators.http import require_POST, require_safe
 
 from apps.documents.streaming import TIMEOUT, buka_stream, cek_stream
 
-from . import draft, ekspor_data
+from . import batas_global, draft, ekspor_data
 from .akses import halaman_monitoring, monitoring_wajib, punya_izin, sesi_kedaluwarsa
 from .forms import FormFilter
 from .models import BagianEksporMonitoring, EksporMonitoring, LogEksporMonitoring, SlotEksporMonitoring
@@ -155,6 +155,21 @@ def halaman(request):
 @csrf_protect
 def mulai(request):
     actor = request.user.pk
+    claim = _klaim(actor)
+    if claim is None:
+        return galat("EKSPOR_SEDANG_BERJALAN", 429)
+    try:
+        # Existing audit records count valid, invalid and failed requests alike, per account.
+        if LogEksporMonitoring.objects.filter(akun_id=actor, aksi="PERMOHONAN",
+                                              waktu__gt=timezone.now() - timedelta(seconds=15)).count() >= 6:
+            return galat("TERLALU_BANYAK_INVENTARIS", 429)
+        catat(actor, "PERMOHONAN", "DIMINTA")
+        return _mulai_dengan_klaim(request, actor)
+    finally:
+        _lepas(actor, claim)
+
+
+def _mulai_dengan_klaim(request, actor):
     form = FormEkspor(request.POST)
     if not form.is_valid():
         catat(actor, "INVENTARIS", "FILTER_TIDAK_VALID")
@@ -167,12 +182,7 @@ def mulai(request):
     filters = form.nilai_valid()
     kwargs = {k: d.get(k) for k in ("dihapus", "lampiran", "objek", "tanpa_draft", "tanpa_selesai", "tanpa_ulang")}
     f = ekspor_data.filter_job(filters, **kwargs)
-    claim = _klaim(actor)
-    if claim is None:
-        return galat("EKSPOR_SEDANG_BERJALAN", 429)
     try:
-        if EksporMonitoring.objects.filter(akun_id=actor, waktu__gt=timezone.now() - timedelta(seconds=15)).count() >= 6:
-            return galat("TERLALU_BANYAK_INVENTARIS", 429)
         if EksporMonitoring.objects.filter(akun_id=actor, berakhir__gt=timezone.now()).count() >= MAX_INVENTARIS_AKTIF:
             return galat("BATAS_INVENTARIS_AKTIF", 429)
         now, rows, files = ekspor_data.inventaris(filters, **kwargs)
@@ -187,8 +197,6 @@ def mulai(request):
     except ekspor_data.BatasEkspor as exc:
         catat(actor, "INVENTARIS", "BATAS", filter=f)
         return galat("BATAS_INVENTARIS", 422, pesan=str(exc))
-    finally:
-        _lepas(actor, claim)
     return JsonResponse({"id": str(job.pk), "filter": f, "waktu_inventaris": now.isoformat(), "berakhir": job.berakhir.isoformat(),
                          "jumlah": len(rows), "jumlah_file": sum(b.jumlah_file for b in parts),
                          "estimasi_byte_file": sum(b.byte_file for b in parts),
@@ -250,6 +258,14 @@ def _file(request, job, part, pos):
     claim = _klaim(actor)
     if claim is None:
         return galat("EKSPOR_SEDANG_BERJALAN", 429)
+    try:
+        global_claim = batas_global.ambil()
+    except BaseException:
+        _lepas(actor, claim)
+        raise
+    if global_claim is None:
+        _lepas(actor, claim)
+        return galat("BATAS_STREAM_GLOBAL", 429)
     stack = ExitStack()
     deadline = monotonic() + TIMEOUT
 
@@ -257,7 +273,10 @@ def _file(request, job, part, pos):
         try:
             catat(actor, "BERKAS", hasil, job=job, **rincian)
         finally:
-            _lepas(actor, claim)
+            try:
+                batas_global.lepas(global_claim)
+            finally:
+                _lepas(actor, claim)
 
     try:
         catat(actor, "BERKAS", "DIMINTA", job=job, **rincian)
@@ -269,6 +288,7 @@ def _file(request, job, part, pos):
         return galat("FILE_HILANG" if hilang else "STREAM_GAGAL", 404 if hilang else 503)
     except BaseException:
         stack.close()
+        batas_global.lepas(global_claim)
         _lepas(actor, claim)
         raise
     verified = cek_stream(chunks, f["byte"], f["sha256"], lambda: _masih_berwenang(key, actor, job, m), deadline)

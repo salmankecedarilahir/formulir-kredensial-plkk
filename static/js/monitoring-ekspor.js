@@ -232,7 +232,7 @@
         ...summary, sha256_csv: await hash(recap), pengajuan: members, dokumen: docs};
       archive.add("Rekap-Seluruh-Pengajuan.csv", recap);
       archive.add("MANIFEST.json", json(manifest));
-      archive.add("BACA-SAYA.txt", "DATA SENSITIF. Simpan pada perangkat yang disetujui.\n" +
+      archive.add("BACA-SAYA.txt", "DATA SENSITIF. Teks bebas mungkin mengandung rahasia yang pernah diketik pengguna. Simpan pada perangkat yang disetujui.\n" +
         `Bagian ${part.nomor}/${job.bagian.length}. Status ${summary.hasil}. Periksa MANIFEST.json dan manifest induk.\n` +
         "Rekap menghitung tiap pengajuan sekali. Bagian lanjutan dapat hanya berisi lampiran; bagian jawaban dicatat di manifest.\n" +
         "Isi dibaca bertahap; bukan snapshot atomik. Nama asli dokumen ada di manifest. Jangan menjalankan lampiran yang tidak dipercaya.\n");

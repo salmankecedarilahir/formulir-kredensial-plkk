@@ -4,7 +4,7 @@
 {% block content %}
 <p><a href="{% url 'monitoring:dashboard' %}">Kembali ke Monitoring Nasional</a></p>
 <h1>Download Semua Pengajuan</h1>
-<p class="alert alert--warning">Paket berisi data sensitif. Unduh hanya pada perangkat yang disetujui dan simpan dengan aman.</p>
+<p class="alert alert--warning">Paket berisi data sensitif, termasuk teks bebas yang mungkin mengandung rahasia yang pernah diketik pengguna. Unduh hanya pada perangkat yang disetujui dan simpan dengan aman.</p>
 <section class="card">
   <form id="ekspor-form" method="post" action="{% url 'monitoring:ekspor_mulai' %}"
         data-lapor="{% url 'monitoring:ekspor_lapor' %}" data-max-zip="{{ max_zip|stringformat:'d' }}"

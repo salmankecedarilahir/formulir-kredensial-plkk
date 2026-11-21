@@ -9,11 +9,12 @@ Dokumen ini tidak memberi izin untuk mengubah Production. Fitur pada `feat/ekspo
    dan deployment uji tersendiri. Tidak boleh berbagi Neon/Blob Production. Tidak ada deployment ini pada sesi review.
    Ukur 1/10/20 MiB, timeout/koneksi lambat, stream terputus, pembatalan browser, pencabutan izin dan retry;
    verifikasi Content-Length, WSGI streaming, batas 60 detik, memori server/browser dan konsumsi operasi.
-2. **Batas beban:** lease saat ini hanya satu stream per akun, bukan pembatas global. Retry dan unduhan file berulang
-   tidak memiliki kuota byte/permintaan per job atau akun; batas pembuatan inventaris menghitung job berhasil, bukan
-   semua upaya gagal. Tentukan dan uji pembatas global serta laju/bandwidth yang sesuai sebelum aktivasi nasional.
+2. **Batas beban:** lease global dua stream dan per akun telah ditambahkan, serta percobaan inventaris invalid ikut
+   dibatasi. Retry dan unduhan file berulang belum memiliki kuota byte/permintaan per job atau akun; terapkan dan uji
+   kuota atomik lintas instance serta batas retry yang tidak dapat dilewati dengan membuat inventaris baru.
 3. **Kelengkapan:** review eksplisit daftar field dan seluruh model/formulir bersama pemilik data; pengujian saat ini
-   tidak membuktikan bahwa setiap field historis seluruh versi sudah tercakup. JSON formulir mengandung nilai yang
+   tidak membuktikan bahwa setiap field historis seluruh versi sudah tercakup; `ExportPDF.snapshot` belum diekspor.
+   Lihat `docs/matriks-ekspor-formulir.md`. JSON formulir mengandung nilai yang
    diketik pengguna; tidak ada proses yang bisa menjamin pengguna tidak pernah mengetik secret di field formulir.
 4. **Operasional:** tentukan dan setujui penjadwal harian untuk `bersihkan_inventaris_ekspor`, kepemilikan log,
    masa retensi audit, kapasitas penyimpanan audit, penanganan paket parsial dan perangkat penerima yang disetujui.
@@ -26,8 +27,8 @@ Dokumen ini tidak memberi izin untuk mengubah Production. Fitur pada `feat/ekspo
 
 1. Buat backup Neon Production dan buktikan restore di database terisolasi, lalu catat referensi backup.
 2. Push branch dan buka PR khusus; review seluruh diff terhadap main terbaru dan tunggu CI.
-3. Review `monitoring.0003_ekspor_nasional`, dependensi dan rencana migrasi terhadap skema target; terapkan hanya
-   setelah disetujui. Migrasi aditif membuat empat tabel baru, tanpa mengubah tabel pengajuan/dokumen.
+3. Review `monitoring.0003_ekspor_nasional` dan `monitoring.0004_slot_global_ekspor`, dependensi dan rencana migrasi terhadap skema target; terapkan hanya
+   setelah disetujui. Kedua migrasi aditif membuat lima tabel baru, tanpa mengubah tabel pengajuan/dokumen.
 4. Deploy kode dengan `MONITORING_EKSPOR_AKTIF=False`; periksa login, pengisian cabang, monitoring dan Hapus Draft.
 5. Provision `monitoring.ekspor_nasional` secara eksplisit hanya untuk akun yang disetujui; jangan otomatis memberi
    `plkkmonitor`. Hak `monitoring.kelola_draft` tetap terpisah dan diperlukan untuk soft-deleted.

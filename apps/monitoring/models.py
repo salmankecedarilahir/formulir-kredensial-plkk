@@ -150,6 +150,17 @@ class SlotEksporMonitoring(models.Model):
         default_permissions = ()
 
 
+class SlotGlobalEkspor(models.Model):
+    """Dua slot stream nasional bersama semua instance, dengan lease yang dapat kedaluwarsa."""
+
+    nomor = models.PositiveSmallIntegerField(primary_key=True)
+    sampai = models.DateTimeField(default=timezone.now)
+    klaim = models.UUIDField(null=True)
+
+    class Meta:
+        default_permissions = ()
+
+
 class LogEksporMonitoring(models.Model):
     """Audit tanpa nama faskes, isi, storage key, atau kredensial (tetap ada setelah TTL inventaris)."""
 

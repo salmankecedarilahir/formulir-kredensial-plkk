@@ -35,6 +35,7 @@ class RetensiTests(DataMonitoring, TestCase):
             response = self.mulai()
             self.assertEqual(response.status_code, 200)
             EksporMonitoring.objects.filter(pk=response.json()["id"]).update(waktu=timezone.now() - timedelta(minutes=1))
+            LogEksporMonitoring.objects.filter(aksi="PERMOHONAN").update(waktu=timezone.now() - timedelta(minutes=1))
         self.assertEqual(self.mulai().status_code, 429)
         job = EksporMonitoring.objects.first()
         job.berakhir = timezone.now() - timedelta(seconds=1)
@@ -54,6 +55,9 @@ class RetensiTests(DataMonitoring, TestCase):
         self.assertFalse(BagianEksporMonitoring.objects.filter(ekspor_id=expired.pk).exists())
         self.assertTrue(EksporMonitoring.objects.filter(pk=second["id"]).exists())
         self.assertEqual(LogEksporMonitoring.objects.count(), audits)
+        call_command("bersihkan_inventaris_ekspor", stdout=StringIO())
+        self.assertEqual(LogEksporMonitoring.objects.count(), audits)
+        self.assertTrue(EksporMonitoring.objects.filter(pk=second["id"]).exists())
         self.pengajuan.refresh_from_db()
         self.assertEqual(self.pengajuan.status, "DRAFT")
 
@@ -65,6 +69,17 @@ class RetensiTests(DataMonitoring, TestCase):
         self.assertEqual(self.mulai().status_code, 429)
         _lepas(self.user.pk, first)
         self.assertEqual(self.mulai().status_code, 200)
+
+    def test_permohonan_invalid_dibatasi_per_akun(self):
+        url = reverse("monitoring:ekspor_mulai")
+        for _ in range(6):
+            self.assertEqual(self.client.post(url, {"jenis": "invalid"}).status_code, 400)
+        self.assertEqual(self.client.post(url, {"jenis": "invalid"}).status_code, 429)
+        user2 = akun("akun-lain")
+        user2.user_permissions.add(Permission.objects.get(content_type__app_label="monitoring", codename="ekspor_nasional"))
+        self.client.logout()
+        masuk(self.client, username=user2.username)
+        self.assertEqual(self.client.post(url, {"jenis": "invalid"}).status_code, 400)
 
 
 class RetensiConcurrencyTests(TransactionTestCase):
