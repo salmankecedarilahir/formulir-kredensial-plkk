@@ -1,0 +1,35 @@
+{% extends "monitoring/base_monitoring.html" %}
+{% load static %}
+{% block title %}Download Semua Pengajuan{% endblock %}
+{% block content %}
+<p><a href="{% url 'monitoring:dashboard' %}">Kembali ke Monitoring Nasional</a></p>
+<h1>Download Semua Pengajuan</h1>
+<p class="alert alert--warning">Paket berisi data sensitif, termasuk teks bebas yang mungkin mengandung rahasia yang pernah diketik pengguna. Unduh hanya pada perangkat yang disetujui dan simpan dengan aman.</p>
+<section class="card">
+  <form id="ekspor-form" method="post" action="{% url 'monitoring:ekspor_mulai' %}"
+        data-lapor="{% url 'monitoring:ekspor_lapor' %}" data-max-zip="{{ max_zip|stringformat:'d' }}"
+        data-max-file="{{ max_file|stringformat:'d' }}">
+    {% csrf_token %}
+    <p class="alert">Default: pengajuan yang dibuat mulai 11 November 2026 (00.00 WIB). Data pengujian sebelumnya tidak disertakan.</p>
+    {% if form.initial.objek_id %}
+      <p>Ekspor satu pengajuan: <strong>{{ form.initial.sumber }} {{ form.initial.objek_id }}</strong>.</p>
+    {% endif %}
+    {{ form.as_p }}
+    <button class="btn btn--primary" type="submit" disabled>Siapkan inventaris ekspor</button>
+  </form>
+  <p>Semua Kanwil berarti nasional. Pilih Kanwil saja untuk cakupan Kanwil, atau pilih cabang di bawahnya. Draft aktif dan
+    pengajuan ulang ikut; wilayah demo tidak ikut. Lampiran mencakup file lama yang diganti, PDF final, dan PDF bertanda tangan.</p>
+  <p>Daftar anggota dan referensi lampiran dibekukan saat inventaris; jawaban dibaca saat tiap bagian dibuat. Ini bukan snapshot
+    atomik nasional. Jika pengajuan memiliki banyak file, sebagian lampiran dapat berada di bagian lanjutan.</p>
+</section>
+<noscript><p>Aktifkan JavaScript untuk menyusun ZIP secara lokal di browser.</p></noscript>
+<section id="ekspor-hasil" class="card" aria-label="Paket ekspor">
+  <p id="ekspor-pesan" role="status">Memerlukan browser modern melalui HTTPS atau localhost.</p>
+  <p><a id="ekspor-simpan" hidden>Simpan ZIP yang sudah dibuat</a></p>
+  <p><button id="ekspor-indeks" type="button" hidden>Download manifest induk</button>
+     <button id="ekspor-rekap" type="button" hidden>Download rekap induk CSV</button></p>
+  <ol id="ekspor-bagian"></ol>
+</section>
+<script defer src="{% static 'js/vendor/fflate/umd/index.js' %}"></script>
+<script defer src="{% static 'js/monitoring-ekspor.js' %}"></script>
+{% endblock %}

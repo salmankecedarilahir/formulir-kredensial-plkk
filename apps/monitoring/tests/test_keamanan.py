@@ -72,7 +72,7 @@ class AnonimTests(TestCase):
                     self.assertNotIn(b"Faskes unik", r.content)
 
     def test_url_di_bawah_awalan_yang_tidak_dikenal_404_tanpa_data(self):
-        r = self.client.get("/bpjstkoklokem/ekspor/")
+        r = self.client.get("/bpjstkoklokem/tidak-ada/")
         self.assertEqual(r.status_code, 404)
         self.assertNotContains(r, "Faskes unik", status_code=404)
 

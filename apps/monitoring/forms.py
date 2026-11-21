@@ -43,7 +43,8 @@ class FormFilter(forms.Form):
         self.fields["wilayah"].choices = [("", "Semua wilayah"), *[(str(pk), nama) for pk, nama in wilayah]]
         self.fields["kantor"].choices = [("", "Semua kantor cabang"), *[(w, daftar) for w, daftar in kelompok.items() if daftar]]
         periode = sorted(
-            set(Kredensial.objects.values_list("periode", flat=True)) | set(KredensialPLKB.objects.values_list("periode", flat=True)),
+            set(Kredensial.objects.order_by().values_list("periode", flat=True).distinct())
+            | set(KredensialPLKB.objects.order_by().values_list("periode", flat=True).distinct()),
             reverse=True,
         )
         self.fields["periode"].choices = [("", "Semua periode"), *[(str(p), str(p)) for p in periode]]

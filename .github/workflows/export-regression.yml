@@ -1,0 +1,64 @@
+﻿name: Export regression
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [feat/ekspor-nasional]
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: plkk_ci
+          POSTGRES_USER: plkk_ci
+          POSTGRES_PASSWORD: ci-only-synthetic
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U plkk_ci -d plkk_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: ''
+      DB_ENGINE: postgresql
+      DB_NAME: plkk_ci
+      DB_USER: plkk_ci
+      DB_PASSWORD: ci-only-synthetic
+      DB_HOST: 127.0.0.1
+      DB_PORT: '5432'
+      DOKUMEN_STORAGE: filesystem
+      DJANGO_DEBUG: 'True'
+      AUTH_WAJIB: 'False'
+      MONITORING_EKSPOR_AKTIF: 'False'
+      OCR_DINONAKTIFKAN: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install pinned dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Django system check
+        run: python manage.py check
+      - name: Verify migration state
+        run: python manage.py makemigrations --check --dry-run
+      - name: Check export JavaScript syntax
+        run: node --check static/js/monitoring-ekspor.js
+      - name: Monitoring, export security, cutoff and documents
+        run: python manage.py test apps.monitoring apps.documents --noinput -v 1

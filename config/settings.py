@@ -35,6 +35,7 @@ def env_list(name, default=""):
 
 # Vercel menyetel VERCEL=1 (dan VERCEL_ENV=production|preview|development) pada runtime maupun build.
 EM_VERCEL = bool(os.environ.get("VERCEL"))
+MONITORING_EKSPOR_AKTIF = env_bool("MONITORING_EKSPOR_AKTIF", default=False)
 
 # Lokal: DEBUG aktif secara default (nyaman untuk development). Di Vercel: DEBUG mati secara default, dan
 # SELALU mati pada VERCEL_ENV=production walau DJANGO_DEBUG salah disetel.
