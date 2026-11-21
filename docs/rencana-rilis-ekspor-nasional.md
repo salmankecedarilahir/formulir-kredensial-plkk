@@ -101,6 +101,21 @@ Status: perbaikan terbukti di runtime Vercel uji. Status sebelumnya (NEEDS FIX) 
 - Deployment uji akhir: commit 52ef98b dengan flag OFF (smoke 7/7). File Blob sintetis (10 objek, 31,6 MiB) sudah
   dihapus dari store uji; Neon, proyek dan store uji dipertahankan.
 
+## Filter tanggal operasional (commit 1eb5acb)
+
+- Default ekspor hanya pengajuan dengan `created_at` asli >= 11 November 2026 00.00 WIB (`2026-11-10T17:00:00Z`),
+  untuk RS, Pratama, Faskes Baru dan PLKB pada semua cakupan. Pengajuan ulang memakai `created_at` miliknya sendiri;
+  draft lama yang diedit sesudah batas tetap dikecualikan. `updated_at`, tanggal PDF dan tanggal upload tidak dipakai.
+- Checkbox "Sertakan pengajuan sebelum 11 November 2026 (data pengujian awal)" default mati, hanya nilai `on` lewat
+  POST + CSRF yang diterima, tidak dapat diisi dari URL, dan tercatat di filter job, audit `INVENTARIS` dan manifest
+  ZIP/indeks bersama jumlah yang dikecualikan/disertakan. Keanggotaan dibekukan dan diperiksa ulang dengan aturan sama.
+- Filter hanya untuk ekspor: total nasional, rekap Kanwil/cabang, statistik, faskes unik, Hapus Draft, scoring,
+  dokumen dan status tidak berubah. Tidak ada migrasi, backfill atau penghapusan data lama.
+- Bukti: 10 tes baru (SQLite dan PostgreSQL 17); kontrol mutasi (filter dimatikan) menggagalkan 31 asersi; regresi
+  `apps.monitoring` + `apps.documents` SQLite 396 lulus/10 skip dan `apps.monitoring` PostgreSQL 211 lulus/6 skip.
+  E2E Chromium ke Vercel uji 12/12: batas 23.59/00.00/00.01 WIB, cakupan satu pengajuan, cabang, Kanwil dan nasional,
+  ZIP/manifest/SHA-256/indeks, checkbox dan audit; keamanan opsi 5/5. Deployment uji akhir: 1eb5acb, flag OFF.
+
 ## Urutan setelah gerbang lulus dan persetujuan pemilik
 
 1. Buat backup Neon Production dan buktikan restore di database terisolasi, lalu catat referensi backup.
