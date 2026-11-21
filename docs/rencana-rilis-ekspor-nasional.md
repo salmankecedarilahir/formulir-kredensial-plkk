@@ -18,6 +18,19 @@ Dokumen ini tidak memberi izin untuk mengubah Production. Fitur pada `feat/ekspo
 5. **Regresi:** semua pengujian SQLite terpecah berhasil dengan skip yang dicatat; jalankan juga CI standar dan
    pengujian PostgreSQL pada lingkungan CI yang disetujui. Lihat hasil sesi untuk rincian dan keterbatasan.
 
+## Audit isolasi runtime 2026-11-21
+
+Status: BLOCKED - RUNTIME. Tidak ada deployment uji ekspor yang dibuat atau diuji pada sesi audit ini.
+
+- Koneksi Neon audit terbatas pada proyek formulir Production dan bersifat read-only. Cabang-cabang yang terlihat adalah induk atau turunan data induk; tidak ada yang dibuktikan kosong dan khusus uji. Jangan gunakan salinan data Production sebagai fixture.
+- Daftar store Vercel menunjukkan store aplikasi formulir serta dua store yang terhubung ke proyek lain. Walaupun dua store tercatat kosong, keduanya tidak ditetapkan khusus untuk uji ekspor. Tidak ada Blob khusus ekspor yang telah dibuktikan terisolasi.
+- Akun Vercel tersedia, tetapi pemakaian aktual, plan dan biaya tambahan untuk sumber daya uji belum dibuktikan. Tidak ada perubahan environment, deployment, migrasi atau izin akun Production.
+- Diperlukan PostgreSQL kosong yang dapat dijangkau Vercel dengan identitas dan kredensial khusus uji, Blob private terpisah dengan token khusus, serta proyek/deployment uji terpisah dan batas biaya yang dapat diverifikasi. Tentukan resource khusus tersebut sebelum provisioning atau deployment; uji hanya data sintetis.
+- Baseline lokal dari commit 06d0edc: PostgreSQL 34 tes lulus ditambah 5 tes snapshot; SQLite 34 tes lulus (4 skip) ditambah 5 tes snapshot; browser ZIP 4 lulus; Monitoring/Hapus Draft 148 lulus (16 skip); PDF/dokumen 427 lulus (3 skip). Ini bukan bukti runtime Vercel.
+- Konfigurasi menetapkan maxDuration 60 detik. Dukungan streaming WSGI Django, Content-Length, pemutusan koneksi, 1/10/20 MiB, memori, CPU, keamanan dan ZIP belum diuji pada deployment terisolasi.
+
+Referensi batas dan alternatif streaming: https://vercel.com/docs/functions/limitations dan https://vercel.com/kb/guide/how-to-bypass-vercel-body-size-limit-serverless-functions . Harga dan batas penggunaan Blob harus diperiksa terhadap penggunaan akun aktual: https://vercel.com/docs/vercel-blob/usage-and-pricing .
+
 ## Urutan setelah gerbang lulus dan persetujuan pemilik
 
 1. Buat backup Neon Production dan buktikan restore di database terisolasi, lalu catat referensi backup.
