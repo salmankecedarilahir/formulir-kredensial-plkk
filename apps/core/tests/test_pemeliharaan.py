@@ -262,10 +262,23 @@ class SaklarHidupTests(Dasar, TestCase):
     def test_14_tidak_ada_bypass_lewat_penulisan_url(self):
         p = self._prefiks()
         for url in ("/static/../kredensial/baru/", "/static/%2e%2e/kredensial/baru/", f"//{p}/", f"/{p}//", f"/{p}/./",
-                    f"/{p}/masuk/../", "/pemeliharaan/../kredensial/baru/", "/sehat/../", "/sehat//"):
+                    f"/{p}/masuk/../", "/pemeliharaan/../kredensial/baru/", "/sehat/../", "/sehat//",
+                    "/pemeliharaan/tidak-ada/", "/pemeliharaan/masuk/x/"):
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, 503)
         self.assertPemeliharaan(self.client.post("/static/../kredensial/baru/", {}))
+
+    def test_14_path_ter_encode_ditolak_di_middleware(self):
+        """Simulasi PATH_INFO tanpa decode (perilaku Vercel): `..%2f` tetap literal dan harus ditolak, bukan diteruskan."""
+        lewat = []
+        mw = pemeliharaan.PemeliharaanMiddleware(lambda request: lewat.append(request.path_info))
+        for path in ("/static/..%2fkredensial/baru/", "/pemeliharaan/..%2fkredensial/baru/", "/sehat/%2e%2e/",
+                     f"/{self._prefiks()}/masuk/..%2f", "/%70emeliharaan/"):
+            request = RequestFactory().get("/")
+            request.path_info = request.path = path
+            request.user = AnonymousUser()
+            self.assertEqual(mw(request).status_code, 503, path)
+        self.assertEqual(lewat, [])
 
     def test_allowlist_tetap_tunduk_pada_izin_monitoring(self):
         klien = Client()
@@ -376,5 +389,6 @@ class AkunDiizinkanTests(TestCase):
         self.assertTrue(pemeliharaan._jalur_kanonik("/"))
         self.assertTrue(pemeliharaan._jalur_kanonik("/kredensial/1/"))
         self.assertTrue(pemeliharaan._jalur_kanonik("/static/css/app.css"))
-        for path in ("/static/../x/", "/a/./b/", "//x/", "/x//", "/a\\b/", "/a\x00/"):
+        for path in ("/static/../x/", "/a/./b/", "//x/", "/x//", "/a\\b/", "/a\x00/", "/static/..%2fkredensial/",
+                     "/pemeliharaan/..%2F", "/a%2e%2e/"):
             self.assertFalse(pemeliharaan._jalur_kanonik(path), path)

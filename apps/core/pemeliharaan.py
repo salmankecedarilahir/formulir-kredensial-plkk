@@ -33,7 +33,8 @@ from django.views.decorators.http import require_http_methods, require_POST
 logger = logging.getLogger(__name__)
 
 METODE_AMAN = frozenset({"GET", "HEAD", "OPTIONS"})
-AWALAN_PEMELIHARAAN = "/pemeliharaan/"
+# Hanya path persis ini (bukan awalan): path lain di bawah /pemeliharaan/ diperlakukan seperti halaman aplikasi lain.
+JALUR_PEMELIHARAAN = frozenset({"/pemeliharaan/", "/pemeliharaan/masuk/", "/pemeliharaan/keluar/", "/pemeliharaan/ganti-akun/"})
 JALUR_SEHAT = "/sehat/"
 # Sub-jalur Monitoring (relatif terhadap awalan) yang boleh dibuka siapa pun: halaman masuk dan keluar.
 MONITORING_PUBLIK = frozenset({"masuk/", "keluar/"})
@@ -59,8 +60,12 @@ def akun_diizinkan(user):
 
 
 def _jalur_kanonik(path):
-    """True bila path tidak memuat segmen '.'/'..', backslash, atau garis miring ganda (tidak ada bypass lewat penulisan URL)."""
-    if "\\" in path or "//" in path or "\x00" in path:
+    """True bila path tidak memuat segmen '.'/'..', backslash, garis miring ganda, atau karakter ter-encode '%'.
+
+    Tidak ada rute aplikasi yang memuat '%'. Di Vercel PATH_INFO diteruskan TANPA decode (mis. `..%2f` tetap literal),
+    jadi '%' ditolak seluruhnya agar tidak ada bypass lewat penulisan URL di runtime mana pun.
+    """
+    if "\\" in path or "//" in path or "\x00" in path or "%" in path:
         return False
     normal = posixpath.normpath(path)
     return normal == path.rstrip("/") or normal + "/" == path or path == "/"
@@ -71,7 +76,7 @@ def _boleh_lewat(request):
     if not _jalur_kanonik(path):
         return False
     static = "/" + settings.STATIC_URL.lstrip("/")
-    if path.startswith(static) or path == JALUR_SEHAT or path.startswith(AWALAN_PEMELIHARAAN):
+    if path.startswith(static) or path == JALUR_SEHAT or path in JALUR_PEMELIHARAAN:
         return True
     awalan = f"/{settings.MONITORING_URL_PREFIKS}/"
     if not path.startswith(awalan):

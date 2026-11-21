@@ -20,7 +20,7 @@ Diputuskan di server pada setiap request oleh `apps.core.pemeliharaan.Pemelihara
 | POST `ekspor/mulai/` dan `ekspor/lapor/` oleh akun allowlist | Normal (hanya menulis audit/inventaris ekspor; tetap butuh izin ekspor + flag ekspor) |
 | POST Monitoring lain (Hapus Draft / Pulihkan) | 503 — tidak ada data diubah selama pemeliharaan |
 | Semua request lain (anonim, cookie cabang/faskes, akun lain, superuser, sesi lama, autosave, upload, submit, unduhan dokumen, API, PUT/PATCH/DELETE) | 503 + halaman pemeliharaan (JSON `{"galat": "PEMELIHARAAN"}` untuk klien JSON), view tidak dijalankan |
-| Path tidak kanonik (`..`, `.`, `//`, backslash) | 503 (tidak ada bypass lewat penulisan URL) |
+| Path tidak kanonik (`..`, `.`, `//`, backslash, karakter ter-encode `%`) atau path lain di bawah `/pemeliharaan/` | 503 (tidak ada bypass lewat penulisan URL; Vercel meneruskan PATH_INFO tanpa decode, jadi `%` ditolak seluruhnya) |
 
 Akun allowlist = sesi Django yang login, akun aktif, username **persis** `plkkmonitor` (konstanta
 `PLKK_MAINTENANCE_AKUN`, tidak dapat diubah lewat env; huruf besar/kecil dan karakter mirip ditolak), dan izin eksplisit
