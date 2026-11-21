@@ -43,7 +43,7 @@ Isolasi (terbukti, bukan dari nama saja):
   Sebelum migrasi: schema `public` 0 tabel, `django_migrations` tidak ada, ukuran 8 MB (bukan branch/restore Production).
 - Blob private `plkk-ekspor-runtime-test-blob` (`store_Evxv9eVMCNR7Zeh0`) hanya terhubung ke proyek uji. Host stream
   diturunkan dari token store; kode tidak punya fallback DB/Blob ke Production.
-- Seluruh 37 migrasi diterapkan pada Neon uji (termasuk `monitoring.0003`–`0005`); data migrasi hanya backfill (no-op).
+- Seluruh 61 migrasi diterapkan pada Neon uji (0 tertunda) (termasuk `monitoring.0003`–`0005`); data migrasi hanya backfill (no-op).
   Seed sintetis: 2 Kanwil, 3 Kantor Cabang, RS (Draft/Sedang diisi/Menunggu TTD/Selesai), Pratama, Faskes Baru, PLKB,
   pengajuan ulang, snapshot PDF historis, PDF bertanda tangan, lampiran 64 KiB/1/10/20 MiB dan satu referensi hilang.
   Izin `monitoring.ekspor_nasional` hanya untuk akun sintetis.
