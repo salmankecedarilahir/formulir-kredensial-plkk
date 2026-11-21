@@ -32,6 +32,7 @@ from .forms import FormFilter
 from .models import BagianEksporMonitoring, EksporMonitoring, LogEksporMonitoring, SlotEksporMonitoring
 
 TTL = timedelta(hours=2)
+MAX_INVENTARIS_AKTIF = 8
 
 
 class FormEkspor(FormFilter):
@@ -172,6 +173,8 @@ def mulai(request):
     try:
         if EksporMonitoring.objects.filter(akun_id=actor, waktu__gt=timezone.now() - timedelta(seconds=15)).count() >= 6:
             return galat("TERLALU_BANYAK_INVENTARIS", 429)
+        if EksporMonitoring.objects.filter(akun_id=actor, berakhir__gt=timezone.now()).count() >= MAX_INVENTARIS_AKTIF:
+            return galat("BATAS_INVENTARIS_AKTIF", 429)
         now, rows, files = ekspor_data.inventaris(filters, **kwargs)
         job = EksporMonitoring(akun_id=actor, sesi=_sesi(request.session.session_key), filter=f,
                                waktu=now, berakhir=now + TTL, jumlah=len(rows))

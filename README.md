@@ -571,6 +571,15 @@ ZIP dan manifest/rekap induk; gunakan **Buat ulang bagian** untuk retry sambil m
 berlaku paling lama dua jam dalam sesi asal. Hasil parsial diberi penanda `PARSIAL`. Pembuatan paket tidak dapat
 dilanjutkan setelah tab ditutup atau dimuat ulang. Arsip/hasil unduhan bukan snapshot atomik isi nasional.
 
+Inventaris dibatasi delapan yang masih berlaku per akun dan enam inventaris berhasil per 15 detik. Lease database
+menolak pembuatan inventaris atau stream bersamaan oleh akun yang sama. Kedaluwarsa secara otomatis menutup akses,
+tetapi tidak otomatis menghapus metadata database. Operator harus menjadwalkan `python manage.py bersihkan_inventaris_ekspor`
+setidaknya sekali sehari dari lingkungan privat yang disetujui: perintah ini menghapus hanya inventaris kedaluwarsa
+beserta bagian-bagiannya. Tidak ada salinan ZIP atau file lampiran di database. Inventaris dapat memuat nama faskes
+dan nama file sehingga harus diperlakukan sebagai data sensitif. Audit dipertahankan tanpa penghapusan otomatis;
+retensi jangka panjang/arsip dan persetujuan penghapusannya harus ditetapkan pemilik sebelum aktivasi. Jangan
+membersihkan tabel pengajuan, dokumen, atau audit melalui perintah ini.
+
 ZIP maksimal 32 MiB; per bagian maksimum 40 lampiran, dengan anggaran isi 28 MiB dan cadangan 4 MiB per jawaban.
 Lampiran di atas 24 MiB dan jawaban di atas 512 KiB dilaporkan gagal secara eksplisit. Inventaris dibatasi 2.000
 pengajuan, 12.000 lampiran dan 1.500 bagian; jika melebihi batas, pecah cakupan menurut Kanwil/cabang/periode.
