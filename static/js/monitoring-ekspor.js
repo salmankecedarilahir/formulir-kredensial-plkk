@@ -341,7 +341,11 @@
     try {
       job = await requestJson(form.action, {body});
       result = new Map();
-      message.textContent = `${job.jumlah} pengajuan, ${job.jumlah_file} file; perkiraan ${job.estimasi_byte_file.toLocaleString("id-ID")} byte lampiran yang berada dalam batas. ${statusSummary()}`;
+      const pra = job.pra_operasional;
+      const tanggal = pra.disertakan
+        ? `termasuk ${pra.jumlah} pengajuan sebelum 11 November 2026 (data pengujian awal)`
+        : `${pra.jumlah} pengajuan sebelum 11 November 2026 (data pengujian awal) dikecualikan`;
+      message.textContent = `${job.jumlah} pengajuan (${tanggal}), ${job.jumlah_file} file; perkiraan ${job.estimasi_byte_file.toLocaleString("id-ID")} byte lampiran yang berada dalam batas. ${statusSummary()}`;
       index.hidden = false;
       overview.hidden = false;
       for (const part of job.bagian) {

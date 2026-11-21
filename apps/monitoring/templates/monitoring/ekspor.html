@@ -10,6 +10,7 @@
         data-lapor="{% url 'monitoring:ekspor_lapor' %}" data-max-zip="{{ max_zip|stringformat:'d' }}"
         data-max-file="{{ max_file|stringformat:'d' }}">
     {% csrf_token %}
+    <p class="alert">Default: pengajuan yang dibuat mulai 11 November 2026 (00.00 WIB). Data pengujian sebelumnya tidak disertakan.</p>
     {% if form.initial.objek_id %}
       <p>Ekspor satu pengajuan: <strong>{{ form.initial.sumber }} {{ form.initial.objek_id }}</strong>.</p>
     {% endif %}

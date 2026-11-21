@@ -5,6 +5,8 @@ import json
 from collections import defaultdict
 from contextlib import contextmanager
 from dataclasses import asdict
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import connection, transaction
@@ -28,6 +30,10 @@ MAX_ANGGOTA = 2_000
 MAX_FILE_JOB = 12_000
 MAX_BAGIAN = 1_500
 RESERVASI_JAWABAN = 5 * MIB  # 512 KiB current + up to 3 MiB escaped HTML + 1 MiB history + overhead
+# Branch offices started operational use at this instant (= 2026-11-10T17:00:00Z). By default the export only includes
+# submissions whose own original creation time (`created_at`) is on or after it; older rows are early test data. This is
+# an export filter only: monitoring totals, recaps and stored data are not affected.
+BATAS_OPERASIONAL = datetime(2026, 11, 11, 0, 0, tzinfo=ZoneInfo("Asia/Jakarta"))
 
 # kind, model, relation to member, display-name field
 BERKAS = {
@@ -157,11 +163,15 @@ def _inventaris_file(ids):
     return by_parent
 
 
-def inventaris(f, *, dihapus, lampiran, objek, tanpa_draft, tanpa_selesai, tanpa_ulang):
-    """Freeze membership, file references and metadata in a short DB snapshot, never reading Blob."""
+def inventaris(f, *, dihapus, lampiran, objek, tanpa_draft, tanpa_selesai, tanpa_ulang, sertakan_pra_operasional=False):
+    """Freeze membership, file references and metadata in a short DB snapshot, never reading Blob.
+
+    Returns (now, members, files, pra_operasional) where pra_operasional counts the rows matching every other filter
+    that were created before BATAS_OPERASIONAL (excluded unless `sertakan_pra_operasional`)."""
     with pandangan_baca():
         now = timezone.now()
         rows = []
+        pra_operasional = 0
         for d in (False, True) if dihapus else (False,):
             k, p = queries.terapkan_filter(*queries._dasar(dihapus=d), f)
             if tanpa_draft and not d:
@@ -176,6 +186,10 @@ def inventaris(f, *, dihapus, lampiran, objek, tanpa_draft, tanpa_selesai, tanpa
                 p = p.filter(wilayah_id=F("kantor__wilayah_id"))
             if objek:
                 k, p = (k.filter(pk=objek[1]), p.none()) if objek[0] == "KREDENSIAL" else (k.none(), p.filter(pk=objek[1]))
+            pra_operasional += (k.filter(created_at__lt=BATAS_OPERASIONAL).count()
+                                + p.filter(created_at__lt=BATAS_OPERASIONAL).count())
+            if not sertakan_pra_operasional:
+                k, p = k.filter(created_at__gte=BATAS_OPERASIONAL), p.filter(created_at__gte=BATAS_OPERASIONAL)
             for qs, plkb in ((k, False), (p, True)):
                 rows.extend(_baris(qs, plkb).order_by("pk")[:MAX_ANGGOTA + 1 - len(rows)].iterator(chunk_size=256))
                 if len(rows) > MAX_ANGGOTA:
@@ -188,7 +202,7 @@ def inventaris(f, *, dihapus, lampiran, objek, tanpa_draft, tanpa_selesai, tanpa
         files = _inventaris_file(ids) if lampiran else {}
     members = [_pengajuan(b, terakhir.get(int(b["m_id"])) if b["m_sumber"] == "KREDENSIAL" else None) for b in rows]
     members.sort(key=lambda m: (m["wilayah_id"], m["kantor_id"] or 0, m["sumber"], m["id"]))
-    return now, members, files
+    return now, members, files, pra_operasional
 
 
 def susun_bagian(job, members, files):
@@ -229,14 +243,19 @@ def susun_bagian(job, members, files):
 def filter_job(f, *, objek, **opsi):
     data = asdict(f)
     data.pop("q")
-    return {**data, **opsi, "objek": list(objek) if objek else None}
+    return {**data, **opsi, "objek": list(objek) if objek else None, "batas_operasional": BATAS_OPERASIONAL.isoformat()}
+
+
+def _batas_tanggal(qs, f):
+    # Defence in depth for frozen membership; jobs created before this option existed carry no key and keep old behaviour.
+    return qs if f.get("sertakan_pra_operasional", True) else qs.filter(created_at__gte=BATAS_OPERASIONAL)
 
 
 def pengajuan_tersedia(job, m):
     f = job.filter
     is_plkb = m["sumber"] == "PLKB"
     # Freeze filter membership, but never allow scope drift into another branch or a newly deleted draft.
-    qs = queries._dasar(dihapus=bool(m["dihapus_pada"]) and f["dihapus"])[int(is_plkb)]
+    qs = _batas_tanggal(queries._dasar(dihapus=bool(m["dihapus_pada"]) and f["dihapus"])[int(is_plkb)], f)
     qs = _lokasi_query(qs, is_plkb).filter(pk=m["id"], m_wid=m["wilayah_id"])
     if m["kantor_id"] is not None:
         qs = qs.filter(m_kid=m["kantor_id"], m_kwid=m["wilayah_id"])
@@ -253,7 +272,8 @@ def anggota_bagian_tersedia(job, members):
         grouped[(m["sumber"], bool(m["dihapus_pada"]))].append(m)
     for (sumber, removed), rows in grouped.items():
         is_plkb = sumber == "PLKB"
-        qs = _lokasi_query(queries._dasar(dihapus=removed and job.filter["dihapus"])[int(is_plkb)], is_plkb)
+        qs = _lokasi_query(_batas_tanggal(queries._dasar(dihapus=removed and job.filter["dihapus"])[int(is_plkb)], job.filter),
+                           is_plkb)
         live = {str(pk): (wid, kid if kwid == wid else None) for pk, wid, kid, kwid in
                 qs.filter(pk__in={r["id"] for r in rows}).values_list("pk", "m_wid", "m_kid", "m_kwid")}
         available.update((sumber, m["id"]) for m in rows if live.get(m["id"]) == (m["wilayah_id"], m["kantor_id"]))

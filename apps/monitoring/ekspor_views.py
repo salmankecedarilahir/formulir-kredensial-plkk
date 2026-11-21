@@ -42,6 +42,8 @@ class FormEkspor(FormFilter):
     tanpa_draft = forms.BooleanField(label="Kecualikan draft aktif", required=False)
     tanpa_selesai = forms.BooleanField(label="Kecualikan pengajuan berstatus Selesai", required=False)
     tanpa_ulang = forms.BooleanField(label="Kecualikan pengajuan ulang", required=False)
+    sertakan_pra_operasional = forms.BooleanField(
+        label="Sertakan pengajuan sebelum 11 November 2026 (data pengujian awal)", required=False, initial=False)
     sumber = forms.ChoiceField(choices=[("", ""), ("KREDENSIAL", "Kredensial"), ("PLKB", "PLKB")], required=False,
                               widget=forms.HiddenInput)
     objek_id = forms.CharField(required=False, max_length=36, widget=forms.HiddenInput)
@@ -51,6 +53,12 @@ class FormEkspor(FormFilter):
         del self.fields["q"]
         if not boleh_dihapus:
             self.fields["dihapus"].widget = forms.HiddenInput()
+
+    def clean_sertakan_pra_operasional(self):
+        # Only the browser checkbox value counts; any other spelling ("true", "1", ...) is rejected, never coerced.
+        if self.data.get(self.add_prefix("sertakan_pra_operasional")) not in (None, "", "on"):
+            raise forms.ValidationError("Nilai pilihan data pengujian awal tidak valid.")
+        return self.cleaned_data["sertakan_pra_operasional"]
 
     def clean(self):
         data = super().clean()
@@ -192,25 +200,27 @@ def _mulai_dengan_klaim(request, actor):
         catat(actor, "INVENTARIS", "TANPA_IZIN_DIHAPUS")
         return galat("TANPA_IZIN_DIHAPUS", 403)
     filters = form.nilai_valid()
-    kwargs = {k: d.get(k) for k in ("dihapus", "lampiran", "objek", "tanpa_draft", "tanpa_selesai", "tanpa_ulang")}
+    kwargs = {k: d.get(k) for k in ("dihapus", "lampiran", "objek", "tanpa_draft", "tanpa_selesai", "tanpa_ulang",
+                                    "sertakan_pra_operasional")}
     f = ekspor_data.filter_job(filters, **kwargs)
     try:
         if EksporMonitoring.objects.filter(akun_id=actor, berakhir__gt=timezone.now()).count() >= MAX_INVENTARIS_AKTIF:
             return galat("BATAS_INVENTARIS_AKTIF", 429)
-        now, rows, files = ekspor_data.inventaris(filters, **kwargs)
+        now, rows, files, pra = ekspor_data.inventaris(filters, **kwargs)
         job = EksporMonitoring(akun_id=actor, sesi=_sesi(request.session.session_key), filter=f,
                                waktu=now, berakhir=now + TTL, jumlah=len(rows))
         parts = ekspor_data.susun_bagian(job, rows, files)
+        pra_operasional = {"batas": f["batas_operasional"], "disertakan": bool(d["sertakan_pra_operasional"]), "jumlah": pra}
         with transaction.atomic():
             job.save(force_insert=True)
             BagianEksporMonitoring.objects.bulk_create(parts, batch_size=100)
             catat(actor, "INVENTARIS", "SIAP", job=job, filter=f, jumlah=len(rows), bagian=len(parts),
-                  file=sum(b.jumlah_file for b in parts))
+                  file=sum(b.jumlah_file for b in parts), pra_operasional=pra_operasional)
     except ekspor_data.BatasEkspor as exc:
         catat(actor, "INVENTARIS", "BATAS", filter=f)
         return galat("BATAS_INVENTARIS", 422, pesan=str(exc))
     return JsonResponse({"id": str(job.pk), "filter": f, "waktu_inventaris": now.isoformat(), "berakhir": job.berakhir.isoformat(),
-                         "jumlah": len(rows), "jumlah_file": sum(b.jumlah_file for b in parts),
+                         "jumlah": len(rows), "pra_operasional": pra_operasional, "jumlah_file": sum(b.jumlah_file for b in parts),
                          "estimasi_byte_file": sum(b.byte_file for b in parts),
                          "anggota": [[m[k] for k in ("sumber", "id", "bagian_jawaban", "wilayah_id", "kantor_id", "kategori",
                                                      "status", "periode", "nomor")] for m in rows],
