@@ -1,4 +1,4 @@
-# Rencana rilis ekspor nasional — NEEDS FIX (lampiran gagal di runtime Vercel)
+# Rencana rilis ekspor nasional — siap deploy dengan flag OFF (aktivasi masih menunggu gerbang operasional)
 
 Dokumen ini tidak memberi izin untuk mengubah Production. Fitur pada `feat/ekspor-nasional` tetap mati secara default
 (`MONITORING_EKSPOR_AKTIF=False`). Jangan aktifkan sampai verifikasi dan persetujuan selesai.
@@ -77,6 +77,29 @@ Hasil:
   uji (deployment lama sudah dihapus). Baseline akun sebelum uji: Blob 650 MB/1 GB, simple 1.128/10.000, advanced
   757/2.000, transfer 1,32/10 GB, Active CPU 2 j 47 m/4 j. Angka sesudah belum tampil di dashboard saat dicatat.
   Metrik CPU/memori per fungsi butuh Observability Plus (Pro), jadi tidak diukur.
+
+## Uji ulang setelah perbaikan Content-Length (commit 52ef98b)
+
+Status: perbaikan terbukti di runtime Vercel uji. Status sebelumnya (NEEDS FIX) di atas digantikan bagian ini.
+
+- Perbaikan `static/js/monitoring-ekspor.js`: Content-Length boleh tidak ada; bila ada, hanya dibandingkan dengan
+  ukuran file untuk body tanpa `Content-Encoding`. Jumlah byte diterima dan SHA-256 tetap wajib.
+- Tes regresi opt-in Playwright di balik proxy loopback mirip Vercel: chunked, gzip, gzip dengan Content-Length
+  terkompresi, Content-Length valid, panjang salah, terpotong, kelebihan byte, byte rusak, putus lalu retry, putus
+  permanen, dan file 1/10/20 MiB. Tes ini gagal pada JS lama. `apps.monitoring` + `apps.documents` (SQLite,
+  `PLKK_UJI_BROWSER=1`): 386 lulus, 10 skip. PostgreSQL tidak dijalankan ulang karena kode server tidak berubah.
+- Deployment uji dengan flag ON: ZIP satu pengajuan, Kantor Cabang, Kanwil (2 bagian) dan Nasional (3 bagian) dibuat
+  di Chromium nyata. Sembilan paket LENGKAP; satu PARSIAL hanya karena lampiran yang sengaja dihilangkan (HTTP_404).
+  Sepuluh file nyata (1/10/20 MiB, formulir RS/Pratama, PDF bertanda tangan) cocok SHA-256 sumber; Jawaban.json,
+  Snapshot-PDF.json, manifest, CSV dan rekonsiliasi indeks benar.
+- Keamanan ulang 22/22: CSRF, tanpa izin, job akun/sesi lain, keluar, sesi idle, kuota request/byte akun dan
+  inventaris, lease akun dan dua slot global, pencabutan izin untuk request baru. Sidik status/skor pengajuan identik
+  sebelum dan sesudah uji.
+- Audit memisahkan pengiriman server (`BERKAS` `BYTE_TERVERIFIKASI`) dari penerimaan browser (`HASIL_BROWSER`).
+  Karena Vercel membuffer respons, pencabutan izin atau pemutusan di tengah stream tidak menarik kembali byte yang
+  sudah dibaca platform.
+- Deployment uji akhir: commit 52ef98b dengan flag OFF (smoke 7/7). File Blob sintetis (10 objek, 31,6 MiB) sudah
+  dihapus dari store uji; Neon, proyek dan store uji dipertahankan.
 
 ## Urutan setelah gerbang lulus dan persetujuan pemilik
 
