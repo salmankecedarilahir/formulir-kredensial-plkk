@@ -78,7 +78,12 @@
       await response.body?.cancel();
       throw new Kegagalan(`HTTP_${response.status}`, response.status >= 500 || response.status === 429);
     }
-    if (!response.headers.get("Content-Type")?.startsWith(type) || (size != null && response.headers.get("Content-Length") !== String(size))) {
+    // Content-Length is optional: Vercel may stream chunked and gzip-encoded without it. A declared length is only
+    // comparable with the expected file size for an unencoded body; the received byte count and SHA-256 are always checked.
+    const encoding = (response.headers.get("Content-Encoding") || "identity").trim().toLowerCase();
+    const declared = response.headers.get("Content-Length");
+    const wrongLength = size != null && declared !== null && encoding === "identity" && declared !== String(size);
+    if (!response.headers.get("Content-Type")?.startsWith(type) || wrongLength) {
       await response.body?.cancel();
       throw new Kegagalan("RESPONS_TIDAK_VALID");
     }

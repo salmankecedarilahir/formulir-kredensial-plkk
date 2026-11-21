@@ -1,7 +1,9 @@
 """Opt-in Playwright against isolated Django test DB and a loopback private Blob emulator."""
 
 import csv
+import gzip
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -13,7 +15,7 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import PurePosixPath
 from unittest.mock import patch
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from django.contrib.auth.models import Permission
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
@@ -349,3 +351,125 @@ class BrowserEksporTests(DataMonitoring, StaticLiveServerTestCase):
             # The Django test process includes the loopback emulator and harness, so leave room for jitter.
             if mb == 20:
                 self.assertLess(max(rss["server"]) - rss["server"][0], 12 * MIB)
+
+    def proxy_vercel(self, modes):
+        """Loopback proxy in front of the live server that behaves like Vercel: the body is buffered and re-sent chunked,
+        without Content-Length, optionally gzip-encoded. `modes` maps an attachment size to a post-server mutation."""
+        upstream = urlparse(self.live_server_url)
+        hits = {}
+
+        class Proxy(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *_):
+                pass
+
+            def forward(self):
+                length = int(self.headers.get("Content-Length") or 0)
+                body = self.rfile.read(length) if length else None
+                conn = http.client.HTTPConnection(upstream.hostname, upstream.port, timeout=60)
+                skip = {"connection", "keep-alive", "accept-encoding", "content-length", "transfer-encoding"}
+                headers = {k: v for k, v in self.headers.items() if k.lower() not in skip}
+                conn.request(self.command, self.path, body=body, headers=headers)
+                response = conn.getresponse()
+                try:
+                    data = response.read()
+                except http.client.IncompleteRead as exc:  # server-side truncation stays truncated
+                    data = exc.partial
+                conn.close()
+                is_file = "file" in parse_qs(urlparse(self.path).query) and response.status == 200
+                mode = modes.get(len(data), "gzip") if is_file else "gzip"
+                hits[len(data)] = hits.get(len(data), 0) + (1 if is_file else 0)
+                if mode == "potong":
+                    data = data[:-1000]
+                elif mode == "lebih":
+                    data += b"x" * 1000
+                elif mode == "rusak":
+                    data = data[:100] + bytes([data[100] ^ 0xFF]) + data[101:]
+                self.send_response(response.status)
+                for key, value in response.getheaders():
+                    if key.lower() not in {"content-length", "connection", "transfer-encoding", "content-encoding"}:
+                        self.send_header(key, value)
+                if mode == "cl_salah":  # framed correctly, but one byte short of the inventory size
+                    data = data[:-1]
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
+                if mode in ("gzip", "gzip_cl"):
+                    data = gzip.compress(data, compresslevel=1)
+                    self.send_header("Content-Encoding", "gzip")
+                if mode == "gzip_cl":  # Content-Length of the encoded transfer, not of the file
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
+                self.send_header("Transfer-Encoding", "chunked")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                if mode == "putus" or (mode == "putus_sekali" and hits[len(data)] == 1):
+                    half = data[:len(data) // 2]
+                    self.wfile.write(b"%x\r\n%s\r\n" % (len(half), half))
+                    self.wfile.flush()
+                    self.connection.shutdown(2)  # abrupt close: no terminating chunk
+                    return
+                for i in range(0, len(data), 64 * 1024):
+                    piece = data[i:i + 64 * 1024]
+                    self.wfile.write(b"%x\r\n%s\r\n" % (len(piece), piece))
+                self.wfile.write(b"0\r\n\r\n")
+
+            do_GET = do_POST = forward
+
+        server = ThreadingHTTPServer(("localhost", 0), Proxy)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return f"http://localhost:{server.server_port}", hits
+
+    def test_vercel_chunked_gzip_tanpa_content_length_dan_validasi_byte_hash(self):
+        cases = {  # size: (proxy mode, expected manifest result)
+            1 * MIB: ("gzip", None), 10 * MIB: ("chunked", None), 20 * MIB: ("gzip_cl", None), 4096: ("asli", None),
+            5000: ("potong", "STREAM_TERPOTONG"), 6000: ("lebih", "BATAS_BYTE"), 7000: ("rusak", "HASH_TIDAK_COCOK"),
+            8000: ("putus_sekali", None), 9000: ("putus", "STREAM_TERPUTUS"), 10000: ("cl_salah", "RESPONS_TIDAK_VALID"),
+        }
+        besar = self.rs(self.rs_1, versi=1)
+        self.dok(besar, 20 * MIB)
+        sedang = self.rs(self.rs_1, versi=2)
+        self.dok(sedang, 10 * MIB)
+        self.dok(sedang, 1 * MIB)
+        kecil = self.rs(self.rs_2, versi=1)
+        for size in (4096, 5000, 6000, 7000, 8000, 9000, 10000):
+            self.dok(kecil, size)
+        modes = {size: mode for size, (mode, _) in cases.items() if mode != "asli"}
+        base, hits = self.proxy_vercel(modes)
+        with patch.object(type(self), "live_server_url", base):
+            inv = self.begin()
+            self.assertEqual((inv["jumlah"], inv["jumlah_file"]), (3, 10))
+            docs, per_part = {}, {}
+            self.page.set_default_timeout(90000)  # the Python proxy buffers and gzips up to 20 MiB per response
+            for part in inv["bagian"]:
+                self.build(part["nomor"])
+                filename, path = self.save_zip()
+                with zipfile.ZipFile(path) as z:
+                    self.assertIsNone(z.testzip())
+                    manifest = json.loads(z.read("MANIFEST.json"))
+                    per_part[part["nomor"]] = ("PARSIAL" in filename, manifest["file_gagal"])
+                    for d in manifest["dokumen"]:
+                        docs[d["byte_sumber"]] = d
+                        if d["hasil"] == "OK":
+                            raw = z.read(d["path"])
+                            self.assertEqual(len(raw), d["byte_sumber"])
+                            self.assertEqual(hashlib.sha256(raw).hexdigest(), d["sha256_sumber"])
+                            self.assertEqual(d["verifikasi"], "COCOK_DENGAN_HASH_SUMBER")
+                    jawaban = [n for n in z.namelist() if n.endswith("Jawaban.json")]
+                    self.assertTrue(jawaban and all(json.loads(z.read(n)) for n in jawaban))
+        for size, (mode, galat) in cases.items():
+            with self.subTest(size=size, mode=mode):
+                self.assertEqual(docs[size]["hasil"], "OK" if galat is None else "GAGAL")
+                self.assertEqual(docs[size].get("galat"), galat)
+        self.assertEqual(hits[8000], 2)  # first attempt cut off, one retry succeeded
+        self.assertEqual(hits[9000], 2)  # retried once, then reported
+        self.assertEqual(hits[5000], 2)  # truncation is retryable
+        self.assertEqual(sorted(per_part.values()).count((False, 0)), len(per_part) - 1)
+        self.assertIn((True, 5), per_part.values())
+        self.assertFalse(self.app_errors)
