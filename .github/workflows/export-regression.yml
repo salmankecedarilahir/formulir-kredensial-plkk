@@ -60,5 +60,5 @@ jobs:
         run: python manage.py makemigrations --check --dry-run
       - name: Check export JavaScript syntax
         run: node --check static/js/monitoring-ekspor.js
-      - name: Monitoring, export security, cutoff and documents
-        run: python manage.py test apps.monitoring apps.documents --noinput -v 1
+      - name: Core (maintenance mode), monitoring, export security, cutoff and documents
+        run: python manage.py test apps.core apps.monitoring apps.documents --noinput -v 1
