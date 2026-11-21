@@ -1,0 +1,24 @@
+{% extends "pemeliharaan/_dasar.html" %}
+{% block title %}Masuk{% endblock %}
+{% block isi %}
+<h1>Masuk Administrator</h1>
+<div class="pesan" role="status">
+  <p>Selama pemeliharaan, hanya Administrator Monitoring Nasional yang dapat masuk.</p>
+</div>
+<form method="post" action="{% url 'pemeliharaan:masuk' %}" autocomplete="off" style="margin-top:20px">
+  {% csrf_token %}
+  {% if pesan_tolak %}<div class="galat" role="alert">{{ pesan_tolak }}</div>{% endif %}
+  <div class="field">
+    <label for="{{ form.username.id_for_label }}">Username</label>
+    {{ form.username }}
+  </div>
+  <div class="field">
+    <label for="{{ form.password.id_for_label }}">Password</label>
+    {{ form.password }}
+  </div>
+  <div class="aksi">
+    <a class="tombol tombol--garis" href="{% url 'pemeliharaan:halaman' %}">Kembali</a>
+    <button class="tombol tombol--utama" type="submit" style="flex:1 1 160px;width:auto">Masuk</button>
+  </div>
+</form>
+{% endblock %}

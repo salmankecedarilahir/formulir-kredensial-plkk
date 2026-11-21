@@ -1,0 +1,92 @@
+{% load static %}<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <title>{% block title %}Akses Sementara Dibatasi{% endblock %} | Kredensial PLKK</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      --biru-gelap: #0b2545;
+      --biru-gelap-2: #13315c;
+      --biru: #1d4f91;
+      --teks: #1f2933;
+      --teks-lembut: #52606d;
+      --krem: #fdf6e3;
+      --krem-garis: #ecd9a6;
+      --krem-teks: #5c4813;
+      --putih: #ffffff;
+      --merah: #b42318;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      color: var(--teks);
+      background: radial-gradient(1200px 600px at 50% -10%, var(--biru-gelap-2), var(--biru-gelap)) var(--biru-gelap);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+    .kartu {
+      width: 100%;
+      max-width: 520px;
+      background: var(--putih);
+      border-radius: 16px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, .35);
+      padding: 36px 32px 28px;
+      text-align: center;
+    }
+    .logo { display: block; width: 210px; max-width: 70%; height: auto; margin: 0 auto 24px; }
+    h1 { font-size: 1.6rem; line-height: 1.25; font-weight: 800; margin: 0 0 18px; color: var(--biru-gelap); }
+    .pesan {
+      background: var(--krem);
+      border: 1px solid var(--krem-garis);
+      border-radius: 10px;
+      color: var(--krem-teks);
+      padding: 16px 18px;
+      text-align: left;
+      line-height: 1.55;
+      font-size: .97rem;
+    }
+    .pesan p { margin: 0 0 10px; }
+    .pesan p:last-child { margin-bottom: 0; }
+    .identitas { margin: 22px 0 6px; color: var(--teks-lembut); font-size: .95rem; }
+    .identitas strong { display: block; margin-top: 4px; color: var(--teks); font-size: 1.05rem; word-break: break-all; }
+    .aksi { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 20px; }
+    .aksi form { margin: 0; flex: 1 1 160px; }
+    .tombol {
+      display: inline-block; width: 100%; padding: 12px 18px; border-radius: 10px; font-size: 1rem; font-weight: 700;
+      text-decoration: none; cursor: pointer; border: 2px solid var(--biru); text-align: center; font-family: inherit;
+    }
+    .tombol--utama { background: var(--biru); color: var(--putih); }
+    .tombol--utama:hover, .tombol--utama:focus { background: var(--biru-gelap-2); border-color: var(--biru-gelap-2); }
+    .tombol--garis { background: var(--putih); color: var(--biru); }
+    .tombol--garis:hover, .tombol--garis:focus { background: #eef3fa; }
+    .tombol:focus-visible { outline: 3px solid #f5b70a; outline-offset: 2px; }
+    .aksi > a.tombol { flex: 1 1 160px; width: auto; }
+    .field { text-align: left; margin-bottom: 14px; }
+    .field label { display: block; font-weight: 600; margin-bottom: 6px; font-size: .95rem; }
+    .field input {
+      width: 100%; padding: 11px 12px; border: 1px solid #cbd2d9; border-radius: 8px; font-size: 1rem; font-family: inherit;
+    }
+    .field input:focus { outline: 3px solid #9cc0f0; border-color: var(--biru); }
+    .galat { background: #fef3f2; border: 1px solid #fecdca; color: var(--merah); border-radius: 8px; padding: 10px 12px;
+             margin-bottom: 14px; text-align: left; font-size: .95rem; }
+    .kecil { color: var(--teks-lembut); font-size: .85rem; margin-top: 18px; }
+    @media (max-width: 420px) {
+      .kartu { padding: 28px 20px 22px; border-radius: 14px; }
+      h1 { font-size: 1.35rem; }
+    }
+  </style>
+</head>
+<body>
+  <main class="kartu" role="main">
+    <img class="logo" src="{% static 'images/bpjs-ketenagakerjaan-logo.webp' %}" alt="BPJS Ketenagakerjaan" width="1280" height="297">
+    {% block isi %}{% endblock %}
+  </main>
+</body>
+</html>

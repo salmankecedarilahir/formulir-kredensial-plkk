@@ -9,10 +9,15 @@ autentikasi) yang memeriksa kepemilikan kredensial (dan versi export).
 from django.conf import settings
 from django.urls import include, path
 
+from apps.core import pemeliharaan
+
 # /admin/ SENGAJA tidak dipasang: aplikasi demo tanpa halaman login apa pun. django.contrib.admin/auth tetap
 # terpasang sebagai framework internal (model User, ModelAdmin diuji lewat apps/core/tests/urls_admin.py).
 
 urlpatterns = [
+    # Mode pemeliharaan (saklar PLKK_MAINTENANCE_MODE; 404 bila mati) + health check tanpa data.
+    path("pemeliharaan/", include("apps.core.urls_pemeliharaan")),
+    path("sehat/", pemeliharaan.sehat, name="sehat"),
     path("akun/", include("apps.accounts.urls")),
     # Dashboard monitoring nasional (login + izin tersendiri; tidak ditautkan dari halaman mana pun).
     path(f"{settings.MONITORING_URL_PREFIKS}/", include("apps.monitoring.urls")),

@@ -1,0 +1,30 @@
+{% extends "pemeliharaan/_dasar.html" %}
+{% block isi %}
+<h1>Akses Sementara Dibatasi</h1>
+<div class="pesan" role="status">
+  <p>Mohon maaf, sistem saat ini sedang dalam tahap pengecekan dan pemeliharaan internal untuk persiapan migrasi layanan.</p>
+  <p>Akses sementara hanya dibuka untuk Administrator Monitoring Nasional.</p>
+  <p>Data pengajuan yang sudah dikirim tetap tersimpan dan tidak perlu diisi ulang.</p>
+</div>
+
+{% if akun %}
+  <p class="identitas">Anda masuk sebagai <strong>{{ akun.get_username }}</strong></p>
+  <div class="aksi">
+    {% if boleh_monitoring %}
+      <a class="tombol tombol--utama" href="{% url 'monitoring:dashboard' %}">Buka Monitoring Nasional</a>
+    {% endif %}
+    <form method="post" action="{% url 'pemeliharaan:ganti_akun' %}">
+      {% csrf_token %}
+      <button class="tombol tombol--garis" type="submit">Ganti Akun</button>
+    </form>
+    <form method="post" action="{% url 'pemeliharaan:keluar' %}">
+      {% csrf_token %}
+      <button class="tombol tombol--utama" type="submit">Keluar</button>
+    </form>
+  </div>
+{% else %}
+  <div class="aksi">
+    <a class="tombol tombol--utama" href="{% url 'pemeliharaan:masuk' %}">Masuk</a>
+  </div>
+{% endif %}
+{% endblock %}
