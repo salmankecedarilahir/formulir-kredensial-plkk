@@ -1,4 +1,4 @@
-# Rencana rilis ekspor nasional — BLOCKED
+# Rencana rilis ekspor nasional — NEEDS FIX (lampiran gagal di runtime Vercel)
 
 Dokumen ini tidak memberi izin untuk mengubah Production. Fitur pada `feat/ekspor-nasional` tetap mati secara default
 (`MONITORING_EKSPOR_AKTIF=False`). Jangan aktifkan sampai verifikasi dan persetujuan selesai.
@@ -30,6 +30,53 @@ Status: BLOCKED - RUNTIME. Tidak ada deployment uji ekspor yang dibuat atau diuj
 - Konfigurasi menetapkan maxDuration 60 detik. Dukungan streaming WSGI Django, Content-Length, pemutusan koneksi, 1/10/20 MiB, memori, CPU, keamanan dan ZIP belum diuji pada deployment terisolasi.
 
 Referensi batas dan alternatif streaming: https://vercel.com/docs/functions/limitations dan https://vercel.com/kb/guide/how-to-bypass-vercel-body-size-limit-serverless-functions . Harga dan batas penggunaan Blob harus diperiksa terhadap penggunaan akun aktual: https://vercel.com/docs/vercel-blob/usage-and-pricing .
+
+## Uji runtime Vercel terisolasi 2026-11-21
+
+Status: NEEDS FIX. Lingkungan uji terpisah dibuat dan diuji hanya dengan data sintetis; Production tidak diubah.
+
+Isolasi (terbukti, bukan dari nama saja):
+- Proyek Vercel `plkk-ekspor-runtime-test-app` (baru, tanpa link Git, tanpa domain kustom, Vercel Authentication
+  untuk semua URL). Env diisi manual; tidak ada impor dari Production. SSO/`AUTH_WAJIB` tidak aktif.
+- Neon `plkk-ekspor-runtime-test` (store `store_duNrSY1irzgym4X9`) hanya terhubung ke proyek uji. Server melaporkan
+  `neon.project_id=calm-thunder-…` dan `neon.endpoint_id=ep-ancient-dust-…`, berbeda dari Production `flat-sun-…`.
+  Sebelum migrasi: schema `public` 0 tabel, `django_migrations` tidak ada, ukuran 8 MB (bukan branch/restore Production).
+- Blob private `plkk-ekspor-runtime-test-blob` (`store_Evxv9eVMCNR7Zeh0`) hanya terhubung ke proyek uji. Host stream
+  diturunkan dari token store; kode tidak punya fallback DB/Blob ke Production.
+- Seluruh 37 migrasi diterapkan pada Neon uji (termasuk `monitoring.0003`–`0005`); data migrasi hanya backfill (no-op).
+  Seed sintetis: 2 Kanwil, 3 Kantor Cabang, RS (Draft/Sedang diisi/Menunggu TTD/Selesai), Pratama, Faskes Baru, PLKB,
+  pengajuan ulang, snapshot PDF historis, PDF bertanda tangan, lampiran 64 KiB/1/10/20 MiB dan satu referensi hilang.
+  Izin `monitoring.ekspor_nasional` hanya untuk akun sintetis.
+
+Hasil:
+- Streaming WSGI berfungsi di Vercel walaupun lebih dari 4,5 MB: 1/10/20 MiB utuh, SHA-256 cocok, 20 MiB dalam
+  ±1,3 detik (±15 MiB/s). Fungsi selesai membaca 10–20 MiB dari Blob dalam 0,17–0,25 detik, jauh di bawah 60 detik.
+- **Temuan blocker:** Vercel mengirim respons stream sebagai `Transfer-Encoding: chunked` dengan `Content-Encoding: gzip`
+  dan **tanpa `Content-Length`**. `requestBytes` di `static/js/monitoring-ekspor.js` mewajibkan
+  `Content-Length === size`, sehingga di browser nyata setiap lampiran gagal `RESPONS_TIDAK_VALID` dan setiap ZIP
+  (satu pengajuan, cabang, kanwil, nasional) berlabel PARSIAL. Jawaban.json, Snapshot-PDF.json, Ringkasan, CSV,
+  manifest, testzip dan rekonsiliasi indeks tetap benar.
+- Kandidat perbaikan yang sudah divalidasi di deployment uji (belum di-commit): pemeriksaan panjang header hanya bila
+  header ada dan respons tidak dikompresi; integritas tetap dijaga `offset === size` dan SHA-256. Dengan kandidat ini
+  semua ZIP LENGKAP dan SHA-256 cocok; satu-satunya PARSIAL adalah lampiran yang sengaja hilang (HTTP_404).
+
+  ```js
+  const panjangHeader = response.headers.get("Content-Length");
+  const panjangSalah = size != null && panjangHeader !== null && !response.headers.get("Content-Encoding") && panjangHeader !== String(size);
+  if (!response.headers.get("Content-Type")?.startsWith(type) || panjangSalah) {
+  ```
+- Keamanan lulus: CSRF (tanpa token/origin asing 403), akun tanpa izin 403, job akun/sesi lain 404, tanpa login dan
+  setelah keluar dialihkan, sesi idle >30 menit ditolak, izin dicabut -> request baru 403.
+- Batas lulus: kuota request/byte akun dan inventaris -> 429 + Retry-After; inventaris baru tidak mereset kuota akun;
+  satu stream per akun dan dua stream global (uji serentak; satu percobaan tidak tumpang tindih di server, dibuktikan
+  dari log audit); lease dilepas setelah putus/tab ditutup; retry utuh. Heap JS ±6 MiB saat ZIP 20 MiB.
+- Catatan perilaku Vercel: respons dibuffer platform, sehingga pencabutan izin/pemutusan klien di tengah stream tidak
+  memotong file yang sudah dibaca server, dan audit server mencatat `BYTE_TERVERIFIKASI` walau klien hanya menerima
+  sebagian. Bukti penerimaan klien hanya `HASIL_BROWSER`. `bersihkan_inventaris_ekspor` berjalan di DB uji.
+- Pemakaian uji: 1 pembuatan store + 10 put Blob (31,6 MiB tersimpan), 102 pembacaan Blob ±493 MiB, beberapa deployment
+  uji (deployment lama sudah dihapus). Baseline akun sebelum uji: Blob 650 MB/1 GB, simple 1.128/10.000, advanced
+  757/2.000, transfer 1,32/10 GB, Active CPU 2 j 47 m/4 j. Angka sesudah belum tampil di dashboard saat dicatat.
+  Metrik CPU/memori per fungsi butuh Observability Plus (Pro), jadi tidak diukur.
 
 ## Urutan setelah gerbang lulus dan persetujuan pemilik
 
