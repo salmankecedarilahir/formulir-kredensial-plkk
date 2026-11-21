@@ -6,7 +6,7 @@ from unittest import skipUnless
 
 from django.contrib.auth.models import Permission
 from django.core.management import call_command
-from django.db import close_old_connections, connection
+from django.db import connection
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -93,12 +93,11 @@ class RetensiConcurrencyTests(TransactionTestCase):
         barrier = Barrier(2)
 
         def ambil():
-            close_old_connections()
             try:
                 barrier.wait(timeout=10)
                 return _klaim(user.pk)
             finally:
-                close_old_connections()
+                connection.close()
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             hasil = list(pool.map(lambda _: ambil(), range(2)))

@@ -8,7 +8,7 @@ from threading import Barrier
 from unittest import skipUnless
 from unittest.mock import patch
 
-from django.db import close_old_connections, connection
+from django.db import connection
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
@@ -76,7 +76,7 @@ class KuotaPostgresTests(TransactionTestCase):
                 self.assertIsNone(kuota.hitung_request(a.pk, job))
                 return kuota.reservasi_byte(a.pk, job, 7)
             finally:
-                close_old_connections()
+                connection.close()
 
         with patch.object(kuota, "BYTE_AKUN", 7), ThreadPoolExecutor(max_workers=2) as pool:
             result = list(pool.map(worker, jobs))
