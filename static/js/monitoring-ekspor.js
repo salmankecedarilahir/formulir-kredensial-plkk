@@ -50,7 +50,8 @@
   class Kegagalan extends Error {
     constructor(code, retry = false, stop = false) { super(code); this.retry = retry; this.stop = stop; }
   }
-  async function requestBytes(path, {size, limit, body, type = "application/json", timeout = 50000}) {
+  const quotaCodes = new Set(["KUOTA_REQUEST_AKUN", "KUOTA_BYTE_AKUN", "KUOTA_REQUEST_INVENTARIS", "KUOTA_BYTE_INVENTARIS"]);
+  async function requestBytes(path, {size, limit, body, type = "application/json", timeout = 50000, framed = false}) {
     const url = new URL(path, location.href);
     if (url.origin !== location.origin) throw new Kegagalan("URL_TIDAK_SAH", false, true);
     let response;
@@ -66,6 +67,14 @@
       throw new Kegagalan("SESI_ATAU_IZIN", false, true);
     }
     if (!response.ok) {
+      if (response.status === 429 && response.headers.has("Retry-After")) {
+        const info = await response.json().catch(() => ({}));
+        if (quotaCodes.has(info.galat)) {
+          const error = new Kegagalan(info.galat);
+          error.tersediaSetelah = info.tersedia_setelah;
+          throw error;
+        }
+      }
       await response.body?.cancel();
       throw new Kegagalan(`HTTP_${response.status}`, response.status >= 500 || response.status === 429);
     }
@@ -85,7 +94,8 @@
         offset += value.length;
       }
       if (size != null && offset !== size) throw new Kegagalan("STREAM_TERPOTONG", true);
-      return buffer.subarray(0, offset);
+      const bytes = buffer.subarray(0, offset);
+      return framed ? {bytes, panjang: response.headers.get("X-Ekspor-Jawaban-Bytes")} : bytes;
     } catch (e) {
       if (e instanceof Kegagalan) throw e;
       throw new Kegagalan(e.name === "TimeoutError" ? "TIMEOUT" : "STREAM_TERPUTUS", true);
@@ -184,23 +194,51 @@
         const item = {...record, hasil: "GAGAL"};
         try {
           if (m.galat) throw new Kegagalan(m.galat);
-          const raw = await retry(() => requestBytes(url, {limit: 512 * 1024}));
-          const answer = JSON.parse(decoder.decode(raw));
-          if (id(answer.pengajuan) !== id(m)) throw new Kegagalan("ANGGOTA_TIDAK_COCOK", false, true);
-          const reportHtml = encoder.encode(html(decoder.decode(raw)));
-          // 4 MiB reserved per member, including offline HTML and JSON.
-          if (reportHtml.length + raw.length > 4 * 1024 * 1024) throw new Kegagalan("BATAS_RINGKASAN");
-          archive.add(`${path}/Jawaban.json`, raw);
+          const frame = await retry(() => requestBytes(url, {limit: 1536 * 1024 + 64, framed: true}));
+          const raw = frame.bytes;
+          const marker = encoder.encode(',\"riwayat_snapshot_pdf\":');
+          if (!/^[1-9][0-9]*$/.test(frame.panjang || "")) throw new Kegagalan("RIWAYAT_SNAPSHOT_TIDAK_VALID");
+          const batas = Number(frame.panjang);
+          if (!Number.isSafeInteger(batas) || batas > 512 * 1024 || batas + marker.length >= raw.length ||
+              raw[0] !== 123 || raw[raw.length - 1] !== 125 ||
+              !marker.every((byte, i) => raw[batas + i] === byte)) throw new Kegagalan("RIWAYAT_SNAPSHOT_TIDAK_VALID");
+          let jawab, riwayat, answer, history;
+          try {
+            jawab = decoder.decode(raw.subarray(0, batas)) + "}";
+            riwayat = decoder.decode(raw.subarray(batas + marker.length, raw.length - 1));
+            answer = JSON.parse(jawab);
+            history = JSON.parse(riwayat);
+          } catch (_) { throw new Kegagalan("RIWAYAT_SNAPSHOT_TIDAK_VALID"); }
+          if (!answer || typeof answer !== "object" || !answer.pengajuan || id(answer.pengajuan) !== id(m)) throw new Kegagalan("ANGGOTA_TIDAK_COCOK", false, true);
+          if (!history || !["TERSEDIA", "TIDAK_TERSEDIA", "PARSIAL"].includes(history.status) || !Array.isArray(history.versi)) throw new Kegagalan("RIWAYAT_SNAPSHOT_TIDAK_VALID");
+          const jawabBytes = encoder.encode(jawab);
+          const reportHtml = encoder.encode(html(jawab));
+          const snapshotBytes = history.versi.length ? encoder.encode(riwayat) : null;
+          if (reportHtml.length + jawabBytes.length + (snapshotBytes?.length || 0) > 5 * 1024 * 1024) {
+            throw new Kegagalan("BATAS_RINGKASAN");
+          }
+          archive.add(`${path}/Jawaban.json`, jawabBytes);
           archive.add(`${path}/Ringkasan.html`, reportHtml);
-          Object.assign(item, {hasil: "OK", sha256_jawaban: await hash(raw), sha256_ringkasan: await hash(reportHtml),
+          const snap = {status: history.status, jumlah_versi: history.versi.length};
+          if (snapshotBytes) {
+            snap.path = `${path}/Snapshot-PDF.json`;
+            archive.add(snap.path, snapshotBytes);
+            snap.sha256 = await hash(snapshotBytes);
+          }
+          const parsial = history.status === "PARSIAL";
+          Object.assign(item, {hasil: parsial ? "PARSIAL" : "OK", sha256_jawaban: await hash(jawabBytes),
+            sha256_ringkasan: await hash(reportHtml), snapshot_pdf: snap,
             dibaca_pada: answer.dibaca_pada, status_dibaca: answer.pengajuan.status, berubah: answer.berubah_sejak_inventaris});
-          summary.jawaban_gagal--;
+          if (parsial) item.galat = "RIWAYAT_SNAPSHOT_PARSIAL";
+          else summary.jawaban_gagal--;
         } catch (e) {
           if (e.stop || !(e instanceof Kegagalan) || ["BATAS_ZIP", "PATH_ZIP_TIDAK_VALID"].includes(e.message)) throw e;
           item.galat = e.message;
         }
         members.push(item);
       }
+      let kuotaRequestHabis;
+      let kuotaDitolak;
       for (const f of data.lampiran) {
         const ext = ["pdf", "jpg", "png", "xlsx"].includes(f.ext) ? f.ext : "bin";
         const prefix = f.jenis === "formulir" ? "Formulir" : f.jenis === "ttd" ? "Bertanda-Tangan" : "Dokumen";
@@ -210,6 +248,7 @@
           nama_asli: f.nama, byte_sumber: f.byte, sha256_sumber: f.sha256 || null, hasil: "GAGAL"};
         try {
           if (f.galat || !Number.isSafeInteger(f.byte) || f.byte < 1 || f.byte > maxFile) throw new Kegagalan(f.galat || "BATAS_FILE");
+          if (kuotaRequestHabis) throw kuotaRequestHabis;
           const raw = await retry(() => requestBytes(f.url, {size: f.byte, type: "application/octet-stream"}));
           const digest = await hash(raw);
           if (f.sha256 && digest !== f.sha256) throw new Kegagalan("HASH_TIDAK_COCOK");
@@ -220,6 +259,11 @@
         } catch (e) {
           if (e.stop || !(e instanceof Kegagalan) || ["BATAS_ZIP", "PATH_ZIP_TIDAK_VALID"].includes(e.message)) throw e;
           doc.galat = e.message;
+          if (quotaCodes.has(e.message)) {
+            kuotaDitolak = e;
+            if (e.message.startsWith("KUOTA_REQUEST_")) kuotaRequestHabis = e;
+            doc.kuota_tersedia_setelah = e.tersediaSetelah;
+          }
         }
         docs.push(doc);
         message.textContent = `Bagian ${part.nomor}: ${docs.length}/${data.lampiran.length} lampiran diperiksa.`;
@@ -249,7 +293,9 @@
       save.textContent = `Simpan ZIP bagian ${part.nomor}${summary.hasil === "PARSIAL" ? " (PARSIAL)" : ""}`;
       save.hidden = false;
       label.textContent = ` ${summary.hasil}: ${summary.jawaban_gagal} jawaban dan ${summary.file_gagal} file gagal.`;
-      message.textContent = statusSummary();
+      message.textContent = statusSummary() + (kuotaDitolak ? (kuotaDitolak.message.endsWith("_INVENTARIS")
+        ? " Kuota inventaris tercapai. Buat inventaris baru jika kuota akun masih tersedia."
+        : ` Kuota akun tercapai; coba lagi setelah ${new Date(kuotaDitolak.tersediaSetelah).toLocaleString("id-ID")}.`) : "");
     } catch (e) {
       const failed = {hasil: "GAGAL", jawaban_gagal: part.jumlah, file_gagal: part.jumlah_file, waktu_ekspor: occurred,
         galat: e instanceof Kegagalan ? e.message : "PEMBUATAN_PAKET_GAGAL"};

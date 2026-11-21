@@ -194,20 +194,29 @@ class BrowserEksporTests(DataMonitoring, StaticLiveServerTestCase):
         self.rs_1.nama_faskes = "  =uji"
         self.rs_1.save(update_fields=["nama_faskes"])
         obj = self.rs(self.rs_1)
-        IdentitasPLKK.objects.create(kredensial=obj, alamat="<script>uji</script>")
+        IdentitasPLKK.objects.create(kredensial=obj, alamat='<script>uji</script> ,"riwayat_snapshot_pdf": \u4f60\u597d')
         berhasil = self.dok(obj, size=128, fault="sementara")
         self.dok(obj, size=256, fault="hilang")
         self.dok(obj, size=512)
         lambat = self.dok(obj, size=1024, fault="lambat")
         pdf = ExportPDF.objects.create(kredensial=obj, versi=1, nilai_a=1, nilai_b=1, nilai_c=1, nilai_berbobot_a=4,
                                        nilai_berbobot_b=3, nilai_berbobot_c=2, total_nilai_akhir=9, persentase_exact="1/2",
-                                       persentase_tampil="50%", kategori="C", snapshot={}, nama_file="formulir.pdf",
+                                       persentase_tampil="50%", kategori="C", nama_file="formulir.pdf",
+                                       snapshot={"versi_snapshot": 1, "tanggal_acuan": "2026-11-20",
+                                                 "kredensial": {"id": obj.pk},
+                                                 "nilai": {"total": 9007199254740993},
+                                                 "identitas_plkk": {"alamat": "Alamat historis", "email": "",
+                                                                    "storage_key": "generated_pdf/internal.pdf"}},
                                        jumlah_halaman=1, **self.record(1024, None, "generated_pdf"))
         PDFBertandaTangan.objects.create(export=pdf, revisi=1, nama_file_asli="ttd.pdf", jumlah_halaman=1,
                                         jumlah_halaman_sesuai=True, **self.record(1024, None, "signed_pdf"))
+        lama_kosong = ExportPDF.objects.create(kredensial=obj, versi=2, nilai_a=1, nilai_b=1, nilai_c=1, nilai_berbobot_a=4,
+                                               nilai_berbobot_b=3, nilai_berbobot_c=2, total_nilai_akhir=9, persentase_exact="1/2",
+                                               persentase_tampil="50%", kategori="C", nama_file="versi-lain.pdf", snapshot={},
+                                               jumlah_halaman=1, **self.record(1024, None, "generated_pdf"))
         self.open_browser(deadline_uji=True)
         inv = self.begin(one=obj)
-        self.assertEqual((inv["jumlah"], inv["jumlah_file"]), (1, 6))
+        self.assertEqual((inv["jumlah"], inv["jumlah_file"]), (1, 7))
         self.build(1)
         filename, path = self.save_zip()
         self.assertIn("PARSIAL", filename)
@@ -216,7 +225,7 @@ class BrowserEksporTests(DataMonitoring, StaticLiveServerTestCase):
             self.assertEqual(len({n.lower() for n in z.namelist()}), len(z.namelist()))
             self.assertTrue(all(".." not in PurePosixPath(n).parts and "\\" not in n and not n.startswith("/") for n in z.namelist()))
             manifest = json.loads(z.read("MANIFEST.json"))
-            self.assertEqual((manifest["jumlah_file"], manifest["file_gagal"]), (6, 2))
+            self.assertEqual((manifest["jumlah_file"], manifest["file_gagal"]), (7, 2))
             self.assertEqual(next(f["galat"] for f in manifest["dokumen"] if f["jenis"] == "dokumen" and f["id"] == lambat.pk), "TIMEOUT")
             for f in manifest["dokumen"]:
                 if f["hasil"] == "OK":
@@ -226,11 +235,43 @@ class BrowserEksporTests(DataMonitoring, StaticLiveServerTestCase):
             ringkasan = z.read(next(n for n in z.namelist() if n.endswith("Ringkasan.html")))
             self.assertIn(b"&lt;script&gt;uji&lt;/script&gt;", ringkasan)
             jawaban = json.loads(z.read(next(n for n in z.namelist() if n.endswith("Jawaban.json"))))
-            self.assertEqual(jawaban["identitas_plkk"]["alamat"], "<script>uji</script>")
+            self.assertEqual(jawaban["identitas_plkk"]["alamat"], '<script>uji</script> ,"riwayat_snapshot_pdf": \u4f60\u597d')
             self.assertEqual(jawaban["scoring"]["versi_pdf"][0]["total_nilai_akhir"], 9)
+            entry = manifest["pengajuan"][0]["snapshot_pdf"]
+            raw_history = z.read(entry["path"])
+            self.assertEqual(hashlib.sha256(raw_history).hexdigest(), entry["sha256"])
+            history, kosong = json.loads(raw_history)["versi"]
+            self.assertEqual((kosong["pdf_id"], kosong["status"]), (lama_kosong.pk, "TIDAK_TERSEDIA"))
+            self.assertEqual(history["pdf_id"], pdf.pk)
+            self.assertEqual(history["snapshot"]["nilai"]["total"], 9007199254740993)
+            self.assertEqual(entry["status"], "PARSIAL")
+            self.assertIs(history["berbeda_dari_jawaban_sekarang"], True)
+            self.assertEqual(history["snapshot"]["identitas_plkk"], {"alamat": "Alamat historis", "email": ""})
+            self.assertNotIn("riwayat_snapshot_pdf", jawaban)
+            self.assertTrue(any(f["jenis"] == "formulir" and f["id"] == history["pdf_id"] for f in manifest["dokumen"]))
             recap = list(csv.DictReader(io.StringIO(z.read("Rekap-Seluruh-Pengajuan.csv").decode("utf-8-sig"))))
             self.assertTrue(recap[0]["nama"].startswith("'"))
         self.assertFalse(self.app_errors)
+
+    def test_json_besar_unicode_array_null_dan_marker_tetap_utuh(self):
+        obj = self.plkb(self.w_a, self.k_a1, "PLKB JSON Sintetis")
+        obj.identitas = {"angka": 9007199254740993, "teks": '\u4f60\u597d ,"riwayat_snapshot_pdf": ',
+                         "array": [None, 9007199254740993, ["\u03bb", None]], "panjang": "x" * 470000}
+        obj.save(update_fields=["identitas"])
+        self.open_browser()
+        self.begin()
+        self.build(1)
+        _, path = self.save_zip()
+        with zipfile.ZipFile(path) as z:
+            self.assertIsNone(z.testzip())
+            name = next(n for n in z.namelist() if n.endswith("Jawaban.json"))
+            raw = z.read(name)
+            answer = json.loads(raw)
+            self.assertEqual(answer["plkb"]["identitas"], obj.identitas)
+            self.assertNotIn("riwayat_snapshot_pdf", answer)
+            self.assertIn(b"9007199254740993", raw)
+            manifest = json.loads(z.read("MANIFEST.json"))
+            self.assertEqual(manifest["pengajuan"][0]["sha256_jawaban"], hashlib.sha256(raw).hexdigest())
 
     def test_bcd_nasional_dibagi_dan_semua_id_berkas_direkonsiliasi(self):
         expected = set()
@@ -265,6 +306,7 @@ class BrowserEksporTests(DataMonitoring, StaticLiveServerTestCase):
                 m = json.loads(z.read("MANIFEST.json"))
                 self.assertIsNone(z.testzip())
                 seen.extend((row["sumber"], row["id"]) for row in m["pengajuan"])
+                self.assertTrue(all(row["snapshot_pdf"]["status"] == "TIDAK_TERSEDIA" for row in m["pengajuan"]))
                 for f in m["dokumen"]:
                     self.assertNotIn(f["id"], files)
                     files.add(f["id"])

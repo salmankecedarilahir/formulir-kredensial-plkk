@@ -561,7 +561,7 @@ berguna selama `/admin/` tidak dipasang (disimpan untuk kemungkinan pemasangan u
 
 ## 8a. Download Semua Pengajuan (Monitoring)
 
-Untuk uji lokal, terapkan migrasi `monitoring.0003_ekspor_nasional` pada database sintetis, set
+Untuk uji lokal, terapkan migrasi monitoring sampai `0005_kuota_ekspor` pada database sintetis, set
 `MONITORING_EKSPOR_AKTIF=True`, dan berikan `monitoring.ekspor_nasional` secara eksplisit kepada akun uji yang
 sudah memiliki `monitoring.akses_monitoring`. Tidak ada pemberian otomatis. Soft-deleted memerlukan
 izin `monitoring.kelola_draft` dan pilihan eksplisit.
@@ -576,15 +576,16 @@ invalid. Lease database menolak pembuatan inventaris atau stream bersamaan oleh 
 diizinkan. Kedaluwarsa secara otomatis menutup akses,
 tetapi tidak otomatis menghapus metadata database. Operator harus menjadwalkan `python manage.py bersihkan_inventaris_ekspor`
 setidaknya sekali sehari dari lingkungan privat yang disetujui: perintah ini menghapus hanya inventaris kedaluwarsa
-beserta bagian-bagiannya. Tidak ada salinan ZIP atau file lampiran di database. Inventaris dapat memuat nama faskes
+beserta bagian dan kuota inventarisnya. Kuota akun tetap berlaku sampai reset. Tidak ada salinan ZIP atau file lampiran di database. Inventaris dapat memuat nama faskes
 dan nama file sehingga harus diperlakukan sebagai data sensitif. Audit dipertahankan tanpa penghapusan otomatis;
 retensi jangka panjang/arsip dan persetujuan penghapusannya harus ditetapkan pemilik sebelum aktivasi. Jangan
 membersihkan tabel pengajuan, dokumen, atau audit melalui perintah ini.
 
-ZIP maksimal 32 MiB; per bagian maksimum 40 lampiran, dengan anggaran isi 28 MiB dan cadangan 4 MiB per jawaban.
+ZIP maksimal 32 MiB; per bagian maksimum 40 lampiran, dengan anggaran isi 28 MiB dan cadangan 5 MiB per jawaban.
 Lampiran di atas 24 MiB dan jawaban di atas 512 KiB dilaporkan gagal secara eksplisit. Inventaris dibatasi 2.000
 pengajuan, 12.000 lampiran dan 1.500 bagian; jika melebihi batas, pecah cakupan menurut Kanwil/cabang/periode.
-File asli yang telah diganti serta riwayat PDF resmi/bertanda tangan ikut bila opsi lampiran aktif.
+File asli yang telah diganti serta riwayat PDF resmi/bertanda tangan ikut bila opsi lampiran aktif. Jawaban terkini disimpan dalam Jawaban.json; riwayat snapshot PDF RS V1 dan Pratama dalam Snapshot-PDF.json (maksimum 1 MiB per pengajuan). Manifest memuat hash dan status PARSIAL bila versi hilang, dikecualikan atau gagal.
+Kuota lampiran per inventaris adalah 18.000 request dan 1.024 MiB; per akun lintas inventaris 24.000 request dan 1.536 MiB per jendela tetap dua jam. Retry dan kegagalan dihitung. Seluruh ukuran file direservasi sebelum streaming tanpa refund, sehingga angka kuota bukan byte yang diterima browser.
 
 Tes browser opt-in: dengan `playwright`, Chromium, dan `psutil` terpasang pada lingkungan pengujian, set
 `PLKK_UJI_BROWSER=1` dan jalankan `python manage.py test apps.monitoring.tests.test_ekspor_browser`. Tes memakai

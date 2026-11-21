@@ -173,3 +173,22 @@ class LogEksporMonitoring(models.Model):
 
     class Meta:
         default_permissions = ()
+
+
+class KuotaAkunEkspor(models.Model):
+    akun = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True, related_name="+")
+    hingga = models.DateTimeField(default=timezone.now)
+    request = models.PositiveIntegerField(default=0)
+    byte = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        default_permissions = ()
+
+
+class KuotaInventarisEkspor(models.Model):
+    ekspor = models.OneToOneField(EksporMonitoring, on_delete=models.CASCADE, primary_key=True, related_name="+")
+    request = models.PositiveIntegerField(default=0)
+    byte = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        default_permissions = ()

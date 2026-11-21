@@ -5,6 +5,7 @@ from contextlib import ExitStack
 from datetime import timedelta
 from functools import wraps
 from importlib import import_module
+from math import ceil
 from time import monotonic
 from types import SimpleNamespace
 from urllib.parse import urlencode
@@ -26,7 +27,7 @@ from django.views.decorators.http import require_POST, require_safe
 
 from apps.documents.streaming import TIMEOUT, buka_stream, cek_stream
 
-from . import batas_global, draft, ekspor_data
+from . import batas_global, draft, ekspor_data, kuota_ekspor
 from .akses import halaman_monitoring, monitoring_wajib, punya_izin, sesi_kedaluwarsa
 from .forms import FormFilter
 from .models import BagianEksporMonitoring, EksporMonitoring, LogEksporMonitoring, SlotEksporMonitoring
@@ -92,6 +93,17 @@ def ekspor_wajib(view):
 
 def galat(kode, status, **extra):
     return JsonResponse({"galat": kode, **extra}, status=status)
+
+
+def _galat_kuota(ditolak):
+    if ditolak.hingga is None:
+        return galat(ditolak.kode, 404)
+    pesan = ("Kuota lampiran inventaris ini habis. Buat inventaris baru jika kuota akun masih tersedia."
+             if ditolak.kode.endswith("_INVENTARIS") else
+             "Kuota lampiran akun habis. Coba lagi setelah waktu reset; inventaris baru tidak mereset kuota akun.")
+    response = galat(ditolak.kode, 429, pesan=pesan, tersedia_setelah=ditolak.hingga.isoformat())
+    response["Retry-After"] = str(max(1, ceil((ditolak.hingga - timezone.now()).total_seconds())))
+    return response
 
 
 def _sesi(key):
@@ -279,7 +291,11 @@ def _file(request, job, part, pos):
                 _lepas(actor, claim)
 
     try:
-        catat(actor, "BERKAS", "DIMINTA", job=job, **rincian)
+        ditolak = kuota_ekspor.reservasi_byte(actor, job, f["byte"])
+        if ditolak:
+            done(ditolak.kode)
+            return _galat_kuota(ditolak)
+        catat(actor, "BERKAS", "DIMINTA", job=job, byte_direservasi=f["byte"], **rincian)
         chunks = stack.enter_context(buka_stream(obj.file, f["byte"]))
     except (FileNotFoundError, OSError, SuspiciousFileOperation) as exc:
         stack.close()
@@ -305,6 +321,10 @@ def _file(request, job, part, pos):
 @require_safe
 def data(request):
     job = _job(request, request.GET.get("job"))
+    if "file" in request.GET and request.method == "GET":
+        ditolak = kuota_ekspor.hitung_request(request.user.pk, job)
+        if ditolak:
+            return _galat_kuota(ditolak)
     part_no = _nomor(request.GET.get("bagian"), ekspor_data.MAX_BAGIAN)
     part = job.bagian.filter(nomor=part_no).first() if job and part_no else None
     if part is None:
@@ -316,12 +336,17 @@ def data(request):
     if "anggota" in request.GET:
         pos = _nomor(request.GET.get("anggota"), len(members))
         try:
-            payload = ekspor_data.jawaban(job, members[pos - 1]) if pos else None
+            hasil = ekspor_data.jawaban(job, members[pos - 1], dengan_panjang=True) if pos else None
         except ekspor_data.BatasEkspor:
             catat(request.user.pk, "JAWABAN", "BATAS", job=job, bagian=part_no, urutan=pos)
             return galat("BATAS_JAWABAN", 422)
-        catat(request.user.pk, "JAWABAN", "TERSEDIA" if payload else "TIDAK_TERSEDIA", job=job, bagian=part_no, urutan=pos)
-        return HttpResponse(payload, content_type="application/json") if payload else galat("JAWABAN_TIDAK_TERSEDIA", 404)
+        catat(request.user.pk, "JAWABAN", "TERSEDIA" if hasil else "TIDAK_TERSEDIA", job=job, bagian=part_no, urutan=pos)
+        if not hasil:
+            return galat("JAWABAN_TIDAK_TERSEDIA", 404)
+        payload, panjang = hasil
+        response = HttpResponse(payload, content_type="application/json")
+        response["X-Ekspor-Jawaban-Bytes"] = str(panjang)
+        return response
     tersedia = ekspor_data.anggota_bagian_tersedia(job, [*members, *(f["anggota"] for f in files)])
 
     def terbuka(m):

@@ -73,6 +73,11 @@ class DokumenAkhirPratamaTests(TestCase):
         self.assertEqual(export.nama_file, "Formulir_Kredensial_Pratama_SINT-KLN_2027_v1.pdf")
         self.assertEqual(export.snapshot["jenis_formulir"], "PRATAMA")
         self.assertEqual(export.snapshot["identitas"]["kepala_kantor"], "Kepala Sintetis")
+        from apps.monitoring.ekspor_snapshot import _satu
+
+        projected = _satu(export.snapshot, {"pratama": {"identitas": self.k.pratama.identitas, "jawaban": self.k.pratama.jawaban}})
+        self.assertEqual(projected["snapshot"], export.snapshot)
+        self.assertIs(projected["berbeda_dari_jawaban_sekarang"], False)
         self.assertEqual(export.template_sha256, katalog.SUMBER["workbook_sha256"])
         self.assertEqual(self.status(), StatusKredensial.WAITING_SIGNED_DOCUMENT)
         self.assertContains(self.client.get(reverse("kredensial:dashboard")), "Menunggu PDF bertanda tangan")

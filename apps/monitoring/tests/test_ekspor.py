@@ -212,3 +212,28 @@ class EksporTests(DataMonitoring, TestCase):
             list(cek_stream([b"a"], 1, "", lambda: True, 0))
         with self.assertRaisesRegex(GalatStream, "Integritas"):
             list(cek_stream([b"a"], 1, "0" * 64, lambda: True, float("inf")))
+
+    def test_kuota_akun_melintasi_inventaris_dan_byte_tidak_dikembalikan_saat_batal(self):
+        def url_baru():
+            job = self.mulai(sumber="KREDENSIAL", objek_id=self.satu.pk).json()
+            return self.client.get(job["bagian"][0]["url"]).json()["lampiran"][0]["url"]
+
+        with patch("apps.monitoring.kuota_ekspor.BYTE_AKUN", len(self.byte)):
+            first = self.client.get(url_baru())
+            self.assertTrue(first.streaming)
+            first.close()
+            second = self.client.get(url_baru())
+            self.assertEqual(second.status_code, 429)
+            self.assertEqual(second.json()["galat"], "KUOTA_BYTE_AKUN")
+            self.assertGreater(int(second["Retry-After"]), 0)
+
+    def test_kuota_inventaris_menghitung_retry_dan_file_hilang(self):
+        job = self.mulai(sumber="KREDENSIAL", objek_id=self.satu.pk).json()
+        url = self.client.get(job["bagian"][0]["url"]).json()["lampiran"][0]["url"]
+        self.file.unlink()
+        with patch("apps.monitoring.kuota_ekspor.REQUEST_INVENTARIS", 2):
+            self.assertEqual(self.client.get(url).status_code, 404)
+            self.assertEqual(self.client.get(url).status_code, 404)
+            blocked = self.client.get(url)
+            self.assertEqual(blocked.status_code, 429)
+            self.assertEqual(blocked.json()["galat"], "KUOTA_REQUEST_INVENTARIS")

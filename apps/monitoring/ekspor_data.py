@@ -15,7 +15,7 @@ from apps.documents.models import Dokumen, EKSTENSI_TIPE_FILE, VerifikasiDokumen
 from apps.export_pdf.models import ExportPDF, PDFBertandaTangan
 from apps.sdm.models import DokterTerverifikasi
 
-from . import queries
+from . import ekspor_snapshot, queries
 from .models import BagianEksporMonitoring
 
 MIB = 1024 * 1024
@@ -27,7 +27,7 @@ MAX_FILE_BAGIAN = 40
 MAX_ANGGOTA = 2_000
 MAX_FILE_JOB = 12_000
 MAX_BAGIAN = 1_500
-RESERVASI_JAWABAN = 4 * MIB
+RESERVASI_JAWABAN = 5 * MIB  # 512 KiB current + up to 3 MiB escaped HTML + 1 MiB history + overhead
 
 # kind, model, relation to member, display-name field
 BERKAS = {
@@ -283,7 +283,7 @@ def _banyak(qs):
     return rows
 
 
-def jawaban(job, m):
+def jawaban(job, m, *, dengan_panjang=False):
     with pandangan_baca():
         qs = pengajuan_tersedia(job, m)
         is_plkb = m["sumber"] == "PLKB"
@@ -294,6 +294,7 @@ def jawaban(job, m):
             (getattr(obj, b).updated_at for b in BAGIAN_FORM if hasattr(obj, b)), default=obj.updated_at))
         out = {"pengajuan": rekam, "dibaca_pada": timezone.now().isoformat(),
                "berubah_sejak_inventaris": any(m[key] != value for key, value in rekam.items())}
+        riwayat = {"status": "TIDAK_TERSEDIA", "versi": []}
         if is_plkb:
             out.update(plkb={"identitas": obj.identitas, "jawaban": obj.jawaban, "versi_katalog": obj.versi_katalog,
                              "selesai": obj.selesai, "revisi": obj.revisi},
@@ -315,7 +316,11 @@ def jawaban(job, m):
                 for section in (out["dokumen"], out["verifikasi_dokumen"], out["rekap_sip"], out["kandidat_dokter"],
                                 out["verifikasi_daftar_dokter"], out["dokter_terverifikasi"], nilai, out["pdf_bertanda_tangan"])
                 for row in section)
-    data = json.dumps(out, cls=DjangoJSONEncoder, ensure_ascii=False, separators=(",", ":")).encode()
-    if len(data) > MAX_JAWABAN:
-        raise BatasEkspor("Batas byte satu formulir terlampaui.")
-    return data
+        data = json.dumps(out, cls=DjangoJSONEncoder, ensure_ascii=False, separators=(",", ":")).encode()
+        if len(data) > MAX_JAWABAN:
+            raise BatasEkspor("Batas byte satu formulir terlampaui.")
+        if not is_plkb and nilai:
+            riwayat = ekspor_snapshot.riwayat(obj.export_pdf, nilai, out)
+    payload = data[:-1] + b',"riwayat_snapshot_pdf":' + json.dumps(
+        riwayat, cls=DjangoJSONEncoder, ensure_ascii=False, separators=(",", ":")).encode() + b"}"
+    return (payload, len(data) - 1) if dengan_panjang else payload
