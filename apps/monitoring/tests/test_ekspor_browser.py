@@ -184,8 +184,9 @@ class BrowserEksporTests(DataMonitoring, StaticLiveServerTestCase):
         self.dok(draft, size=20 * MIB)
         self.dok(draft, size=20 * MIB)
         self.dok(draft, fault="hilang")
+        # Simulate an imported file whose old type marker falls back to PDF.
         Dokumen.objects.create(kredensial=draft, jenis="SIP", nama_file_asli="Dokumen Sintetis Office",
-                               tipe_file="DOCX", **self.record(512, None, ext="docx"))
+                               tipe_file="PDF", **self.record(512, None, ext="docx"))
         self.enterContext(self.settings(PLKK_MAINTENANCE_MODE=True))
         self.open_browser()
         self.page.evaluate("window.showDirectoryPicker = undefined")
