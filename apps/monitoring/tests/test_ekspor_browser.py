@@ -206,7 +206,9 @@ class BrowserEksporTests(DataMonitoring, StaticLiveServerTestCase):
             with zipfile.ZipFile(download.path()) as archive:
                 self.assertIsNone(archive.testzip())
                 names.extend(archive.namelist())
-                manifest = json.loads(archive.read("MANIFEST.json"))
+                metadata = f"DOWNLOAD-SEMUA-FORMULIR-PLKK/RINGKASAN-BAGIAN-{number:03d}"
+                manifest = json.loads(archive.read(f"{metadata}/MANIFEST.json"))
+                self.assertIn(manifest["hasil"], archive.read(f"{metadata}/RINGKASAN.txt").decode())
                 partial.append(manifest["hasil"])
                 for p in archive.namelist():
                     if "/FORMULIR-ISIAN-" in p:
@@ -219,6 +221,7 @@ class BrowserEksporTests(DataMonitoring, StaticLiveServerTestCase):
                         self.assertEqual(hashlib.sha256(raw).hexdigest(), digest(len(raw)))
                         files.append(len(raw))
         self.assertEqual(self.app_errors, [])
+        self.assertEqual(len(set(names)), len(names))
         self.assertEqual(len([p for p in names if p.count("/") == 2 and p.endswith("/")]), 11)
         self.assertEqual(len(pdfs), 6)
         self.assertTrue(any("Alamat Draft Browser Sintetis" in t for t in pdfs))

@@ -364,12 +364,13 @@
         wilayah_id: part.wilayah_id, filter: job.filter, waktu_inventaris: job.waktu_inventaris, waktu_ekspor: occurred,
         snapshot_atomik_isi: false, jumlah_pengajuan: part.jumlah, jumlah_file: part.jumlah_file,
         ...summary, sha256_csv: await hash(recap), pengajuan: members, dokumen: docs};
+      const reportPath = salinan ? `${root}/RINGKASAN-BAGIAN-${String(part.nomor).padStart(3, "0")}/` : "";
       if (salinan) {
         const gagal = [
           ...members.filter(m => m.hasil !== "OK").map(m => `PDF belum tersedia: ${m.nama} (ID ${m.id}).`),
           ...docs.filter(d => d.hasil !== "OK").map(d => `Lampiran belum tersedia: ${d.nama_asli || `dokumen ${d.id}`} (${d.pengajuan}).`),
         ];
-        archive.add(`${root}/RINGKASAN.txt`, [
+        archive.add(`${reportPath}RINGKASAN.txt`, [
           `Bagian ${part.nomor}/${job.bagian.length} · ${summary.hasil}`,
           "Arsip mencakup semua tanggal. PDF salinan berisi isian yang tersimpan saat masing-masing pengajuan dibaca.",
           `${job.cakupan.dihapus} draft yang dihapus dikecualikan.`,
@@ -379,9 +380,9 @@
           ...gagal,
         ].join("\n"));
       }
-      archive.add("Rekap-Seluruh-Pengajuan.csv", recap);
-      archive.add("MANIFEST.json", json(manifest));
-      archive.add("BACA-SAYA.txt", "DATA SENSITIF. Teks bebas mungkin mengandung rahasia yang pernah diketik pengguna. Simpan pada perangkat yang disetujui.\n" +
+      archive.add(`${reportPath}Rekap-Seluruh-Pengajuan.csv`, recap);
+      archive.add(`${reportPath}MANIFEST.json`, json(manifest));
+      if (!salinan) archive.add("BACA-SAYA.txt", "DATA SENSITIF. Teks bebas mungkin mengandung rahasia yang pernah diketik pengguna. Simpan pada perangkat yang disetujui.\n" +
         `Bagian ${part.nomor}/${job.bagian.length}. Status ${summary.hasil}. Periksa MANIFEST.json dan manifest induk.\n` +
         "Rekap menghitung tiap pengajuan sekali. Bagian lanjutan dapat hanya berisi lampiran; bagian jawaban dicatat di manifest.\n" +
         "Isi dibaca bertahap; bukan snapshot atomik. Nama asli dokumen ada di manifest. Jangan menjalankan lampiran yang tidak dipercaya.\n");
