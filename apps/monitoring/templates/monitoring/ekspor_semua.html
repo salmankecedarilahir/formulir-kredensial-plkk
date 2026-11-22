@@ -1,0 +1,32 @@
+{% extends "monitoring/base_monitoring.html" %}
+{% load static %}
+{% block title %}Download Semua Formulir{% endblock %}
+{% block content %}
+<p><a href="{% url 'monitoring:dashboard' %}">Kembali ke Monitoring Nasional</a></p>
+<h1>Download Semua Formulir</h1>
+<p>Unduh seluruh formulir yang sudah tersimpan, termasuk Draft, Sedang Diisi, Menunggu Tanda Tangan, Siap TTD, dan Selesai, lengkap dengan lampiran aslinya.</p>
+<section class="card" aria-label="Cakupan unduhan">
+  <dl>
+    <dt>Formulir</dt><dd>{{ ringkasan.jumlah }}</dd>
+    <dt>Kanwil</dt><dd>{{ ringkasan.kanwil }}</dd>
+    <dt>Kantor Cabang dengan formulir</dt><dd>{{ ringkasan.kantor }}</dd>
+    <dt>Lampiran dan PDF yang sudah tersimpan</dt><dd>{{ ringkasan.lampiran }}</dd>
+  </dl>
+  <p>Semua tanggal. {{ ringkasan.dihapus }} draft yang dihapus dikecualikan.
+     {{ ringkasan.belum_terpetakan }} pengajuan tanpa cabang valid akan masuk folder pengecualian.</p>
+  <form id="ekspor-form" method="post" action="{% url 'monitoring:ekspor_semua_mulai' %}" data-salinan="true"
+        data-multi="{{ ringkasan.multi|yesno:'true,false' }}" data-lapor="{% url 'monitoring:ekspor_lapor' %}"
+        data-max-zip="{{ max_zip|stringformat:'d' }}" data-max-file="{{ max_file|stringformat:'d' }}">
+    {% csrf_token %}
+    <button class="btn btn--primary" type="submit" disabled>Download Semua Formulir (ZIP)</button>
+  </form>
+</section>
+<noscript><p>Aktifkan JavaScript untuk menyusun ZIP di browser.</p></noscript>
+<section id="ekspor-hasil" class="card" aria-label="Progres unduhan">
+  <p id="ekspor-pesan" role="status">Memerlukan browser modern melalui HTTPS atau localhost.</p>
+  <p><a id="ekspor-simpan" hidden>Simpan ZIP</a></p>
+  <ol id="ekspor-bagian"></ol>
+</section>
+<script defer src="{% static 'js/vendor/fflate/umd/index.js' %}"></script>
+<script defer src="{% static 'js/monitoring-ekspor.js' %}"></script>
+{% endblock %}

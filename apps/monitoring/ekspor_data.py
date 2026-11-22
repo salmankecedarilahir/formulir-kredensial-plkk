@@ -10,11 +10,12 @@ from zoneinfo import ZoneInfo
 
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import connection, transaction
-from django.db.models import F, Q
+from django.db.models import Count, F, Q, Sum
 from django.utils import timezone
 
 from apps.documents.models import Dokumen, EKSTENSI_TIPE_FILE, VerifikasiDokumen
 from apps.export_pdf.models import ExportPDF, PDFBertandaTangan
+from apps.faskes.models import Wilayah
 from apps.sdm.models import DokterTerverifikasi
 
 from . import ekspor_snapshot, queries
@@ -153,7 +154,7 @@ def _inventaris_file(ids):
             count += 1
             if count > MAX_FILE_JOB:
                 raise BatasEkspor("Terlalu banyak dokumen; persempit filter dan ulangi.")
-            ext = EKSTENSI_TIPE_FILE[b["tipe_file"]] if model is Dokumen else "pdf"
+            ext = EKSTENSI_TIPE_FILE.get(b["tipe_file"], "bin") if model is Dokumen else "pdf"
             size = b["ukuran_byte"]
             by_parent[str(b[parent])].append({
                 "jenis": jenis, "id": b["pk"], "nama": b[nama], "ext": ext, "byte": size, "sha256": b["sha256"],
@@ -205,7 +206,37 @@ def inventaris(f, *, dihapus, lampiran, objek, tanpa_draft, tanpa_selesai, tanpa
     return now, members, files, pra_operasional
 
 
-def susun_bagian(job, members, files):
+def ringkasan_semua():
+    """Count the archive's scope without reading answers, opening files, or creating a job."""
+    with pandangan_baca():
+        k, p = queries._dasar()
+        kantor = set()
+        jumlah = belum = 0
+        for qs, plkb in ((k, False), (p, True)):
+            grouped = (_lokasi_query(qs, plkb).order_by().values("m_wid", "m_kid", "m_kwid")
+                       .annotate(jumlah=Count("pk")))
+            for row in grouped:
+                jumlah += row["jumlah"]
+                if row["m_kid"] is None or row["m_kwid"] != row["m_wid"]:
+                    belum += row["jumlah"]
+                else:
+                    kantor.add(row["m_kid"])
+        lampiran = byte = 0
+        for model, parent, _ in BERKAS.values():
+            stats = model.objects.filter(**{f"{parent}__in": k.order_by().values("pk")}).aggregate(
+                jumlah=Count("pk"), byte=Sum("ukuran_byte", filter=Q(ukuran_byte__lte=MAX_FILE), default=0))
+            lampiran += stats["jumlah"]
+            byte += stats["byte"]
+        return {
+            "jumlah": jumlah, "kanwil": Wilayah.objects.pilihan().count(), "kantor": len(kantor),
+            "lampiran": lampiran, "belum_terpetakan": belum,
+            "dihapus": sum(qs.count() for qs in queries._dasar(dihapus=True)),
+            "multi": (jumlah > MAX_ANGGOTA_BAGIAN or lampiran > MAX_FILE_BAGIAN
+                      or jumlah * RESERVASI_JAWABAN + byte > MAX_PAYLOAD),
+        }
+
+
+def susun_bagian(job, members, files, *, semua=False):
     result = []
     part = None
     payload = 0
@@ -220,7 +251,7 @@ def susun_bagian(job, members, files):
         payload = 0
 
     for member in members:
-        wid = member["wilayah_id"]
+        wid = 0 if semua else member["wilayah_id"]
         if (part is None or part.wilayah_id != wid or part.jumlah == MAX_ANGGOTA_BAGIAN
                 or payload + RESERVASI_JAWABAN > MAX_PAYLOAD):
             baru(wid)
@@ -237,6 +268,8 @@ def susun_bagian(job, members, files):
             part.jumlah_file += 1
             part.byte_file += size
             payload += size
+    if semua and not result:
+        baru(0)
     return result
 
 
@@ -303,7 +336,14 @@ def _banyak(qs):
     return rows
 
 
-def jawaban(job, m, *, dengan_panjang=False):
+def _serialisasi_jawaban(out):
+    data = json.dumps(out, cls=DjangoJSONEncoder, ensure_ascii=False, separators=(",", ":")).encode()
+    if len(data) > MAX_JAWABAN:
+        raise BatasEkspor("Batas byte satu formulir terlampaui.")
+    return data
+
+
+def jawaban(job, m, *, dengan_panjang=False, salinan=False):
     with pandangan_baca():
         qs = pengajuan_tersedia(job, m)
         is_plkb = m["sumber"] == "PLKB"
@@ -321,8 +361,13 @@ def jawaban(job, m, *, dengan_panjang=False):
                        scoring={"status": "TIDAK_DISIMPAN", "keterangan": "Nilai PLKB tidak dihitung ulang saat ekspor."})
         else:
             out.update({key: _field(getattr(obj, key, None)) for key in BAGIAN_FORM})
-            out.update(kandidat_dokter=_banyak(obj.kandidat_dokter), rekap_sip=_banyak(obj.rekap_sip),
-                       verifikasi_daftar_dokter=_banyak(obj.verifikasi_daftar_dokter),
+            out.update(kandidat_dokter=_banyak(obj.kandidat_dokter), rekap_sip=_banyak(obj.rekap_sip))
+            if salinan:
+                out["pengajuan"]["jenis_faskes"] = obj.jenis_faskes_snapshot
+                out["dokter_terverifikasi"] = _banyak(DokterTerverifikasi.objects.filter(verifikasi__kredensial=obj))
+                _serialisasi_jawaban(out)
+                return out
+            out.update(verifikasi_daftar_dokter=_banyak(obj.verifikasi_daftar_dokter),
                        dokter_terverifikasi=_banyak(DokterTerverifikasi.objects.filter(verifikasi__kredensial=obj)),
                        dokumen=_banyak(obj.dokumen),
                        verifikasi_dokumen=_banyak(VerifikasiDokumen.objects.filter(dokumen__kredensial=obj)),
@@ -336,9 +381,9 @@ def jawaban(job, m, *, dengan_panjang=False):
                 for section in (out["dokumen"], out["verifikasi_dokumen"], out["rekap_sip"], out["kandidat_dokter"],
                                 out["verifikasi_daftar_dokter"], out["dokter_terverifikasi"], nilai, out["pdf_bertanda_tangan"])
                 for row in section)
-        data = json.dumps(out, cls=DjangoJSONEncoder, ensure_ascii=False, separators=(",", ":")).encode()
-        if len(data) > MAX_JAWABAN:
-            raise BatasEkspor("Batas byte satu formulir terlampaui.")
+        data = _serialisasi_jawaban(out)
+        if salinan:
+            return out
         if not is_plkb and nilai:
             riwayat = ekspor_snapshot.riwayat(obj.export_pdf, nilai, out)
     payload = data[:-1] + b',"riwayat_snapshot_pdf":' + json.dumps(

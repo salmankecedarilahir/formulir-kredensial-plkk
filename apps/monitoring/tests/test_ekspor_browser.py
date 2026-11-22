@@ -25,6 +25,7 @@ from django.urls import reverse
 from apps.documents import streaming
 from apps.documents.models import Dokumen
 from apps.documents.storage import PenyimpananBlobPrivat
+from apps.faskes.models import Wilayah
 from apps.export_pdf.models import ExportPDF, PDFBertandaTangan
 from apps.kredensial.models import IdentitasPLKK, StatusKredensial
 
@@ -162,6 +163,66 @@ class BrowserEksporTests(DataMonitoring, StaticLiveServerTestCase):
     def dok(self, obj, size=256, fault=None):
         return Dokumen.objects.create(kredensial=obj, jenis="SIP", nama_file_asli="..\\../../CON.pdf", tipe_file="PDF",
                                       **self.record(size, fault))
+
+    def test_satu_tombol_salinan_pdf_zip_berbagian_dan_fallback(self):
+        self.user.username = "plkkmonitor"
+        self.user.save(update_fields=["username"])
+        for i in range(9):
+            Wilayah.objects.create(nama=f"Kanwil Uji {i}")
+        from apps.kredensial.models import Kredensial
+        from apps.monitoring.ekspor_data import BATAS_OPERASIONAL
+        from pypdf import PdfReader
+
+        draft = self.rs(self.rs_1)
+        Kredensial.objects.filter(pk=draft.pk).update(created_at=BATAS_OPERASIONAL.replace(month=10))
+        IdentitasPLKK.objects.create(kredensial=draft, alamat="Alamat Draft Browser Sintetis")
+        self.rs(self.rs_1, versi=2, status=StatusKredensial.COMPLETED)
+        self.rs(self.rs_1, versi=3, status=StatusKredensial.WAITING_SIGNED_DOCUMENT)
+        self.pratama(self.klinik)
+        self.faskes_baru(self.baru, status=StatusKredensial.READY_FOR_EXPORT)
+        self.plkb(self.w_a, self.k_b1, "PLKB Browser Uji", revisi=1)
+        self.dok(draft, size=20 * MIB)
+        self.dok(draft, size=20 * MIB)
+        self.dok(draft, fault="hilang")
+        self.enterContext(self.settings(PLKK_MAINTENANCE_MODE=True))
+        self.open_browser()
+        self.page.evaluate("window.showDirectoryPicker = undefined")
+        self.page.get_by_role("link", name="Download Semua Formulir", exact=True).click()
+        with self.page.expect_response(lambda r: "/download-semua-formulir/mulai/" in r.url) as begin:
+            self.page.get_by_role("button", name="Download Semua Formulir (ZIP)").click()
+        job = begin.value.json()
+        self.assertEqual(job["jumlah"], 6)
+        self.assertGreater(len(job["bagian"]), 1)
+        names, pdfs, files, partial = [], [], [], []
+        for part in job["bagian"]:
+            number = part["nomor"]
+            with self.page.expect_download() as event:
+                self.page.get_by_role("link", name=f"Simpan ZIP bagian {number}").click()
+            download = event.value
+            self.assertIn(f"-bagian-{number:03d}", download.suggested_filename)
+            with zipfile.ZipFile(download.path()) as archive:
+                self.assertIsNone(archive.testzip())
+                names.extend(archive.namelist())
+                manifest = json.loads(archive.read("MANIFEST.json"))
+                partial.append(manifest["hasil"])
+                for p in archive.namelist():
+                    if "/FORMULIR-ISIAN-" in p:
+                        r = PdfReader(io.BytesIO(archive.read(p)))
+                        text = "\n".join(page.extract_text() for page in r.pages)
+                        self.assertIn("SALINAN ISIAN — BELUM DIVERIFIKASI", text)
+                        pdfs.append(text)
+                    if "/LAMPIRAN/" in p:
+                        raw = archive.read(p)
+                        self.assertEqual(hashlib.sha256(raw).hexdigest(), digest(len(raw)))
+                        files.append(len(raw))
+        self.assertEqual(self.app_errors, [])
+        self.assertEqual(len([p for p in names if p.count("/") == 2 and p.endswith("/")]), 11)
+        self.assertEqual(len(pdfs), 6)
+        self.assertTrue(any("Alamat Draft Browser Sintetis" in t for t in pdfs))
+        self.assertTrue(any("/PENGECUALIAN-CABANG/" in p for p in names))
+        self.assertEqual(files, [20 * MIB, 20 * MIB])
+        self.assertIn("PARSIAL", partial)
+        self.assertIn("LENGKAP", partial)
 
     def begin(self, *, one=None, region=None, branch=None):
         if self.page is None:

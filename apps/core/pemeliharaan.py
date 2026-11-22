@@ -10,7 +10,7 @@ Saat saklar hidup (diputuskan di SERVER pada setiap request, tidak bergantung pa
   eksplisit `monitoring.akses_monitoring`. Superuser tidak mendapat pengecualian. View Monitoring tetap memeriksa izinnya
   sendiri (sesi idle, izin ekspor, izin kelola draft) seperti biasa.
 - Bahkan untuk akun allowlist, request tulis Monitoring yang mengubah data (Hapus Draft / Pulihkan) ditolak; yang lolos hanya
-  metode aman (GET/HEAD/OPTIONS) dan POST ekspor (`ekspor/mulai/`, `ekspor/lapor/`) yang hanya menulis audit/inventaris ekspor.
+  metode aman (GET/HEAD/OPTIONS) dan POST ekspor (`ekspor/mulai/`, `download-semua-formulir/mulai/`, `ekspor/lapor/`) yang hanya menulis audit/inventaris ekspor.
 - Selain itu SEMUA request (anonim, cookie pemilik cabang/faskes, akun lain, sesi lama, autosave, upload, submit, unduhan
   dokumen, API) dijawab 503 + halaman pemeliharaan (atau JSON untuk klien JSON) TANPA menjalankan view apa pun.
 - Respons pemeliharaan: Cache-Control no-store/private, Vary: Cookie, noindex, Retry-After. Identitas yang ditampilkan hanya
@@ -39,7 +39,7 @@ JALUR_SEHAT = "/sehat/"
 # Sub-jalur Monitoring (relatif terhadap awalan) yang boleh dibuka siapa pun: halaman masuk dan keluar.
 MONITORING_PUBLIK = frozenset({"masuk/", "keluar/"})
 # Sub-jalur Monitoring yang boleh menerima POST dari akun allowlist: ekspor hanya menulis audit/inventaris, bukan pengajuan.
-MONITORING_POST_ALLOWLIST = frozenset({"ekspor/mulai/", "ekspor/lapor/"})
+MONITORING_POST_ALLOWLIST = frozenset({"ekspor/mulai/", "download-semua-formulir/mulai/", "ekspor/lapor/"})
 RETRY_AFTER_DETIK = "3600"
 PESAN_JSON = "Sistem sedang dalam pemeliharaan internal. Akses sementara dibatasi."
 

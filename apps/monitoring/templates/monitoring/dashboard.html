@@ -14,7 +14,10 @@
     <p class="muted">{% if boleh_kelola %}Akun ini dapat menghapus (soft delete) dan memulihkan draft; data lain hanya-baca.{% else %}Hanya-baca.{% endif %} Dihitung langsung dari database pada {{ waktu|date:"d M Y H:i" }} WIB.
       {% if ada_filter %}Angka di bawah mengikuti filter yang dipilih.{% else %}Semua pengajuan, termasuk pengajuan ulang.{% endif %}</p>
   </div>
-  {% if boleh_ekspor %}<a class="btn btn--primary" href="{% url 'monitoring:ekspor' %}">Download Semua Pengajuan</a>{% endif %}
+  {% if boleh_ekspor %}
+    <a class="btn btn--primary" href="{% url 'monitoring:ekspor_semua' %}">Download Semua Formulir</a>
+    <a class="btn btn--ghost" href="{% url 'monitoring:ekspor' %}">Download Semua Pengajuan</a>
+  {% endif %}
 </div>
 
 <section class="stats" aria-label="Ringkasan">
