@@ -216,7 +216,7 @@
     const prefix = f.jenis === "formulir" ? "Formulir" : f.jenis === "ttd" ? "Bertanda-Tangan" : "Dokumen";
     const stem = f.nama.replace(/\.[^.]*$/, "");
     if (salinan) {
-      const extension = f.nama.match(/\.([A-Za-z0-9]{1,12})$/)?.[1] || f.ext || "bin";
+      const extension = f.ext || "bin";
       const location = f.jenis === "dokumen" ? "LAMPIRAN/" : "";
       return `${folder(f.anggota)}/${location}${prefix}-${f.id}-${safe(stem, 20)}.${extension}`;
     }

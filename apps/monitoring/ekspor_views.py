@@ -233,7 +233,7 @@ def _buat_inventaris(request, actor, filters, kwargs, *, semua=False):
             return galat("BATAS_INVENTARIS_AKTIF", 429)
         if semua:
             with ekspor_data.pandangan_baca():
-                now, rows, files, pra = ekspor_data.inventaris(filters, **kwargs)
+                now, rows, files, pra = ekspor_data.inventaris(filters, **kwargs, format_tersimpan=True)
                 cakupan = {
                     "kanwil": list(Wilayah.objects.pilihan().values("id", "nama")),
                     "dihapus": sum(qs.count() for qs in queries._dasar(dihapus=True)),
@@ -342,7 +342,8 @@ def _file(request, job, part, pos):
             done(ditolak.kode)
             return _galat_kuota(ditolak)
         catat(actor, "BERKAS", "DIMINTA", job=job, byte_direservasi=f["byte"], **rincian)
-        chunks = stack.enter_context(buka_stream(obj.file, f["byte"]))
+        format_berkas = {"format_tersimpan": True} if job.filter.get("salinan_pdf") else {}
+        chunks = stack.enter_context(buka_stream(obj.file, f["byte"], **format_berkas))
     except (FileNotFoundError, OSError, SuspiciousFileOperation) as exc:
         stack.close()
         hilang = isinstance(exc, FileNotFoundError)

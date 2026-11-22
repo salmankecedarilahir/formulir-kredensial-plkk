@@ -125,8 +125,8 @@ class BrowserEksporTests(DataMonitoring, StaticLiveServerTestCase):
         self.addCleanup(server.shutdown)
         real_target = streaming._tujuan_blob
 
-        def internal_target(name, token):
-            official = urlparse(real_target(name, token))
+        def internal_target(name, token, **kwargs):
+            official = urlparse(real_target(name, token, **kwargs))
             assert official.netloc == "synthetic.private.blob.vercel-storage.com" and official.query == "cache=0"
             return f"http://127.0.0.1:{server.server_port}{official.path}?{official.query}"
 
@@ -154,9 +154,9 @@ class BrowserEksporTests(DataMonitoring, StaticLiveServerTestCase):
         self.page.get_by_role("button", name="Masuk").click()
         self.page.get_by_role("heading", name="Monitoring Nasional").wait_for()
 
-    def record(self, size, fault, folder="legalitas/sip"):
+    def record(self, size, fault, folder="legalitas/sip", ext="pdf"):
         self.sequence += 1
-        name = f"{folder}/{self.sequence:032x}.pdf"
+        name = f"{folder}/{self.sequence:032x}.{ext}"
         self.blobs[name] = (size, fault)
         return {"file": name, "ukuran_byte": size, "sha256": digest(size)}
 
@@ -184,6 +184,8 @@ class BrowserEksporTests(DataMonitoring, StaticLiveServerTestCase):
         self.dok(draft, size=20 * MIB)
         self.dok(draft, size=20 * MIB)
         self.dok(draft, fault="hilang")
+        Dokumen.objects.create(kredensial=draft, jenis="SIP", nama_file_asli="Dokumen Sintetis Office",
+                               tipe_file="DOCX", **self.record(512, None, ext="docx"))
         self.enterContext(self.settings(PLKK_MAINTENANCE_MODE=True))
         self.open_browser()
         self.page.evaluate("window.showDirectoryPicker = undefined")
@@ -220,7 +222,8 @@ class BrowserEksporTests(DataMonitoring, StaticLiveServerTestCase):
         self.assertEqual(len(pdfs), 6)
         self.assertTrue(any("Alamat Draft Browser Sintetis" in t for t in pdfs))
         self.assertTrue(any("/PENGECUALIAN-CABANG/" in p for p in names))
-        self.assertEqual(files, [20 * MIB, 20 * MIB])
+        self.assertEqual(files, [20 * MIB, 20 * MIB, 512])
+        self.assertTrue(any(p.endswith(".docx") for p in names))
         self.assertIn("PARSIAL", partial)
         self.assertIn("LENGKAP", partial)
 

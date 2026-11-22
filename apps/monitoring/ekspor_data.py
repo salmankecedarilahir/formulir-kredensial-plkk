@@ -14,6 +14,7 @@ from django.db.models import Count, F, Q, Sum
 from django.utils import timezone
 
 from apps.documents.models import Dokumen, EKSTENSI_TIPE_FILE, VerifikasiDokumen
+from apps.documents.streaming import ekstensi_tersimpan
 from apps.export_pdf.models import ExportPDF, PDFBertandaTangan
 from apps.faskes.models import Wilayah
 from apps.sdm.models import DokterTerverifikasi
@@ -142,7 +143,7 @@ def _sidik(file):
     return hashlib.sha256(str(file).encode()).hexdigest()
 
 
-def _inventaris_file(ids):
+def _inventaris_file(ids, *, format_tersimpan=False):
     by_parent = defaultdict(list)
     count = 0
     for jenis, (model, parent, nama) in BERKAS.items():
@@ -155,6 +156,8 @@ def _inventaris_file(ids):
             if count > MAX_FILE_JOB:
                 raise BatasEkspor("Terlalu banyak dokumen; persempit filter dan ulangi.")
             ext = EKSTENSI_TIPE_FILE.get(b["tipe_file"], "bin") if model is Dokumen else "pdf"
+            if format_tersimpan and model is Dokumen:
+                ext = ekstensi_tersimpan(b["file"] or "", ext)
             size = b["ukuran_byte"]
             by_parent[str(b[parent])].append({
                 "jenis": jenis, "id": b["pk"], "nama": b[nama], "ext": ext, "byte": size, "sha256": b["sha256"],
@@ -164,7 +167,8 @@ def _inventaris_file(ids):
     return by_parent
 
 
-def inventaris(f, *, dihapus, lampiran, objek, tanpa_draft, tanpa_selesai, tanpa_ulang, sertakan_pra_operasional=False):
+def inventaris(f, *, dihapus, lampiran, objek, tanpa_draft, tanpa_selesai, tanpa_ulang, sertakan_pra_operasional=False,
+              format_tersimpan=False):
     """Freeze membership, file references and metadata in a short DB snapshot, never reading Blob.
 
     Returns (now, members, files, pra_operasional) where pra_operasional counts the rows matching every other filter
@@ -200,7 +204,7 @@ def inventaris(f, *, dihapus, lampiran, objek, tanpa_draft, tanpa_selesai, tanpa
         terakhir = {}
         for i in range(0, len(ids), 400):
             terakhir.update(queries._terakhir_disimpan(ids[i:i + 400]))
-        files = _inventaris_file(ids) if lampiran else {}
+        files = _inventaris_file(ids, format_tersimpan=format_tersimpan) if lampiran else {}
     members = [_pengajuan(b, terakhir.get(int(b["m_id"])) if b["m_sumber"] == "KREDENSIAL" else None) for b in rows]
     members.sort(key=lambda m: (m["wilayah_id"], m["kantor_id"] or 0, m["sumber"], m["id"]))
     return now, members, files, pra_operasional
