@@ -169,12 +169,16 @@ class BrowserEksporTests(DataMonitoring, StaticLiveServerTestCase):
         self.user.save(update_fields=["username"])
         for i in range(9):
             Wilayah.objects.create(nama=f"Kanwil Uji {i}")
-        from apps.kredensial.models import Kredensial
+        from datetime import timedelta
+
         from apps.monitoring.ekspor_data import BATAS_OPERASIONAL
         from pypdf import PdfReader
 
-        draft = self.rs(self.rs_1)
-        Kredensial.objects.filter(pk=draft.pk).update(created_at=BATAS_OPERASIONAL.replace(month=10))
+        with patch("django.utils.timezone.now", return_value=BATAS_OPERASIONAL - timedelta(minutes=1)):
+            old = self.rs(self.rs_2)
+            old_file = self.dok(old)
+        with patch("django.utils.timezone.now", return_value=BATAS_OPERASIONAL):
+            draft = self.rs(self.rs_1)
         IdentitasPLKK.objects.create(kredensial=draft, alamat="Alamat Draft Browser Sintetis")
         self.rs(self.rs_1, versi=2, status=StatusKredensial.COMPLETED)
         self.rs(self.rs_1, versi=3, status=StatusKredensial.WAITING_SIGNED_DOCUMENT)
@@ -195,6 +199,8 @@ class BrowserEksporTests(DataMonitoring, StaticLiveServerTestCase):
             self.page.get_by_role("button", name="Download Semua Formulir (ZIP)").click()
         job = begin.value.json()
         self.assertEqual(job["jumlah"], 6)
+        self.assertEqual(job["pra_operasional"]["jumlah"], 1)
+        self.assertEqual(job["jumlah_file"], 4)
         self.assertGreater(len(job["bagian"]), 1)
         names, pdfs, files, partial = [], [], [], []
         for part in job["bagian"]:
@@ -208,7 +214,9 @@ class BrowserEksporTests(DataMonitoring, StaticLiveServerTestCase):
                 names.extend(archive.namelist())
                 metadata = f"DOWNLOAD-SEMUA-FORMULIR-PLKK/RINGKASAN-BAGIAN-{number:03d}"
                 manifest = json.loads(archive.read(f"{metadata}/MANIFEST.json"))
-                self.assertIn(manifest["hasil"], archive.read(f"{metadata}/RINGKASAN.txt").decode())
+                summary = archive.read(f"{metadata}/RINGKASAN.txt").decode()
+                self.assertIn(manifest["hasil"], summary)
+                self.assertIn("11 November 2026 pukul 00.00 WIB", summary)
                 partial.append(manifest["hasil"])
                 for p in archive.namelist():
                     if "/FORMULIR-ISIAN-" in p:
@@ -223,7 +231,9 @@ class BrowserEksporTests(DataMonitoring, StaticLiveServerTestCase):
         self.assertEqual(self.app_errors, [])
         self.assertEqual(len(set(names)), len(names))
         self.assertEqual(len([p for p in names if p.count("/") == 2 and p.endswith("/")]), 11)
-        self.assertEqual(len(pdfs), 6)
+        self.assertEqual(len(pdfs), job["jumlah"])
+        self.assertFalse(any(f"-ID-{old.pk}/" in p for p in names))
+        self.assertNotIn(old_file.file.name, self.hits)
         self.assertTrue(any("Alamat Draft Browser Sintetis" in t for t in pdfs))
         self.assertTrue(any("/PENGECUALIAN-CABANG/" in p for p in names))
         self.assertEqual(files, [20 * MIB, 20 * MIB, 512])

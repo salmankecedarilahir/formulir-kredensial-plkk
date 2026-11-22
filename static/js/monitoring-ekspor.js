@@ -372,7 +372,8 @@
         ];
         archive.add(`${reportPath}RINGKASAN.txt`, [
           `Bagian ${part.nomor}/${job.bagian.length} · ${summary.hasil}`,
-          "Arsip mencakup semua tanggal. PDF salinan berisi isian yang tersimpan saat masing-masing pengajuan dibaca.",
+          document.querySelector("#ekspor-periode").textContent.trim(),
+          "PDF salinan berisi isian yang tersimpan saat masing-masing pengajuan dibaca.",
           `${job.cakupan.dihapus} draft yang dihapus dikecualikan.`,
           `${job.cakupan.belum_terpetakan} pengajuan tanpa cabang valid berada di folder pengecualian Kanwil terkait.`,
           `PDF salinan: ${part.jumlah - summary.jawaban_gagal}/${part.jumlah}. File tersimpan: ${part.jumlah_file - summary.file_gagal}/${part.jumlah_file}.`,

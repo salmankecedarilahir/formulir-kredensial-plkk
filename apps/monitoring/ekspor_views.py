@@ -145,6 +145,9 @@ def _job(request, job_id):
         return None
     job = EksporMonitoring.objects.filter(pk=id_, akun_id=request.user.pk, sesi=_sesi(request.session.session_key),
                                          berakhir__gt=timezone.now()).first()
+    if job and job.filter.get("salinan_pdf") and job.filter.get("sertakan_pra_operasional", True):
+        # Retire simple exports started before the cutoff became mandatory.
+        return None
     return job if job and (not job.filter["dihapus"] or draft.boleh_kelola(request.user)) else None
 
 
@@ -206,7 +209,7 @@ def _mulai_dengan_klaim(request, actor, semua):
     if semua:
         return _buat_inventaris(request, actor, queries.Filter(), {
             "dihapus": False, "lampiran": True, "objek": None, "tanpa_draft": False,
-            "tanpa_selesai": False, "tanpa_ulang": False, "sertakan_pra_operasional": True,
+            "tanpa_selesai": False, "tanpa_ulang": False, "sertakan_pra_operasional": False,
         }, semua=True)
     form = FormEkspor(request.POST)
     if not form.is_valid():
@@ -236,7 +239,7 @@ def _buat_inventaris(request, actor, filters, kwargs, *, semua=False):
                 now, rows, files, pra = ekspor_data.inventaris(filters, **kwargs, format_tersimpan=True)
                 cakupan = {
                     "kanwil": list(Wilayah.objects.pilihan().values("id", "nama")),
-                    "dihapus": sum(qs.count() for qs in queries._dasar(dihapus=True)),
+                    "dihapus": sum(ekspor_data.sejak_operasional(qs).count() for qs in queries._dasar(dihapus=True)),
                     "belum_terpetakan": sum(m["kantor_id"] is None for m in rows),
                 }
         else:

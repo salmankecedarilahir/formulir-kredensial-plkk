@@ -4,7 +4,8 @@
   "git": {
     "deploymentEnabled": {
       "feat/formulir-plkb": false,
-      "feat/download-semua-formulir": false
+      "feat/download-semua-formulir": false,
+      "fix/download-semua-formulir-cutoff": false
     }
   },
   "regions": [

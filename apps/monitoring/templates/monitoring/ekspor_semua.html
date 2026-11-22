@@ -7,12 +7,14 @@
 <p>Unduh seluruh formulir yang sudah tersimpan, termasuk Draft, Sedang Diisi, Menunggu Tanda Tangan, Siap TTD, dan Selesai, lengkap dengan lampiran aslinya.</p>
 <section class="card" aria-label="Cakupan unduhan">
   <dl>
+    <dt>Periode</dt><dd>Pengajuan mulai 11 November 2026 (00.00 WIB)</dd>
     <dt>Formulir</dt><dd>{{ ringkasan.jumlah }}</dd>
     <dt>Kanwil</dt><dd>{{ ringkasan.kanwil }}</dd>
     <dt>Kantor Cabang dengan formulir</dt><dd>{{ ringkasan.kantor }}</dd>
     <dt>Lampiran dan PDF yang sudah tersimpan</dt><dd>{{ ringkasan.lampiran }}</dd>
   </dl>
-  <p>Semua tanggal. {{ ringkasan.dihapus }} draft yang dihapus dikecualikan.
+  <p id="ekspor-periode">Download hanya mencakup formulir yang dibuat mulai 11 November 2026 pukul 00.00 WIB. Data pengujian sebelumnya tidak disertakan.</p>
+  <p>{{ ringkasan.dihapus }} draft yang dihapus dikecualikan dalam periode ini.
      {{ ringkasan.belum_terpetakan }} pengajuan tanpa cabang valid akan masuk folder pengecualian.</p>
   <form id="ekspor-form" method="post" action="{% url 'monitoring:ekspor_semua_mulai' %}" data-salinan="true"
         data-multi="{{ ringkasan.multi|yesno:'true,false' }}" data-lapor="{% url 'monitoring:ekspor_lapor' %}"
