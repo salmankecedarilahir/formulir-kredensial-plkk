@@ -14,6 +14,8 @@ from .storage import PenyimpananBlobPrivat, PenyimpananDokumenPrivat
 CHUNK = 64 * 1024
 TIMEOUT = 40  # plus at most one connect/read timeout, below the 60-second function limit
 _KEY = re.compile(r"(?:[a-z0-9_]+/)+[a-f0-9]{32}\.(?:pdf|jpg|jpeg|png|xlsx)", re.ASCII)
+_KEY_FORMAT_TERSIMPAN = re.compile(r"(?:[a-z0-9_]+/)+[a-f0-9]{32}\.[a-zA-Z0-9]{1,12}", re.ASCII)
+
 _TOKEN = re.compile(r"vercel_blob_rw_([a-zA-Z0-9]{1,48})_[a-zA-Z0-9_-]+", re.ASCII)
 
 
@@ -21,22 +23,27 @@ class GalatStream(OSError):
     pass
 
 
-def _tujuan_blob(name, token):
+def ekstensi_tersimpan(name, default):
+    return name.rpartition(".")[2] if _KEY_FORMAT_TERSIMPAN.fullmatch(name) else default
+
+
+def _tujuan_blob(name, token, *, format_tersimpan=False):
     match = _TOKEN.fullmatch(token)
-    if not match or not _KEY.fullmatch(name):
+    key = _KEY_FORMAT_TERSIMPAN if format_tersimpan else _KEY
+    if not match or not key.fullmatch(name):
         raise GalatStream("Konfigurasi atau kunci Blob tidak valid.")
     # Same private delivery endpoint and cache bypass as the pinned Vercel SDK.
     return f"https://{match[1].lower()}.private.blob.vercel-storage.com/{name}?cache=0"
 
 
 @contextmanager
-def buka_stream(file, ukuran):
+def buka_stream(file, ukuran, *, format_tersimpan=False):
     """Yield bounded chunks; no implicit retries, redirects, upstream decompression or unbounded reads."""
     if not file.name:
         raise FileNotFoundError
     if isinstance(file.storage, PenyimpananBlobPrivat):
         token = os.environ.get("BLOB_READ_WRITE_TOKEN", "")
-        url = _tujuan_blob(file.name, token)
+        url = _tujuan_blob(file.name, token, format_tersimpan=format_tersimpan)
         try:
             with requests.Session() as session:
                 session.trust_env = False

@@ -1,5 +1,6 @@
 """Private browser export: a short inventory, bounded JSON and one authenticated stream at a time."""
 
+import hashlib
 import uuid
 from contextlib import ExitStack
 from datetime import timedelta
@@ -26,8 +27,9 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_POST, require_safe
 
 from apps.documents.streaming import TIMEOUT, buka_stream, cek_stream
+from apps.faskes.models import Wilayah
 
-from . import batas_global, draft, ekspor_data, kuota_ekspor
+from . import batas_global, draft, ekspor_data, kuota_ekspor, queries
 from .akses import halaman_monitoring, monitoring_wajib, punya_izin, sesi_kedaluwarsa
 from .forms import FormFilter
 from .models import BagianEksporMonitoring, EksporMonitoring, LogEksporMonitoring, SlotEksporMonitoring
@@ -171,9 +173,20 @@ def halaman(request):
 @halaman_monitoring
 @monitoring_wajib
 @ekspor_wajib
+@require_safe
+def halaman_semua(request):
+    return render(request, "monitoring/ekspor_semua.html", {
+        "ringkasan": ekspor_data.ringkasan_semua(),
+        "max_zip": 32 * ekspor_data.MIB, "max_file": ekspor_data.MAX_FILE,
+    })
+
+
+@halaman_monitoring
+@monitoring_wajib
+@ekspor_wajib
 @require_POST
 @csrf_protect
-def mulai(request):
+def mulai(request, semua=False):
     actor = request.user.pk
     claim = _klaim(actor)
     if claim is None:
@@ -184,12 +197,17 @@ def mulai(request):
                                               waktu__gt=timezone.now() - timedelta(seconds=15)).count() >= 6:
             return galat("TERLALU_BANYAK_INVENTARIS", 429)
         catat(actor, "PERMOHONAN", "DIMINTA")
-        return _mulai_dengan_klaim(request, actor)
+        return _mulai_dengan_klaim(request, actor, semua)
     finally:
         _lepas(actor, claim)
 
 
-def _mulai_dengan_klaim(request, actor):
+def _mulai_dengan_klaim(request, actor, semua):
+    if semua:
+        return _buat_inventaris(request, actor, queries.Filter(), {
+            "dihapus": False, "lampiran": True, "objek": None, "tanpa_draft": False,
+            "tanpa_selesai": False, "tanpa_ulang": False, "sertakan_pra_operasional": True,
+        }, semua=True)
     form = FormEkspor(request.POST)
     if not form.is_valid():
         catat(actor, "INVENTARIS", "FILTER_TIDAK_VALID")
@@ -202,15 +220,31 @@ def _mulai_dengan_klaim(request, actor):
     filters = form.nilai_valid()
     kwargs = {k: d.get(k) for k in ("dihapus", "lampiran", "objek", "tanpa_draft", "tanpa_selesai", "tanpa_ulang",
                                     "sertakan_pra_operasional")}
+    return _buat_inventaris(request, actor, filters, kwargs)
+
+
+def _buat_inventaris(request, actor, filters, kwargs, *, semua=False):
     f = ekspor_data.filter_job(filters, **kwargs)
+    if semua:
+        f["salinan_pdf"] = True
+    cakupan = {}
     try:
         if EksporMonitoring.objects.filter(akun_id=actor, berakhir__gt=timezone.now()).count() >= MAX_INVENTARIS_AKTIF:
             return galat("BATAS_INVENTARIS_AKTIF", 429)
-        now, rows, files, pra = ekspor_data.inventaris(filters, **kwargs)
+        if semua:
+            with ekspor_data.pandangan_baca():
+                now, rows, files, pra = ekspor_data.inventaris(filters, **kwargs, format_tersimpan=True)
+                cakupan = {
+                    "kanwil": list(Wilayah.objects.pilihan().values("id", "nama")),
+                    "dihapus": sum(qs.count() for qs in queries._dasar(dihapus=True)),
+                    "belum_terpetakan": sum(m["kantor_id"] is None for m in rows),
+                }
+        else:
+            now, rows, files, pra = ekspor_data.inventaris(filters, **kwargs)
         job = EksporMonitoring(akun_id=actor, sesi=_sesi(request.session.session_key), filter=f,
                                waktu=now, berakhir=now + TTL, jumlah=len(rows))
-        parts = ekspor_data.susun_bagian(job, rows, files)
-        pra_operasional = {"batas": f["batas_operasional"], "disertakan": bool(d["sertakan_pra_operasional"]), "jumlah": pra}
+        parts = ekspor_data.susun_bagian(job, rows, files, semua=semua)
+        pra_operasional = {"batas": f["batas_operasional"], "disertakan": bool(f["sertakan_pra_operasional"]), "jumlah": pra}
         with transaction.atomic():
             job.save(force_insert=True)
             BagianEksporMonitoring.objects.bulk_create(parts, batch_size=100)
@@ -218,12 +252,14 @@ def _mulai_dengan_klaim(request, actor):
                   file=sum(b.jumlah_file for b in parts), pra_operasional=pra_operasional)
     except ekspor_data.BatasEkspor as exc:
         catat(actor, "INVENTARIS", "BATAS", filter=f)
-        return galat("BATAS_INVENTARIS", 422, pesan=str(exc))
+        return galat("BATAS_INVENTARIS", 422, pesan="Jumlah data melampaui kapasitas satu unduhan." if semua else str(exc))
     return JsonResponse({"id": str(job.pk), "filter": f, "waktu_inventaris": now.isoformat(), "berakhir": job.berakhir.isoformat(),
                          "jumlah": len(rows), "pra_operasional": pra_operasional, "jumlah_file": sum(b.jumlah_file for b in parts),
                          "estimasi_byte_file": sum(b.byte_file for b in parts),
-                         "anggota": [[m[k] for k in ("sumber", "id", "bagian_jawaban", "wilayah_id", "kantor_id", "kategori",
-                                                     "status", "periode", "nomor")] for m in rows],
+                         **({"cakupan": cakupan} if semua else {
+                             "anggota": [[m[k] for k in ("sumber", "id", "bagian_jawaban", "wilayah_id", "kantor_id",
+                                                         "kategori", "status", "periode", "nomor")] for m in rows]
+                         }),
                          "bagian": [{"nomor": b.nomor, "wilayah_id": b.wilayah_id,
                                      "jumlah": b.jumlah, "jumlah_file": b.jumlah_file, "url": _url(job, b)} for b in parts]})
 
@@ -306,7 +342,8 @@ def _file(request, job, part, pos):
             done(ditolak.kode)
             return _galat_kuota(ditolak)
         catat(actor, "BERKAS", "DIMINTA", job=job, byte_direservasi=f["byte"], **rincian)
-        chunks = stack.enter_context(buka_stream(obj.file, f["byte"]))
+        format_berkas = {"format_tersimpan": True} if job.filter.get("salinan_pdf") else {}
+        chunks = stack.enter_context(buka_stream(obj.file, f["byte"], **format_berkas))
     except (FileNotFoundError, OSError, SuspiciousFileOperation) as exc:
         stack.close()
         hilang = isinstance(exc, FileNotFoundError)
@@ -325,13 +362,61 @@ def _file(request, job, part, pos):
     return response
 
 
+def _salinan_pdf(request, job, part, pos):
+    from . import ekspor_pdf
+
+    actor = request.user.pk
+    claim = _klaim(actor)
+    if claim is None:
+        return galat("EKSPOR_SEDANG_BERJALAN", 429)
+    try:
+        global_claim = batas_global.ambil()
+        if global_claim is None:
+            return galat("BATAS_STREAM_GLOBAL", 429)
+        try:
+            member = part.rencana["anggota"][pos - 1]
+            rincian = {"job": job, "bagian": part.nomor, "urutan": pos}
+            try:
+                jawaban = ekspor_data.jawaban(job, member, salinan=True)
+                if jawaban is None:
+                    catat(actor, "SALINAN_PDF", "TIDAK_TERSEDIA", **rincian)
+                    return galat("JAWABAN_TIDAK_TERSEDIA", 404)
+                pdf = ekspor_pdf.render(jawaban)
+            except ekspor_data.BatasEkspor:
+                catat(actor, "SALINAN_PDF", "BATAS", **rincian)
+                return galat("BATAS_JAWABAN", 422)
+            except Exception:
+                # ReportLab errors can contain user-entered text. Never pass them through to logs.
+                catat(actor, "SALINAN_PDF", "RENDER_GAGAL", **rincian)
+                return galat("PDF_GAGAL", 500)
+            if not _masih_berwenang(request.session.session_key, actor, job, member):
+                catat(actor, "SALINAN_PDF", "TANPA_IZIN", **rincian)
+                return galat("TANPA_IZIN", 403)
+            ditolak = kuota_ekspor.reservasi_byte(actor, job, len(pdf))
+            if ditolak:
+                catat(actor, "SALINAN_PDF", ditolak.kode, **rincian)
+                return _galat_kuota(ditolak)
+            catat(actor, "SALINAN_PDF", "TERSEDIA", byte_direservasi=len(pdf), **rincian)
+            response = HttpResponse(pdf, content_type="application/pdf")
+            response["X-Ekspor-SHA256"] = hashlib.sha256(pdf).hexdigest()
+            response["X-Ekspor-Status"] = jawaban["pengajuan"]["status"]
+            response["X-Content-Type-Options"] = "nosniff"
+            response["Content-Disposition"] = 'attachment; filename="formulir-isian.pdf"'
+            return response
+        finally:
+            batas_global.lepas(global_claim)
+    finally:
+        _lepas(actor, claim)
+
+
 @halaman_monitoring
 @monitoring_wajib
 @ekspor_wajib
 @require_safe
 def data(request):
     job = _job(request, request.GET.get("job"))
-    if "file" in request.GET and request.method == "GET":
+    salinan = job and job.filter.get("salinan_pdf")
+    if request.method == "GET" and ("file" in request.GET or (salinan and "anggota" in request.GET)):
         ditolak = kuota_ekspor.hitung_request(request.user.pk, job)
         if ditolak:
             return _galat_kuota(ditolak)
@@ -345,6 +430,8 @@ def data(request):
         return _file(request, job, part, pos) if pos and request.method == "GET" else galat("FILE_TIDAK_TERSEDIA", 404)
     if "anggota" in request.GET:
         pos = _nomor(request.GET.get("anggota"), len(members))
+        if salinan:
+            return _salinan_pdf(request, job, part, pos) if pos and request.method == "GET" else galat("PDF_TIDAK_TERSEDIA", 404)
         try:
             hasil = ekspor_data.jawaban(job, members[pos - 1], dengan_panjang=True) if pos else None
         except ekspor_data.BatasEkspor:

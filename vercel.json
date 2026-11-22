@@ -3,7 +3,8 @@
   "framework": "django",
   "git": {
     "deploymentEnabled": {
-      "feat/formulir-plkb": false
+      "feat/formulir-plkb": false,
+      "feat/download-semua-formulir": false
     }
   },
   "regions": [
