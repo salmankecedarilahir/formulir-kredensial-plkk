@@ -1,6 +1,7 @@
 """Private browser export: a short inventory, bounded JSON and one authenticated stream at a time."""
 
 import hashlib
+import re
 import uuid
 from contextlib import ExitStack
 from datetime import timedelta
@@ -17,7 +18,7 @@ from django.contrib.auth import get_user
 from django.contrib.auth.models import Permission
 from django.core.exceptions import SuspiciousFileOperation
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, Sum
 from django.http import HttpResponse, JsonResponse, StreamingHttpResponse
 from django.shortcuts import render
 from django.urls import reverse
@@ -197,9 +198,10 @@ def halaman(request):
 @ekspor_wajib
 @require_safe
 def halaman_semua(request):
+    kanwil = ekspor_data.ringkasan_kanwil()
     return render(request, "monitoring/ekspor_semua.html", {
-        "ringkasan": ekspor_data.ringkasan_semua(),
-        "max_zip": 32 * ekspor_data.MIB, "max_file": ekspor_data.MAX_FILE,
+        "kanwil": kanwil, "total": {key: sum(r[key] for r in kanwil) for key in ("jumlah", "lampiran", "byte")},
+        "max_file": ekspor_data.MAX_FILE, "max_zip": ekspor_data.MAX_ZIP_KANWIL,
     })
 
 
@@ -226,10 +228,16 @@ def mulai(request, semua=False):
 
 def _mulai_dengan_klaim(request, actor, semua):
     if semua:
-        return _buat_inventaris(request, actor, queries.Filter(), {
+        # One ZIP per Kanwil: the Kanwil must be one of the real master regions (the demo region is never offered).
+        wid = _nomor(request.POST.get("wilayah"), 10**6 - 1)
+        kanwil = Wilayah.objects.pilihan().filter(pk=wid).values("id", "nama").first() if wid else None
+        if kanwil is None:
+            catat(actor, "INVENTARIS", "KANWIL_TIDAK_VALID")
+            return galat("KANWIL_TIDAK_VALID", 400)
+        return _buat_inventaris(request, actor, queries.Filter(wilayah=kanwil["id"]), {
             "dihapus": False, "lampiran": True, "objek": None, "tanpa_draft": False,
             "tanpa_selesai": False, "tanpa_ulang": False, "sertakan_pra_operasional": False,
-        }, semua=True)
+        }, semua=kanwil)
     form = FormEkspor(request.POST)
     if not form.is_valid():
         catat(actor, "INVENTARIS", "FILTER_TIDAK_VALID")
@@ -262,15 +270,19 @@ def _buat_inventaris(request, actor, filters, kwargs, *, semua=False):
             with ekspor_data.pandangan_baca():
                 now, rows, files, pra = ekspor_data.inventaris(filters, **kwargs, format_tersimpan=True)
                 cakupan = {
-                    "kanwil": list(Wilayah.objects.pilihan().values("id", "nama")),
-                    "dihapus": sum(ekspor_data.sejak_operasional(qs).count() for qs in queries._dasar(dihapus=True)),
+                    "kanwil": semua, "kantor": ekspor_data.kantor_kanwil(semua["id"]),
+                    "dihapus": sum(ekspor_data.sejak_operasional(qs).count()
+                                   for qs in queries.terapkan_filter(*queries._dasar(dihapus=True), filters)),
                     "belum_terpetakan": sum(m["kantor_id"] is None for m in rows),
                 }
         else:
             now, rows, files, pra = ekspor_data.inventaris(filters, **kwargs)
         job = EksporMonitoring(akun_id=actor, sesi=_sesi(request.session.session_key), filter=f,
                                waktu=now, berakhir=now + TTL, jumlah=len(rows))
-        parts = ekspor_data.susun_bagian(job, rows, files, semua=semua)
+        # Parts are only request batches for the browser; a Kanwil download always becomes ONE ZIP in the browser.
+        parts = ekspor_data.susun_bagian(job, rows, files, semua=bool(semua))
+        if semua and sum(b.byte_file for b in parts) > kuota_ekspor.BYTE_INVENTARIS:
+            raise ekspor_data.BatasEkspor("Ukuran lampiran Kanwil ini melebihi batas satu unduhan.")
         pra_operasional = {"batas": f["batas_operasional"], "disertakan": bool(f["sertakan_pra_operasional"]), "jumlah": pra}
         with transaction.atomic():
             if semua:
@@ -284,7 +296,7 @@ def _buat_inventaris(request, actor, filters, kwargs, *, semua=False):
                   file=sum(b.jumlah_file for b in parts), pra_operasional=pra_operasional)
     except ekspor_data.BatasEkspor as exc:
         catat(actor, "INVENTARIS", "BATAS", filter=f)
-        return galat("BATAS_INVENTARIS", 422, pesan="Jumlah data melampaui kapasitas satu unduhan." if semua else str(exc))
+        return galat("BATAS_INVENTARIS", 422, pesan=f"Kanwil ini tidak dapat diunduh sebagai satu ZIP: {exc}" if semua else str(exc))
     return JsonResponse({"id": str(job.pk), "filter": f, "waktu_inventaris": now.isoformat(), "berakhir": job.berakhir.isoformat(),
                          "jumlah": len(rows), "pra_operasional": pra_operasional, "jumlah_file": sum(b.jumlah_file for b in parts),
                          "estimasi_byte_file": sum(b.byte_file for b in parts),
@@ -504,8 +516,13 @@ def data(request):
 @csrf_protect
 def lapor(request):
     job = _job(request, request.POST.get("job"))
-    no = _nomor(request.POST.get("bagian"), ekspor_data.MAX_BAGIAN)
-    part = job.bagian.filter(nomor=no).only("jumlah", "jumlah_file").first() if job and no else None
+    if job and job.filter.get("salinan_pdf") and request.POST.get("bagian") == "0":
+        # Bagian 0 = the single Kanwil ZIP assembled from every request batch of this inventory.
+        no, total = 0, job.bagian.aggregate(jumlah=Sum("jumlah"), jumlah_file=Sum("jumlah_file"))
+        part = SimpleNamespace(jumlah=total["jumlah"] or 0, jumlah_file=total["jumlah_file"] or 0)
+    else:
+        no = _nomor(request.POST.get("bagian"), ekspor_data.MAX_BAGIAN)
+        part = job.bagian.filter(nomor=no).only("jumlah", "jumlah_file").first() if job and no else None
     if not part:
         return galat("BAGIAN_TIDAK_TERSEDIA", 404)
     hasil = request.POST.get("hasil")
@@ -514,10 +531,18 @@ def lapor(request):
     # DISERAHKAN only records that the page handed the finished ZIP to the browser's download mechanism; browsers do not
     # tell the page whether the file was actually written, so nothing here claims it was saved.
     unduhan = request.POST.get("unduhan", "")
+    # Optional fingerprint of the finished ZIP so the operator can compare it with the downloaded file.
+    sha256_zip = request.POST.get("sha256_zip", "")
+    byte_zip = request.POST.get("byte_zip", "")
+    zip_sah = (not sha256_zip and not byte_zip) or (
+        no == 0 and hasil != "GAGAL" and re.fullmatch(r"[0-9a-f]{64}", sha256_zip) is not None
+        and byte_zip.isascii() and byte_zip.isdecimal() and 0 < len(byte_zip) <= 13)
     if (hasil not in {"LENGKAP", "PARSIAL", "GAGAL"} or jf is None or ff is None
             or (hasil != "GAGAL" and (hasil == "LENGKAP") != (jf == ff == 1))
-            or unduhan not in ("", "DISERAHKAN") or (unduhan and hasil == "GAGAL")):
+            or unduhan not in ("", "DISERAHKAN") or (unduhan and hasil == "GAGAL") or not zip_sah):
         return galat("HASIL_TIDAK_VALID", 400)
+    zip_info = {"sha256_zip": sha256_zip, "byte_zip": int(byte_zip)} if sha256_zip else {}
     catat(request.user.pk, "HASIL_BROWSER", hasil, job=job, bagian=no, jumlah=part.jumlah,
-          jawaban_gagal=jf - 1, jumlah_file=part.jumlah_file, file_gagal=ff - 1, **({"unduhan": unduhan} if unduhan else {}))
+          jawaban_gagal=jf - 1, jumlah_file=part.jumlah_file, file_gagal=ff - 1,
+          **({"unduhan": unduhan} if unduhan else {}), **zip_info)
     return JsonResponse({"tercatat": True})

@@ -60,36 +60,61 @@ class SemuaFormulirTests(DataMonitoring, TestCase):
     def setUp(self):
         masuk(self.client, username=self.user.username)
 
-    def mulai(self):
+    def mulai(self, wilayah=None):
+        # Extra filter fields are ignored: the Kanwil download always uses the fixed scope.
         return self.client.post(reverse("monitoring:ekspor_semua_mulai"), {
+            "wilayah": (wilayah or self.w_a).pk,
             "status": "COMPLETED", "sertakan_pra_operasional": "on", "dihapus": "on", "lampiran": "off",
         })
 
     def test_sejak_cutoff_semua_status_jenis_salinan_pdf_dan_data_sumber_tetap(self):
         halaman = self.client.get(reverse("monitoring:ekspor_semua"))
-        self.assertContains(halaman, "Download Semua Formulir (ZIP)")
-        self.assertContains(halaman, "Pengajuan mulai 11 November 2026 (00.00 WIB)")
+        self.assertContains(halaman, "data-aksi=\"unduh\" disabled>Download ZIP</button>", count=11)
+        self.assertContains(halaman, "mulai 11 November 2026 pukul 00.00 WIB")
         self.assertNotContains(halaman, "sertakan_pra_operasional")
-        self.assertEqual(halaman.context["ringkasan"], {
-            "jumlah": 8, "kanwil": 11, "kantor": 2, "lampiran": 1,
-            "belum_terpetakan": 1, "dihapus": 1, "multi": True,
-        })
+        self.assertNotContains(halaman, self.w_demo.nama)
+        kanwil = {r["id"]: r for r in halaman.context["kanwil"]}
+        self.assertEqual(len(kanwil), 11)
+        kolom = ("jumlah", "kantor", "kantor_berisi", "belum_terpetakan", "lampiran", "byte", "dihapus")
+        self.assertEqual({k: kanwil[self.w_a.pk][k] for k in kolom},
+                         {"jumlah": 6, "kantor": 2, "kantor_berisi": 1, "belum_terpetakan": 1, "lampiran": 1, "byte": 256,
+                          "dihapus": 1})
+        self.assertEqual({k: kanwil[self.w_b.pk][k] for k in kolom},
+                         {"jumlah": 2, "kantor": 1, "kantor_berisi": 1, "belum_terpetakan": 0, "lampiran": 0, "byte": 0,
+                          "dihapus": 0})
+        self.assertEqual(sum(r["jumlah"] for r in kanwil.values()), 8)
         before = [list(qs.values()) for qs in (Kredensial.objects.all(), IdentitasPLKK.objects.all(),
                                               AspekSarpras.objects.all(), KredensialPLKB.objects.all(),
                                               FormulirPratama.objects.all())]
-        job = self.mulai().json()
-        self.assertEqual(job["jumlah"], 8)
-        self.assertEqual(job["cakupan"]["dihapus"], 1)
-        self.assertEqual(len(job["cakupan"]["kanwil"]), 11)
-        self.assertEqual(job["cakupan"]["belum_terpetakan"], 1)
-        self.assertFalse(job["filter"]["sertakan_pra_operasional"])
-        self.assertEqual(job["pra_operasional"]["jumlah"], 2)
-        self.assertEqual(job["jumlah_file"], 1)
-        self.assertGreater(len(job["bagian"]), 1)
-        parts = [self.client.get(b["url"]).json() for b in job["bagian"]]
-        rows = [m for part in parts for m in part["anggota"]]
-        self.assertEqual({f["anggota"]["id"] for part in parts for f in part["lampiran"]}, {str(self.draft.pk)})
+        rows = []
+        for wilayah, jumlah, kantor in ((self.w_a, 6, [self.k_a1, self.k_a2]), (self.w_b, 2, [self.k_b1])):
+            job = self.mulai(wilayah).json()
+            self.assertEqual(job["cakupan"]["kanwil"], {"id": wilayah.pk, "nama": wilayah.nama})
+            self.assertEqual([k["id"] for k in job["cakupan"]["kantor"]], [k.pk for k in kantor])
+            self.assertEqual(job["jumlah"], jumlah)
+            self.assertEqual(job["filter"]["wilayah"], wilayah.pk)
+            self.assertFalse(job["filter"]["sertakan_pra_operasional"])
+            parts = [self.client.get(b["url"]).json() for b in job["bagian"]]
+            anggota = [m for part in parts for m in part["anggota"]]
+            self.assertEqual({m["wilayah_id"] for m in anggota}, {wilayah.pk})
+            self.assertEqual(len(anggota), jumlah)
+            if wilayah == self.w_a:
+                self.assertEqual(job["cakupan"]["dihapus"], 1)
+                self.assertEqual(job["cakupan"]["belum_terpetakan"], 1)
+                self.assertEqual(job["pra_operasional"]["jumlah"], 2)
+                self.assertEqual(job["jumlah_file"], 1)
+                self.assertGreater(len(job["bagian"]), 1)  # request batches; the browser writes them into one ZIP
+                self.assertEqual({f["anggota"]["id"] for part in parts for f in part["lampiran"]}, {str(self.draft.pk)})
+            else:
+                self.assertEqual((job["cakupan"]["dihapus"], job["cakupan"]["belum_terpetakan"], job["jumlah_file"]),
+                                 (0, 0, 0))
+            for m in anggota:
+                r = self.client.get(m["url"])
+                self.assertEqual(r.status_code, 200, r.content[:100])
+                m["_pdf"] = r
+            rows.extend(anggota)
         ids = {m["id"] for m in rows}
+        self.assertEqual(len(ids), len(rows), "no submission appears twice")
         self.assertNotIn(str(self.lama.pk), ids)
         self.assertNotIn(str(self.pl_lama.pk), ids)
         self.assertIn(str(self.draft.pk), ids)
@@ -102,8 +127,7 @@ class SemuaFormulirTests(DataMonitoring, TestCase):
         self.assertEqual({m["kategori"] for m in rows}, {"RS", "PRATAMA", "FASKES_BARU", "PLKB"})
         texts = {}
         for m in rows:
-            r = self.client.get(m["url"])
-            self.assertEqual(r.status_code, 200, r.content[:100])
+            r = m.pop("_pdf")
             self.assertEqual(r["Content-Type"], "application/pdf")
             self.assertIn("no-store", r["Cache-Control"])
             self.assertEqual(r["X-Ekspor-SHA256"], hashlib.sha256(r.content).hexdigest())
@@ -128,6 +152,47 @@ class SemuaFormulirTests(DataMonitoring, TestCase):
             KredensialPLKB.objects.all(), FormulirPratama.objects.all())])
         self.assertEqual(LogEksporMonitoring.objects.filter(aksi="SALINAN_PDF", hasil="TERSEDIA").count(), 8)
         self.assertGreater(KuotaInventarisEkspor.objects.get(ekspor_id=job["id"]).byte, 0)
+
+    def test_kanwil_wajib_kanwil_asli(self):
+        start = reverse("monitoring:ekspor_semua_mulai")
+        for nilai in (None, "", "abc", "-1", "0", "9999999", str(self.w_demo.pk), "1e3", f" {self.w_a.pk}"):
+            LogEksporMonitoring.objects.filter(aksi="PERMOHONAN").update(waktu=timezone.now() - timedelta(minutes=1))
+            r = self.client.post(start, {} if nilai is None else {"wilayah": nilai})
+            self.assertEqual((r.status_code, r.json()["galat"]), (400, "KANWIL_TIDAK_VALID"), nilai)
+        self.assertFalse(EksporMonitoring.objects.exists())
+        self.assertEqual(LogEksporMonitoring.objects.filter(aksi="INVENTARIS", hasil="KANWIL_TIDAK_VALID").count(), 9)
+
+    def test_kanwil_melebihi_batas_satu_zip_ditolak_jelas(self):
+        with patch("apps.monitoring.ekspor_views.kuota_ekspor.BYTE_INVENTARIS", 100):
+            r = self.mulai()
+        self.assertEqual(r.status_code, 422)
+        self.assertEqual(r.json()["galat"], "BATAS_INVENTARIS")
+        self.assertIn("satu ZIP", r.json()["pesan"])
+        self.assertFalse(EksporMonitoring.objects.exists())
+
+    def test_laporan_satu_zip_kanwil_dengan_sha256(self):
+        job = self.mulai().json()
+        lapor = reverse("monitoring:ekspor_lapor")
+        sha = hashlib.sha256(b"zip-uji").hexdigest()
+        dasar = {"job": job["id"], "bagian": 0, "hasil": "LENGKAP", "jawaban_gagal": 1, "file_gagal": 1}
+        r = self.client.post(lapor, {**dasar, "unduhan": "DISERAHKAN", "sha256_zip": sha, "byte_zip": "1234"})
+        self.assertEqual(r.status_code, 200)
+        for salah in ({"sha256_zip": sha.upper(), "byte_zip": "1"}, {"sha256_zip": sha[:-1], "byte_zip": "1"},
+                      {"sha256_zip": sha}, {"byte_zip": "12"}, {"sha256_zip": sha, "byte_zip": "-1"},
+                      {"sha256_zip": sha, "byte_zip": "1" * 14}, {"jawaban_gagal": 2}):
+            self.assertEqual(self.client.post(lapor, {**dasar, **salah}).status_code, 400, salah)
+        # Counts of the whole inventory: 6 submissions and 1 file in Kanwil A.
+        r = self.client.post(lapor, {**dasar, "hasil": "PARSIAL", "jawaban_gagal": 7, "file_gagal": 2})
+        self.assertEqual(r.status_code, 200)
+        r = self.client.post(lapor, {**dasar, "hasil": "PARSIAL", "jawaban_gagal": 8, "file_gagal": 1})
+        self.assertEqual(r.status_code, 400)
+        r = self.client.post(lapor, {**dasar, "bagian": 1, "sha256_zip": sha, "byte_zip": "1"})
+        self.assertEqual(r.status_code, 400)
+        filtered = self.client.post(reverse("monitoring:ekspor_mulai"), {"lampiran": "on"}).json()
+        self.assertEqual(self.client.post(lapor, {**dasar, "job": filtered["id"]}).status_code, 404)
+        log = LogEksporMonitoring.objects.filter(aksi="HASIL_BROWSER").order_by("pk").first()
+        self.assertEqual((log.rincian["bagian"], log.rincian["sha256_zip"], log.rincian["byte_zip"], log.rincian["unduhan"],
+                          log.rincian["jumlah"], log.rincian["jumlah_file"]), (0, sha, 1234, "DISERAHKAN", 6, 1))
 
     def test_job_semua_tanggal_lama_dan_referensi_pra_operasional_ditolak(self):
         legacy = self.client.post(reverse("monitoring:ekspor_mulai"), {
@@ -175,7 +240,8 @@ class SemuaFormulirTests(DataMonitoring, TestCase):
     @override_settings(PLKK_MAINTENANCE_MODE=True)
     def test_maintenance_post_memerlukan_csrf_dan_izin(self):
         start = reverse("monitoring:ekspor_semua_mulai")
-        self.assertEqual(Client().post(start).status_code, 503)
+        kanwil = {"wilayah": self.w_a.pk}
+        self.assertEqual(Client().post(start, kanwil).status_code, 503)
         guarded = Client(enforce_csrf_checks=True)
         guarded.force_login(self.user)
         # Use the actual maintenance login to initialize the expiry fields.
@@ -187,17 +253,17 @@ class SemuaFormulirTests(DataMonitoring, TestCase):
         token = guarded.cookies["csrftoken"].value
         self.assertEqual(guarded.post(login, {"username": self.user.username, "password": SANDI_UJI},
                                       HTTP_X_CSRFTOKEN=token).status_code, 302)
-        self.assertEqual(guarded.post(start).status_code, 403)
+        self.assertEqual(guarded.post(start, kanwil).status_code, 403)
         token = guarded.cookies["csrftoken"].value
-        self.assertEqual(guarded.post(start, HTTP_X_CSRFTOKEN=token).status_code, 200)
+        self.assertEqual(guarded.post(start, kanwil, HTTP_X_CSRFTOKEN=token).status_code, 200)
         self.user.user_permissions.remove(self.izin)
-        self.assertEqual(guarded.post(start, HTTP_X_CSRFTOKEN=token).status_code, 403)
+        self.assertEqual(guarded.post(start, kanwil, HTTP_X_CSRFTOKEN=token).status_code, 403)
         self.assertEqual(guarded.post("/api/autosave/", HTTP_X_CSRFTOKEN=token).status_code, 503)
 
     def _klik(self, klien=None):
         # Spread clicks beyond the 15-second burst limit; that limit is tested separately.
         LogEksporMonitoring.objects.filter(aksi="PERMOHONAN").update(waktu=timezone.now() - timedelta(minutes=1))
-        return (klien or self.client).post(reverse("monitoring:ekspor_semua_mulai"))
+        return (klien or self.client).post(reverse("monitoring:ekspor_semua_mulai"), {"wilayah": self.w_a.pk})
 
     def test_klik_berulang_dan_masuk_ulang_tidak_mengunci_akun(self):
         # Production 23 Nov 2026: repeated clicks/re-logins left 8 live inventories and every later click got HTTP 429
@@ -246,7 +312,7 @@ class SemuaFormulirTests(DataMonitoring, TestCase):
         self.assertEqual((r.status_code, r.json()["galat"], r["Retry-After"]), (429, "EKSPOR_SEDANG_BERJALAN", "2"))
         for _ in range(6):
             LogEksporMonitoring.objects.create(akun_id=self.user.pk, aksi="PERMOHONAN", hasil="DIMINTA")
-        r = self.client.post(reverse("monitoring:ekspor_semua_mulai"))
+        r = self.client.post(reverse("monitoring:ekspor_semua_mulai"), {"wilayah": self.w_a.pk})
         self.assertEqual((r.status_code, r.json()["galat"], r["Retry-After"]), (429, "TERLALU_BANYAK_INVENTARIS", "15"))
         job = self._klik().json()
         lapor = reverse("monitoring:ekspor_lapor")
@@ -258,15 +324,20 @@ class SemuaFormulirTests(DataMonitoring, TestCase):
         log = LogEksporMonitoring.objects.filter(aksi="HASIL_BROWSER").order_by("pk")
         self.assertEqual([row.rincian.get("unduhan") for row in log], ["DISERAHKAN", None])
 
-    def test_halaman_unduhan_standar_tanpa_pemilih_folder(self):
-        halaman = self.client.get(reverse("monitoring:ekspor_semua"))
-        self.assertContains(halaman, 'id="ekspor-lanjut"')
-        self.assertContains(halaman, "Lanjutkan Unduhan")
-        self.assertContains(halaman, "FORMULIR-PLKK-BAGIAN-001.zip")
-        self.assertNotContains(halaman, "data-multi")
+    def test_halaman_11_kanwil_satu_tombol_zip_tanpa_bagian_dan_pemilih_folder(self):
         from django.conf import settings
 
+        html = self.client.get(reverse("monitoring:ekspor_semua")).content.decode()
+        self.assertEqual(html.count('data-aksi="unduh"'), 11)
+        for judul in ("Kanwil", "Download"):
+            self.assertIn(f'<th scope="col">{judul}</th>', html)
+        for judul in ("Jumlah Formulir", "Jumlah Kantor Cabang"):
+            self.assertIn(f'<th scope="col" class="angka">{judul}</th>', html)
+        self.assertIn(f'data-wilayah="{self.w_a.pk}" data-nama="{self.w_a.nama}"', html)
+        for lama in ("BAGIAN-0", "Lanjutkan Unduhan", "Download Semua Formulir (ZIP)", "data-multi", "ekspor-lanjut"):
+            self.assertNotIn(lama, html)
         script = (settings.BASE_DIR / "static/js/monitoring-ekspor.js").read_text(encoding="utf-8")
-        self.assertNotIn("showDirectoryPicker", script)
-        self.assertNotIn("getFileHandle", script)
+        for lama in ("showDirectoryPicker", "getFileHandle", "BAGIAN-", "createWritable"):
+            self.assertNotIn(lama, script)
         self.assertIn("link.download = filename", script)
+        self.assertIn('-TIDAK-LENGKAP"}.zip', script)

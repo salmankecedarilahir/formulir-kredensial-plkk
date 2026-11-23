@@ -3,49 +3,54 @@
 {% block title %}Download Semua Formulir{% endblock %}
 {% block content %}
 <p><a href="{% url 'monitoring:dashboard' %}">Kembali ke Monitoring Nasional</a></p>
-<h1>Download Semua Formulir</h1>
-<p>Unduh seluruh formulir yang sudah tersimpan, termasuk Draft, Sedang Diisi, Menunggu Tanda Tangan, Siap TTD, dan Selesai, lengkap dengan lampiran aslinya.</p>
-<section class="card" aria-label="Cakupan unduhan">
-  <dl>
-    <dt>Periode</dt><dd>Pengajuan mulai 11 November 2026 (00.00 WIB)</dd>
-    <dt>Formulir</dt><dd>{{ ringkasan.jumlah }}</dd>
-    <dt>Kanwil</dt><dd>{{ ringkasan.kanwil }}</dd>
-    <dt>Kantor Cabang dengan formulir</dt><dd>{{ ringkasan.kantor }}</dd>
-    <dt>Lampiran dan PDF yang sudah tersimpan</dt><dd>{{ ringkasan.lampiran }}</dd>
-  </dl>
-  <p id="ekspor-periode">Download hanya mencakup formulir yang dibuat mulai 11 November 2026 pukul 00.00 WIB. Data pengujian sebelumnya tidak disertakan.</p>
-  <p>{{ ringkasan.dihapus }} draft yang dihapus dikecualikan dalam periode ini.
-     {{ ringkasan.belum_terpetakan }} pengajuan tanpa cabang valid akan masuk folder pengecualian.</p>
-  <form id="ekspor-form" method="post" action="{% url 'monitoring:ekspor_semua_mulai' %}" data-salinan="true"
-        data-lapor="{% url 'monitoring:ekspor_lapor' %}"
-        data-max-zip="{{ max_zip|stringformat:'d' }}" data-max-file="{{ max_file|stringformat:'d' }}">
-    {% csrf_token %}
-    <button class="btn btn--primary" type="submit" disabled>Download Semua Formulir (ZIP)</button>
-  </form>
-  <p>Cukup klik satu kali. File ZIP diunduh otomatis lewat browser ke folder unduhan biasa (umumnya <strong>Downloads</strong>)
-     dengan nama <code>FORMULIR-PLKK-BAGIAN-001.zip</code>{% if ringkasan.multi %}, <code>FORMULIR-PLKK-BAGIAN-002.zip</code>, dan seterusnya{% endif %}.
-     Biarkan tab ini terbuka sampai selesai.</p>
-  {% if ringkasan.multi %}
-  <div id="ekspor-izin-unduhan">
-    <p><strong>Arsip dibagi menjadi beberapa ZIP.</strong> Browser hanya menyimpan unduhan otomatis kedua dan seterusnya
-       bila situs ini diizinkan mengunduh beberapa file. Sebaiknya izinkan dulu sebelum mulai:</p>
-    <ol>
-      <li>Klik ikon di sebelah kiri alamat situs (gembok/setelan situs), lalu buka <em>Setelan situs</em>.</li>
-      <li>Pada <em>Download otomatis</em> (Automatic downloads), pilih <strong>Izinkan</strong>.</li>
-    </ol>
-    <p>Jika saat berjalan muncul pertanyaan <em>mengunduh beberapa file</em>, pilih <strong>Izinkan</strong>. Bila terlanjur
-       diblokir, ubah izin di atas, lalu klik <strong>Unduh ulang</strong> pada bagian yang tidak ada di folder unduhan.
-       Bagian yang sudah ada tidak perlu diunduh lagi.</p>
+<h1>Download Semua Formulir per Kanwil</h1>
+<p>Satu Kanwil = satu file ZIP utuh berisi seluruh Kantor Cabang, PDF salinan isian setiap formulir (termasuk Draft, Sedang
+   Diisi, Menunggu TTD, Siap TTD, Selesai, dan Pengajuan Ulang), PDF resmi dan PDF bertanda tangan bila ada, serta lampiran aslinya.</p>
+<p id="ekspor-periode">Download hanya mencakup formulir yang dibuat mulai 11 November 2026 pukul 00.00 WIB. Data pengujian sebelumnya tidak disertakan.</p>
+<form id="ekspor-form" method="post" action="{% url 'monitoring:ekspor_semua_mulai' %}" data-salinan="true"
+      data-lapor="{% url 'monitoring:ekspor_lapor' %}"
+      data-max-zip="{{ max_zip|stringformat:'d' }}" data-max-file="{{ max_file|stringformat:'d' }}">
+  {% csrf_token %}
+</form>
+<section class="card" aria-label="Download per Kanwil">
+  <div class="table-wrap">
+    <table class="table table--stack" id="ekspor-kanwil">
+      <thead>
+        <tr>
+          <th scope="col">Kanwil</th>
+          <th scope="col" class="angka">Jumlah Formulir</th>
+          <th scope="col" class="angka">Jumlah Kantor Cabang</th>
+          <th scope="col">Download</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for k in kanwil %}
+          <tr data-wilayah="{{ k.id }}" data-nama="{{ k.nama }}">
+            <th scope="row" data-label="Kanwil" class="sel-nama">{{ k.nama }}</th>
+            <td data-label="Jumlah Formulir" class="angka">{{ k.jumlah }}</td>
+            <td data-label="Jumlah Kantor Cabang" class="angka">{{ k.kantor }}
+              <span class="muted kecil">({{ k.kantor_berisi }} berisi formulir)</span></td>
+            <td data-label="Download">
+              <button class="btn btn--primary btn--sm" type="button" data-aksi="unduh" disabled>Download ZIP</button>
+              <span class="status-unduhan" role="status"></span>
+              <a class="simpan-zip" hidden>Simpan ZIP</a>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
-  {% endif %}
+  <p class="muted kecil">Total {{ total.jumlah }} formulir dan {{ total.lampiran }} lampiran/PDF tersimpan
+     ({{ total.byte|filesizeformat }}). Draft yang dihapus tidak disertakan. Pengajuan tanpa Kantor Cabang yang valid masuk
+     folder <code>KC-BELUM-TERPETAKAN</code> di Kanwil-nya.</p>
 </section>
 <noscript><p>Aktifkan JavaScript untuk menyusun ZIP di browser.</p></noscript>
 <section id="ekspor-hasil" class="card" aria-label="Progres unduhan">
   <p id="ekspor-pesan" role="status">Memerlukan browser modern melalui HTTPS atau localhost.</p>
-  <p id="ekspor-catatan" role="note" hidden></p>
-  <p><button id="ekspor-lanjut" class="btn btn--primary" type="button" hidden>Lanjutkan Unduhan</button></p>
-  <ol id="ekspor-bagian"></ol>
+  <p class="muted kecil">Klik <strong>Download ZIP</strong> satu kali. ZIP disusun di browser lalu diunduh seperti file biasa
+     ke folder unduhan (umumnya Downloads). Biarkan tab ini terbuka sampai selesai; unduhan Kanwil berikutnya dapat dimulai
+     setelah yang sedang berjalan selesai.</p>
 </section>
 <script defer src="{% static 'js/vendor/fflate/umd/index.js' %}"></script>
-<script defer src="{% static 'js/monitoring-ekspor.js' %}?v=20261123"></script>
+<script defer src="{% static 'js/monitoring-ekspor.js' %}?v=20261124"></script>
 {% endblock %}
