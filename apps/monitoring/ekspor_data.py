@@ -16,7 +16,7 @@ from django.utils import timezone
 from apps.documents.models import Dokumen, EKSTENSI_TIPE_FILE, VerifikasiDokumen
 from apps.documents.streaming import ekstensi_tersimpan
 from apps.export_pdf.models import ExportPDF, PDFBertandaTangan
-from apps.faskes.models import Wilayah
+from apps.faskes.models import KantorCabang, Wilayah
 from apps.sdm.models import DokterTerverifikasi
 
 from . import ekspor_snapshot, queries
@@ -31,6 +31,9 @@ MAX_FILE_BAGIAN = 40
 MAX_ANGGOTA = 2_000
 MAX_FILE_JOB = 12_000
 MAX_BAGIAN = 1_500
+# One Kanwil = one ZIP built in the browser. The bundled ZIP writer (fflate) has no ZIP64, so a single archive must stay
+# below 4 GiB and 65,535 entries; the per-inventory byte quota (1 GiB) is reached long before that.
+MAX_ZIP_KANWIL = 4_000 * MIB
 RESERVASI_JAWABAN = 5 * MIB  # 512 KiB current + up to 3 MiB escaped HTML + 1 MiB history + overhead
 # Branch offices started operational use at this instant (= 2026-11-10T17:00:00Z). By default the export only includes
 # submissions whose own original creation time (`created_at`) is on or after it; older rows are early test data. This is
@@ -214,34 +217,49 @@ def inventaris(f, *, dihapus, lampiran, objek, tanpa_draft, tanpa_selesai, tanpa
     return now, members, files, pra_operasional
 
 
-def ringkasan_semua():
-    """Count the archive's scope without reading answers, opening files, or creating a job."""
+def ringkasan_kanwil():
+    """One row per real Kanwil (master data, demo region excluded) for the per-Kanwil ZIP page.
+
+    Counts only what a Kanwil ZIP contains: submissions created since BATAS_OPERASIONAL, deleted drafts excluded.
+    Read in one short snapshot without reading answers, opening files, or creating a job."""
     with pandangan_baca():
+        rows = {w["id"]: {**w, "jumlah": 0, "kantor_berisi": set(), "belum_terpetakan": 0, "lampiran": 0, "byte": 0,
+                          "kantor": 0, "dihapus": 0}
+                for w in Wilayah.objects.pilihan().order_by("nama").values("id", "nama")}
+        for wid, n in (KantorCabang.objects.filter(wilayah_id__in=rows).order_by().values_list("wilayah_id")
+                       .annotate(n=Count("pk"))):
+            rows[wid]["kantor"] = n
         k, p = map(sejak_operasional, queries._dasar())
-        kantor = set()
-        jumlah = belum = 0
         for qs, plkb in ((k, False), (p, True)):
             grouped = (_lokasi_query(qs, plkb).order_by().values("m_wid", "m_kid", "m_kwid")
                        .annotate(jumlah=Count("pk")))
             for row in grouped:
-                jumlah += row["jumlah"]
+                if row["m_wid"] not in rows:
+                    continue
+                r = rows[row["m_wid"]]
+                r["jumlah"] += row["jumlah"]
                 if row["m_kid"] is None or row["m_kwid"] != row["m_wid"]:
-                    belum += row["jumlah"]
+                    r["belum_terpetakan"] += row["jumlah"]
                 else:
-                    kantor.add(row["m_kid"])
-        lampiran = byte = 0
+                    r["kantor_berisi"].add(row["m_kid"])
         for model, parent, _ in BERKAS.values():
-            stats = model.objects.filter(**{f"{parent}__in": k.order_by().values("pk")}).aggregate(
-                jumlah=Count("pk"), byte=Sum("ukuran_byte", filter=Q(ukuran_byte__lte=MAX_FILE), default=0))
-            lampiran += stats["jumlah"]
-            byte += stats["byte"]
-        return {
-            "jumlah": jumlah, "kanwil": Wilayah.objects.pilihan().count(), "kantor": len(kantor),
-            "lampiran": lampiran, "belum_terpetakan": belum,
-            "dihapus": sum(sejak_operasional(qs).count() for qs in queries._dasar(dihapus=True)),
-            "multi": (jumlah > MAX_ANGGOTA_BAGIAN or lampiran > MAX_FILE_BAGIAN
-                      or jumlah * RESERVASI_JAWABAN + byte > MAX_PAYLOAD),
-        }
+            wilayah = parent.removesuffix("_id") + "__faskes__wilayah_id"
+            for row in (model.objects.filter(**{f"{parent}__in": k.order_by().values("pk")}).order_by()
+                        .values(wid=F(wilayah)).annotate(n=Count("pk"), b=Sum("ukuran_byte", default=0))):
+                if row["wid"] in rows:
+                    rows[row["wid"]]["lampiran"] += row["n"]
+                    rows[row["wid"]]["byte"] += row["b"]
+        for (qs, plkb) in zip(map(sejak_operasional, queries._dasar(dihapus=True)), (False, True)):
+            field = "wilayah_id" if plkb else "faskes__wilayah_id"
+            for wid, n in qs.order_by().values_list(field).annotate(n=Count("pk")):
+                if wid in rows:
+                    rows[wid]["dihapus"] += n
+    return [{**r, "kantor_berisi": len(r["kantor_berisi"])} for r in rows.values()]
+
+
+def kantor_kanwil(wilayah_id):
+    """All branch offices of one Kanwil from master data, so that every KC has a folder in the Kanwil ZIP."""
+    return list(KantorCabang.objects.filter(wilayah_id=wilayah_id).order_by("nama", "pk").values("id", "nama"))
 
 
 def susun_bagian(job, members, files, *, semua=False):
