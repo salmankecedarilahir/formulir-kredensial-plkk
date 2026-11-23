@@ -105,6 +105,25 @@ def galat(kode, status, **extra):
     return JsonResponse({"galat": kode, **extra}, status=status)
 
 
+# Short-lived contention (another stream of the same account, the national stream slots, request burst limit): the
+# browser waits and retries the same request. Retry-After is a hint only; the server still enforces every limit.
+TUNDA_SINGKAT = {"EKSPOR_SEDANG_BERJALAN": 2, "BATAS_STREAM_GLOBAL": 2, "TERLALU_BANYAK_INVENTARIS": 15}
+
+
+def galat_sibuk(kode):
+    response = galat(kode, 429)
+    response["Retry-After"] = str(TUNDA_SINGKAT[kode])
+    return response
+
+
+def _galat_inventaris_aktif(aktif):
+    hingga = aktif.order_by("berakhir").values_list("berakhir", flat=True).first()
+    response = galat("BATAS_INVENTARIS_AKTIF", 429, tersedia_setelah=hingga.isoformat(),
+                     pesan="Terlalu banyak inventaris ekspor aktif untuk akun ini.")
+    response["Retry-After"] = str(max(1, ceil((hingga - timezone.now()).total_seconds())))
+    return response
+
+
 def _galat_kuota(ditolak):
     if ditolak.hingga is None:
         return galat(ditolak.kode, 404)
@@ -193,12 +212,12 @@ def mulai(request, semua=False):
     actor = request.user.pk
     claim = _klaim(actor)
     if claim is None:
-        return galat("EKSPOR_SEDANG_BERJALAN", 429)
+        return galat_sibuk("EKSPOR_SEDANG_BERJALAN")
     try:
         # Existing audit records count valid, invalid and failed requests alike, per account.
         if LogEksporMonitoring.objects.filter(akun_id=actor, aksi="PERMOHONAN",
                                               waktu__gt=timezone.now() - timedelta(seconds=15)).count() >= 6:
-            return galat("TERLALU_BANYAK_INVENTARIS", 429)
+            return galat_sibuk("TERLALU_BANYAK_INVENTARIS")
         catat(actor, "PERMOHONAN", "DIMINTA")
         return _mulai_dengan_klaim(request, actor, semua)
     finally:
@@ -231,9 +250,14 @@ def _buat_inventaris(request, actor, filters, kwargs, *, semua=False):
     if semua:
         f["salinan_pdf"] = True
     cakupan = {}
+    aktif = EksporMonitoring.objects.filter(akun_id=actor, berakhir__gt=timezone.now())
+    # "Download Semua Formulir" keeps at most one live inventory per account: a new click supersedes earlier ones
+    # (another tab, a reload, or a session that has since ended and can never use its inventory again), so abandoned
+    # attempts cannot exhaust MAX_INVENTARIS_AKTIF and lock the operator out for the 2-hour TTL.
+    digantikan = aktif.filter(filter__salinan_pdf=True) if semua else aktif.none()
     try:
-        if EksporMonitoring.objects.filter(akun_id=actor, berakhir__gt=timezone.now()).count() >= MAX_INVENTARIS_AKTIF:
-            return galat("BATAS_INVENTARIS_AKTIF", 429)
+        if aktif.exclude(pk__in=digantikan.values("pk")).count() >= MAX_INVENTARIS_AKTIF:
+            return _galat_inventaris_aktif(aktif)
         if semua:
             with ekspor_data.pandangan_baca():
                 now, rows, files, pra = ekspor_data.inventaris(filters, **kwargs, format_tersimpan=True)
@@ -249,6 +273,11 @@ def _buat_inventaris(request, actor, filters, kwargs, *, semua=False):
         parts = ekspor_data.susun_bagian(job, rows, files, semua=semua)
         pra_operasional = {"batas": f["batas_operasional"], "disertakan": bool(f["sertakan_pra_operasional"]), "jumlah": pra}
         with transaction.atomic():
+            if semua:
+                lama = list(digantikan.select_for_update().values_list("pk", flat=True))
+                EksporMonitoring.objects.filter(pk__in=lama).update(berakhir=timezone.now())
+                for pk in lama:
+                    catat(actor, "INVENTARIS", "DIGANTIKAN", job=SimpleNamespace(pk=pk), oleh=str(job.pk))
             job.save(force_insert=True)
             BagianEksporMonitoring.objects.bulk_create(parts, batch_size=100)
             catat(actor, "INVENTARIS", "SIAP", job=job, filter=f, jumlah=len(rows), bagian=len(parts),
@@ -318,7 +347,7 @@ def _file(request, job, part, pos):
         return galat("REFERENSI_BERUBAH", 409)
     claim = _klaim(actor)
     if claim is None:
-        return galat("EKSPOR_SEDANG_BERJALAN", 429)
+        return galat_sibuk("EKSPOR_SEDANG_BERJALAN")
     try:
         global_claim = batas_global.ambil()
     except BaseException:
@@ -326,7 +355,7 @@ def _file(request, job, part, pos):
         raise
     if global_claim is None:
         _lepas(actor, claim)
-        return galat("BATAS_STREAM_GLOBAL", 429)
+        return galat_sibuk("BATAS_STREAM_GLOBAL")
     stack = ExitStack()
     deadline = monotonic() + TIMEOUT
 
@@ -371,11 +400,11 @@ def _salinan_pdf(request, job, part, pos):
     actor = request.user.pk
     claim = _klaim(actor)
     if claim is None:
-        return galat("EKSPOR_SEDANG_BERJALAN", 429)
+        return galat_sibuk("EKSPOR_SEDANG_BERJALAN")
     try:
         global_claim = batas_global.ambil()
         if global_claim is None:
-            return galat("BATAS_STREAM_GLOBAL", 429)
+            return galat_sibuk("BATAS_STREAM_GLOBAL")
         try:
             member = part.rencana["anggota"][pos - 1]
             rincian = {"job": job, "bagian": part.nomor, "urutan": pos}
@@ -482,9 +511,13 @@ def lapor(request):
     hasil = request.POST.get("hasil")
     jf = _nomor(request.POST.get("jawaban_gagal"), part.jumlah + 1)
     ff = _nomor(request.POST.get("file_gagal"), part.jumlah_file + 1)
+    # DISERAHKAN only records that the page handed the finished ZIP to the browser's download mechanism; browsers do not
+    # tell the page whether the file was actually written, so nothing here claims it was saved.
+    unduhan = request.POST.get("unduhan", "")
     if (hasil not in {"LENGKAP", "PARSIAL", "GAGAL"} or jf is None or ff is None
-            or (hasil != "GAGAL" and (hasil == "LENGKAP") != (jf == ff == 1))):
+            or (hasil != "GAGAL" and (hasil == "LENGKAP") != (jf == ff == 1))
+            or unduhan not in ("", "DISERAHKAN") or (unduhan and hasil == "GAGAL")):
         return galat("HASIL_TIDAK_VALID", 400)
     catat(request.user.pk, "HASIL_BROWSER", hasil, job=job, bagian=no, jumlah=part.jumlah,
-          jawaban_gagal=jf - 1, jumlah_file=part.jumlah_file, file_gagal=ff - 1)
+          jawaban_gagal=jf - 1, jumlah_file=part.jumlah_file, file_gagal=ff - 1, **({"unduhan": unduhan} if unduhan else {}))
     return JsonResponse({"tercatat": True})

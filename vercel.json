@@ -5,7 +5,8 @@
     "deploymentEnabled": {
       "feat/formulir-plkb": false,
       "feat/download-semua-formulir": false,
-      "fix/download-semua-formulir-cutoff": false
+      "fix/download-semua-formulir-cutoff": false,
+      "fix/download-semua-formulir-unduhan": false
     }
   },
   "regions": [

@@ -164,6 +164,227 @@ class BrowserEksporTests(DataMonitoring, StaticLiveServerTestCase):
         return Dokumen.objects.create(kredensial=obj, jenis="SIP", nama_file_asli="..\\../../CON.pdf", tipe_file="PDF",
                                       **self.record(size, fault))
 
+    @staticmethod
+    def db(fn):
+        # Playwright's sync API runs an event loop in this thread; Django ORM calls go through a worker thread.
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(1) as pool:
+            return pool.submit(fn).result()
+
+    @staticmethod
+    def snapshot_data():
+        from apps.kredensial.models import Kredensial
+        from apps.plkb.models import KredensialPLKB
+
+        return [list(qs.order_by("pk").values()) for qs in (Kredensial.objects.all(), IdentitasPLKK.objects.all(),
+                                                           KredensialPLKB.objects.all(), Dokumen.objects.all())]
+
+    def pantau(self):
+        """Record every browser download and every inventory request; trap any folder-picker call."""
+        self.downloads, self.permohonan, self.daftar_bagian = [], [], []
+        self.page.evaluate("""window.__pemilihFolder = 0;
+            window.showDirectoryPicker = () => { window.__pemilihFolder++; return Promise.reject(new DOMException('uji', 'AbortError')); }; 0;""")
+        if getattr(self, "_dipantau", None) is self.page:
+            return
+        self._dipantau = self.page
+        self.page.on("download", lambda d: self.downloads.append(d))
+        self.page.on("request", lambda r: self.permohonan.append(r.url) if "/download-semua-formulir/mulai/" in r.url else
+                     self.daftar_bagian.append(parse_qs(urlparse(r.url).query)["bagian"][0])
+                     if "/ekspor/data/" in r.url and "file=" not in r.url and "anggota=" not in r.url else None)
+
+    def tunggu_pesan(self, teks, timeout=120000):
+        self.page.wait_for_function("t => document.querySelector('#ekspor-pesan').textContent.includes(t)", arg=teks,
+                                    timeout=timeout)
+        return self.page.locator("#ekspor-pesan").text_content()
+
+    def tunggu_unduhan(self, jumlah):
+        for _ in range(600):
+            if len(self.downloads) >= jumlah:
+                break
+            self.page.wait_for_timeout(100)
+        self.page.wait_for_timeout(300)
+        self.assertEqual(len(self.downloads), jumlah, [d.suggested_filename for d in self.downloads])
+
+    def semua_sekali_klik(self, *, selesai=True):
+        self.pantau()
+        with self.page.expect_response(lambda r: "/download-semua-formulir/mulai/" in r.url) as begin:
+            self.page.get_by_role("button", name="Download Semua Formulir (ZIP)").click()
+        job = begin.value.json() if begin.value.ok else None
+        if selesai:
+            text = self.tunggu_pesan("Selesai.")
+            self.assertIn("tidak dapat memastikan file sudah tersimpan", text)
+            self.tunggu_unduhan(len(job["bagian"]))
+            self.assertEqual(self.page.evaluate("window.__pemilihFolder"), 0)
+            self.assertEqual(len(self.permohonan), 1)
+            self.assertFalse(self.page.locator("#ekspor-lanjut").is_visible())
+        return job, sorted(self.downloads, key=lambda d: d.suggested_filename)
+
+    def formulir_kecil(self, jumlah, file_per_formulir=1):
+        for i in range(jumlah):
+            obj = self.rs(self.rs_1, versi=i + 1, status=StatusKredensial.values[i % 5])
+            for _ in range(file_per_formulir):
+                self.dok(obj, size=300 + i)
+
+    def buka_semua(self):
+        self.page.goto(self.live_server_url + reverse("monitoring:ekspor_semua"))
+        self.page.get_by_role("button", name="Download Semua Formulir (ZIP)").wait_for()
+        self.page.wait_for_function("() => !document.querySelector('#ekspor-form button').disabled")
+
+    def test_satu_zip_tanpa_maintenance_langsung_terunduh(self):
+        for i in range(9):
+            Wilayah.objects.create(nama=f"Kanwil Uji {i}")
+        self.formulir_kecil(1)
+        self.open_browser()
+        self.buka_semua()
+        self.assertEqual(self.page.locator("#ekspor-izin-unduhan").count(), 0)
+        job, (download,) = self.semua_sekali_klik()
+        self.assertEqual(len(job["bagian"]), 1)
+        self.assertEqual(download.suggested_filename, "FORMULIR-PLKK-BAGIAN-001.zip")
+        with zipfile.ZipFile(download.path()) as z:
+            self.assertIsNone(z.testzip())
+            names = z.namelist()
+            manifest = json.loads(z.read("DOWNLOAD-SEMUA-FORMULIR-PLKK/RINGKASAN-BAGIAN-001/MANIFEST.json"))
+        self.assertEqual(manifest["hasil"], "LENGKAP")
+        self.assertEqual(len([p for p in names if p.count("/") == 2 and p.endswith("/")]), 11)
+        self.assertEqual(len([p for p in names if "/LAMPIRAN/" in p]), 1)
+        self.assertEqual(len([p for p in names if "/FORMULIR-ISIAN-DRAFT.pdf" in p]), 1)
+        self.assertIn("1 ZIP dibuat dan diserahkan ke browser", self.page.locator("#ekspor-pesan").text_content())
+        self.assertFalse(self.app_errors)
+
+    def test_lanjutkan_dan_unduh_ulang_tanpa_duplikasi_lewat_proxy_vercel(self):
+        from apps.monitoring.models import LogEksporMonitoring
+
+        for i in range(9):
+            Wilayah.objects.create(nama=f"Kanwil Uji {i}")
+        self.formulir_kecil(12)
+        base, _ = self.proxy_vercel({})  # every response chunked + gzip, without Content-Length
+        with patch.object(type(self), "live_server_url", base):
+            self.open_browser()
+            self.buka_semua()
+            # Simulate a browser that silently drops the automatic download of part 2 (as Chromium does when the site
+            # is not allowed to download several files), while the page's click() call itself succeeds.
+            self.page.evaluate("""const klikAsli = HTMLAnchorElement.prototype.click;
+                window.__dibuang = [];
+                HTMLAnchorElement.prototype.click = function () {
+                  if (this.download === 'FORMULIR-PLKK-BAGIAN-002.zip' && !window.__dibuang.length) {
+                    window.__dibuang.push(this.download); return; }
+                  return klikAsli.call(this); }; 0;""")
+            terputus = {"n": 0}
+
+            def putus(route):
+                terputus["n"] += 1
+                route.abort("connectionreset")
+
+            # Part 3 cannot be listed (network failure on the first try and its single retry): the run must stop there.
+            def daftar_bagian_3(url):
+                return "/ekspor/data/" in url and "bagian=3" in url and "file=" not in url and "anggota=" not in url
+
+            self.page.route(daftar_bagian_3, putus)
+            job, _ = self.semua_sekali_klik(selesai=False)
+            parts = len(job["bagian"])
+            self.assertGreaterEqual(parts, 3)
+            text = self.tunggu_pesan("belum.")
+            self.assertIn("Koneksi ke server terputus", text)
+            self.assertIn(f"2/{parts} ZIP sudah diserahkan ke browser", text)
+            self.assertEqual(terputus["n"], 2)
+            self.tunggu_unduhan(1)  # part 2 was dropped by the "browser"
+            self.assertTrue(self.page.locator("#ekspor-lanjut").is_visible())
+            self.assertIn("diserahkan ke browser", self.page.locator("#ekspor-bagian li").nth(1).text_content())
+            self.page.unroute(daftar_bagian_3, putus)
+            self.page.locator("#ekspor-lanjut").click()
+            self.tunggu_pesan("Selesai.")
+            self.tunggu_unduhan(parts - 1)
+            self.assertEqual(self.page.evaluate("window.__dibuang"), ["FORMULIR-PLKK-BAGIAN-002.zip"])
+            # Recovery for the dropped part: rebuild only that part, from the same inventory.
+            self.page.get_by_role("button", name="Unduh ulang bagian 2").click()
+            self.tunggu_unduhan(parts)
+            self.page.wait_for_function("() => !document.querySelector('#ekspor-form button').disabled")
+            self.assertIn("Selesai.", self.page.locator("#ekspor-pesan").text_content())
+            names = [d.suggested_filename for d in self.downloads]
+            self.assertEqual(sorted(names), [f"FORMULIR-PLKK-BAGIAN-{i:03d}.zip" for i in range(1, parts + 1)])
+            self.assertEqual(len(self.permohonan), 1)
+            # Part 1 and 2 were listed once by the first run, 3 twice (failure) then once on resume, 2 once more on recovery.
+            self.assertEqual(self.daftar_bagian.count("1"), 1)
+            self.assertEqual(self.daftar_bagian.count("2"), 2)
+            seen = []
+            for d in self.downloads:
+                with zipfile.ZipFile(d.path()) as z:
+                    self.assertIsNone(z.testzip())
+                    nomor = int(d.suggested_filename[-7:-4])
+                    m = json.loads(z.read(f"DOWNLOAD-SEMUA-FORMULIR-PLKK/RINGKASAN-BAGIAN-{nomor:03d}/MANIFEST.json"))
+                    self.assertEqual(m["hasil"], "LENGKAP")
+                    for f in m["dokumen"]:
+                        self.assertEqual(hashlib.sha256(z.read(f["path"])).hexdigest(), f["sha256_sumber"])
+                        seen.append(f["id"])
+            self.assertEqual(len(seen), len(set(seen)))
+            self.assertEqual(len(seen), 12)
+            diserahkan = self.db(lambda: LogEksporMonitoring.objects.filter(
+                aksi="HASIL_BROWSER", rincian__unduhan="DISERAHKAN").count())
+            self.assertEqual(diserahkan, parts + 1)
+        self.assertFalse(self.app_errors)
+
+    def test_kuota_429_menghentikan_tanpa_zip_parsial_lalu_lanjutkan(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from apps.monitoring import ekspor_views, kuota_ekspor
+        from apps.monitoring.models import BagianEksporMonitoring
+
+        self.formulir_kecil(12)
+        asli = kuota_ekspor.reservasi_byte
+        state = {"tolak": True, "panggilan": 0}
+
+        def reservasi(akun_id, job, ukuran):
+            state["panggilan"] += 1
+            pertama = BagianEksporMonitoring.objects.get(ekspor=job, nomor=1)
+            if state["tolak"] and state["panggilan"] > pertama.jumlah + pertama.jumlah_file:
+                return kuota_ekspor.Ditolak("KUOTA_BYTE_AKUN", timezone.now() + timedelta(minutes=40))
+            return asli(akun_id, job, ukuran)
+
+        self.enterContext(patch.object(ekspor_views.kuota_ekspor, "reservasi_byte", side_effect=reservasi))
+        self.open_browser()
+        self.buka_semua()
+        job, _ = self.semua_sekali_klik(selesai=False)
+        text = self.tunggu_pesan("belum.")
+        self.assertIn("Batas unduhan akun tercapai", text)
+        self.assertIn("Lanjutkan Unduhan", text)
+        self.tunggu_unduhan(1)
+        self.assertEqual(self.downloads[0].suggested_filename, "FORMULIR-PLKK-BAGIAN-001.zip")
+        self.assertTrue(self.page.locator("#ekspor-lanjut").is_visible())
+        state["tolak"] = False
+        self.page.locator("#ekspor-lanjut").click()
+        self.tunggu_pesan("Selesai.")
+        self.tunggu_unduhan(len(job["bagian"]))
+        self.assertFalse(any("PARSIAL" in d.suggested_filename for d in self.downloads))
+        self.assertEqual(len(self.permohonan), 1)
+        self.assertFalse(self.app_errors)
+
+    def test_sesi_berakhir_dan_csrf_salah_maintenance_on_off(self):
+        self.user.username = "plkkmonitor"
+        self.user.save(update_fields=["username"])
+        self.formulir_kecil(1)
+        self.open_browser()
+        for maintenance in (True, False):
+            with self.subTest(maintenance=maintenance), self.settings(PLKK_MAINTENANCE_MODE=maintenance):
+                self.buka_semua()
+                self.page.evaluate("document.querySelector('#ekspor-form [name=csrfmiddlewaretoken]').value = 'x'.repeat(64)")
+                self.semua_sekali_klik(selesai=False)
+                self.assertIn("Sesi Monitoring berakhir atau izin berubah", self.tunggu_pesan("Masuk kembali"))
+                self.buka_semua()
+                self.page.context.clear_cookies()
+                self.semua_sekali_klik(selesai=False)
+                self.assertIn("Sesi Monitoring berakhir atau izin berubah", self.tunggu_pesan("Masuk kembali"))
+                self.assertFalse(self.page.locator("#ekspor-lanjut").is_visible())
+                self.assertEqual(self.downloads, [])
+                self.page.goto(self.live_server_url + reverse("monitoring:masuk"))
+                self.page.locator("#id_username").fill(self.user.username)
+                self.page.locator("#id_password").fill(SANDI_UJI)
+                self.page.get_by_role("button", name="Masuk").click()
+                self.page.get_by_role("heading", name="Monitoring Nasional").wait_for()
+        self.assertFalse(self.app_errors)
+
     def test_satu_tombol_salinan_pdf_zip_berbagian_dan_fallback(self):
         self.user.username = "plkkmonitor"
         self.user.save(update_fields=["username"])
@@ -192,23 +413,21 @@ class BrowserEksporTests(DataMonitoring, StaticLiveServerTestCase):
         Dokumen.objects.create(kredensial=draft, jenis="SIP", nama_file_asli="Dokumen Sintetis Office",
                                tipe_file="PDF", **self.record(512, None, ext="docx"))
         self.enterContext(self.settings(PLKK_MAINTENANCE_MODE=True))
+        sebelum = self.snapshot_data()
         self.open_browser()
-        self.page.evaluate("window.showDirectoryPicker = undefined")
         self.page.get_by_role("link", name="Download Semua Formulir", exact=True).click()
-        with self.page.expect_response(lambda r: "/download-semua-formulir/mulai/" in r.url) as begin:
-            self.page.get_by_role("button", name="Download Semua Formulir (ZIP)").click()
-        job = begin.value.json()
+        self.assertTrue(self.page.locator("#ekspor-izin-unduhan").is_visible())
+        job, downloads = self.semua_sekali_klik()
         self.assertEqual(job["jumlah"], 6)
         self.assertEqual(job["pra_operasional"]["jumlah"], 1)
         self.assertEqual(job["jumlah_file"], 4)
         self.assertGreater(len(job["bagian"]), 1)
+        self.assertEqual(len(downloads), len(job["bagian"]))
+        self.assertEqual(self.db(self.snapshot_data), sebelum)
         names, pdfs, files, partial = [], [], [], []
-        for part in job["bagian"]:
+        for part, download in zip(job["bagian"], downloads):
             number = part["nomor"]
-            with self.page.expect_download() as event:
-                self.page.get_by_role("link", name=f"Simpan ZIP bagian {number}").click()
-            download = event.value
-            self.assertIn(f"-bagian-{number:03d}", download.suggested_filename)
+            self.assertRegex(download.suggested_filename, rf"^FORMULIR-PLKK-BAGIAN-{number:03d}(-PARSIAL)?\.zip$")
             with zipfile.ZipFile(download.path()) as archive:
                 self.assertIsNone(archive.testzip())
                 names.extend(archive.namelist())

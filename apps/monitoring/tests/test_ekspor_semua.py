@@ -1,17 +1,19 @@
 import hashlib
 import io
+import uuid
 from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth.models import Permission
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from pypdf import PdfReader
 
 from apps.documents.models import Dokumen
 from apps.faskes.models import Wilayah
 from apps.kredensial.models import IdentitasPLKK, Kredensial, StatusKredensial
-from apps.monitoring import ekspor_data
+from apps.monitoring import ekspor_data, ekspor_views
 from apps.monitoring.models import DraftDihapus, EksporMonitoring, KuotaInventarisEkspor, LogEksporMonitoring
 from apps.plkb.models import KredensialPLKB
 from apps.pratama.models import FormulirPratama
@@ -191,3 +193,80 @@ class SemuaFormulirTests(DataMonitoring, TestCase):
         self.user.user_permissions.remove(self.izin)
         self.assertEqual(guarded.post(start, HTTP_X_CSRFTOKEN=token).status_code, 403)
         self.assertEqual(guarded.post("/api/autosave/", HTTP_X_CSRFTOKEN=token).status_code, 503)
+
+    def _klik(self, klien=None):
+        # Spread clicks beyond the 15-second burst limit; that limit is tested separately.
+        LogEksporMonitoring.objects.filter(aksi="PERMOHONAN").update(waktu=timezone.now() - timedelta(minutes=1))
+        return (klien or self.client).post(reverse("monitoring:ekspor_semua_mulai"))
+
+    def test_klik_berulang_dan_masuk_ulang_tidak_mengunci_akun(self):
+        # Production 23 Nov 2026: repeated clicks/re-logins left 8 live inventories and every later click got HTTP 429
+        # BATAS_INVENTARIS_AKTIF ("Unduhan belum bisa disiapkan") until the 2-hour TTL ran out.
+        pertama = self._klik().json()
+        bagian_lama = pertama["bagian"][0]["url"]
+        self.assertEqual(self.client.get(bagian_lama).status_code, 200)
+        kedua = self._klik()
+        self.assertEqual(kedua.status_code, 200)
+        # Same session: the superseded inventory stops serving data, so an old tab cannot compete for the stream slot.
+        self.assertEqual(self.client.get(bagian_lama).status_code, 404)
+        self.assertEqual(self.client.get(kedua.json()["bagian"][0]["url"]).status_code, 200)
+        for i in range(ekspor_views.MAX_INVENTARIS_AKTIF + 3):
+            if i % 3 == 0:  # a new login rotates the session; inventories of the old session can never be used again
+                self.client = Client()
+                masuk(self.client, username=self.user.username)
+            r = self._klik()
+            self.assertEqual(r.status_code, 200, r.content[:200])
+        aktif = EksporMonitoring.objects.filter(akun=self.user, berakhir__gt=timezone.now())
+        self.assertEqual(aktif.count(), 1)
+        self.assertEqual(str(aktif.get().pk), r.json()["id"])
+        self.assertEqual(LogEksporMonitoring.objects.filter(aksi="INVENTARIS", hasil="DIGANTIKAN").count(),
+                         ekspor_views.MAX_INVENTARIS_AKTIF + 4)
+
+    def test_inventaris_aktif_lain_tetap_dibatasi_dengan_waktu_tersedia(self):
+        lain = self.client.post(reverse("monitoring:ekspor_mulai"), {"lampiran": "on"})
+        self.assertEqual(lain.status_code, 200)
+        EksporMonitoring.objects.filter(pk=lain.json()["id"]).update(berakhir=timezone.now() + timedelta(minutes=30))
+        job = EksporMonitoring.objects.get(pk=lain.json()["id"])
+        for _ in range(ekspor_views.MAX_INVENTARIS_AKTIF - 1):
+            job.pk = None
+            job.id = uuid.uuid4()
+            job.berakhir = timezone.now() + timedelta(hours=1)
+            job.save(force_insert=True)
+        r = self._klik()
+        self.assertEqual(r.status_code, 429)
+        self.assertEqual(r.json()["galat"], "BATAS_INVENTARIS_AKTIF")
+        self.assertLessEqual(int(r["Retry-After"]), 30 * 60)
+        self.assertIn("tersedia_setelah", r.json())
+        # Filtered exports are never superseded by the simple download.
+        self.assertEqual(EksporMonitoring.objects.filter(berakhir__gt=timezone.now()).count(), ekspor_views.MAX_INVENTARIS_AKTIF)
+
+    def test_sibuk_memberi_retry_after_dan_laporan_unduhan_diserahkan(self):
+        with patch("apps.monitoring.ekspor_views._klaim", return_value=None):
+            r = self._klik()
+        self.assertEqual((r.status_code, r.json()["galat"], r["Retry-After"]), (429, "EKSPOR_SEDANG_BERJALAN", "2"))
+        for _ in range(6):
+            LogEksporMonitoring.objects.create(akun_id=self.user.pk, aksi="PERMOHONAN", hasil="DIMINTA")
+        r = self.client.post(reverse("monitoring:ekspor_semua_mulai"))
+        self.assertEqual((r.status_code, r.json()["galat"], r["Retry-After"]), (429, "TERLALU_BANYAK_INVENTARIS", "15"))
+        job = self._klik().json()
+        lapor = reverse("monitoring:ekspor_lapor")
+        dasar = {"job": job["id"], "bagian": 1, "jawaban_gagal": 1, "file_gagal": 1}
+        for hasil, unduhan, status in (("LENGKAP", "DISERAHKAN", 200), ("LENGKAP", "", 200), ("LENGKAP", "TERSIMPAN", 400),
+                                       ("GAGAL", "DISERAHKAN", 400)):
+            r = self.client.post(lapor, {**dasar, "hasil": hasil, "unduhan": unduhan})
+            self.assertEqual(r.status_code, status, (hasil, unduhan))
+        log = LogEksporMonitoring.objects.filter(aksi="HASIL_BROWSER").order_by("pk")
+        self.assertEqual([row.rincian.get("unduhan") for row in log], ["DISERAHKAN", None])
+
+    def test_halaman_unduhan_standar_tanpa_pemilih_folder(self):
+        halaman = self.client.get(reverse("monitoring:ekspor_semua"))
+        self.assertContains(halaman, 'id="ekspor-lanjut"')
+        self.assertContains(halaman, "Lanjutkan Unduhan")
+        self.assertContains(halaman, "FORMULIR-PLKK-BAGIAN-001.zip")
+        self.assertNotContains(halaman, "data-multi")
+        from django.conf import settings
+
+        script = (settings.BASE_DIR / "static/js/monitoring-ekspor.js").read_text(encoding="utf-8")
+        self.assertNotIn("showDirectoryPicker", script)
+        self.assertNotIn("getFileHandle", script)
+        self.assertIn("link.download = filename", script)
