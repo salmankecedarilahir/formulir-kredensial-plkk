@@ -167,6 +167,10 @@ def _inventaris_file(ids, *, format_tersimpan=False):
     return by_parent
 
 
+def sejak_operasional(qs):
+    return qs.filter(created_at__gte=BATAS_OPERASIONAL)
+
+
 def inventaris(f, *, dihapus, lampiran, objek, tanpa_draft, tanpa_selesai, tanpa_ulang, sertakan_pra_operasional=False,
               format_tersimpan=False):
     """Freeze membership, file references and metadata in a short DB snapshot, never reading Blob.
@@ -194,7 +198,7 @@ def inventaris(f, *, dihapus, lampiran, objek, tanpa_draft, tanpa_selesai, tanpa
             pra_operasional += (k.filter(created_at__lt=BATAS_OPERASIONAL).count()
                                 + p.filter(created_at__lt=BATAS_OPERASIONAL).count())
             if not sertakan_pra_operasional:
-                k, p = k.filter(created_at__gte=BATAS_OPERASIONAL), p.filter(created_at__gte=BATAS_OPERASIONAL)
+                k, p = sejak_operasional(k), sejak_operasional(p)
             for qs, plkb in ((k, False), (p, True)):
                 rows.extend(_baris(qs, plkb).order_by("pk")[:MAX_ANGGOTA + 1 - len(rows)].iterator(chunk_size=256))
                 if len(rows) > MAX_ANGGOTA:
@@ -213,7 +217,7 @@ def inventaris(f, *, dihapus, lampiran, objek, tanpa_draft, tanpa_selesai, tanpa
 def ringkasan_semua():
     """Count the archive's scope without reading answers, opening files, or creating a job."""
     with pandangan_baca():
-        k, p = queries._dasar()
+        k, p = map(sejak_operasional, queries._dasar())
         kantor = set()
         jumlah = belum = 0
         for qs, plkb in ((k, False), (p, True)):
@@ -234,7 +238,7 @@ def ringkasan_semua():
         return {
             "jumlah": jumlah, "kanwil": Wilayah.objects.pilihan().count(), "kantor": len(kantor),
             "lampiran": lampiran, "belum_terpetakan": belum,
-            "dihapus": sum(qs.count() for qs in queries._dasar(dihapus=True)),
+            "dihapus": sum(sejak_operasional(qs).count() for qs in queries._dasar(dihapus=True)),
             "multi": (jumlah > MAX_ANGGOTA_BAGIAN or lampiran > MAX_FILE_BAGIAN
                       or jumlah * RESERVASI_JAWABAN + byte > MAX_PAYLOAD),
         }
@@ -284,8 +288,10 @@ def filter_job(f, *, objek, **opsi):
 
 
 def _batas_tanggal(qs, f):
-    # Defence in depth for frozen membership; jobs created before this option existed carry no key and keep old behaviour.
-    return qs if f.get("sertakan_pra_operasional", True) else qs.filter(created_at__gte=BATAS_OPERASIONAL)
+    # Simple exports always enforce the cutoff, including when reading frozen part references.
+    if f.get("salinan_pdf") or not f.get("sertakan_pra_operasional", True):
+        return sejak_operasional(qs)
+    return qs
 
 
 def pengajuan_tersedia(job, m):
