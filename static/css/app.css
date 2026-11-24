@@ -48,6 +48,9 @@ code { background: #eef2f6; padding: .1rem .3rem; border-radius: 4px; font-size:
 .nav a:hover { opacity: 1; text-decoration: underline; }
 .nav__akun { display: flex; align-items: center; gap: .6rem; margin: 0; }
 .nav__email { color: #fff; font-size: .85rem; opacity: .9; }
+/* Tombol .btn--ghost berwarna primer: di atas latar header (primer) harus putih agar teksnya terlihat. */
+.nav__akun .btn--ghost { color: #fff; border-color: rgba(255, 255, 255, .65); }
+.nav__akun .btn--ghost:hover { background: rgba(255, 255, 255, .16); }
 
 /* Layout umum */
 .page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap; }

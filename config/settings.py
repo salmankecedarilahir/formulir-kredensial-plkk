@@ -37,7 +37,8 @@ def env_list(name, default=""):
 EM_VERCEL = bool(os.environ.get("VERCEL"))
 MONITORING_EKSPOR_AKTIF = env_bool("MONITORING_EKSPOR_AKTIF", default=False)
 # Mode pemeliharaan (persiapan migrasi layanan). True: semua halaman/endpoint aplikasi ditutup (503) untuk siapa pun,
-# KECUALI akun di PLKK_MAINTENANCE_AKUN yang aktif dan memegang izin monitoring eksplisit -> hanya Monitoring Nasional.
+# KECUALI akun di PLKK_MAINTENANCE_AKUN yang aktif dan memegang izin monitoring eksplisit -> Monitoring Nasional dan
+# aplikasi Kredensialing PLKK (rute eksplisit saja; lihat apps/core/pemeliharaan.py).
 # Daftar akun sengaja konstanta (bukan env): tidak dapat diperluas lewat konfigurasi. Lihat apps/core/pemeliharaan.py.
 PLKK_MAINTENANCE_MODE = env_bool("PLKK_MAINTENANCE_MODE", default=False)
 PLKK_MAINTENANCE_AKUN = ("plkkmonitor",)
@@ -109,7 +110,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
-    "apps.core.pemeliharaan.PemeliharaanMiddleware",  # saklar PLKK_MAINTENANCE_MODE: tutup aplikasi kecuali Monitoring allowlist
+    "apps.core.pemeliharaan.PemeliharaanMiddleware",  # saklar PLKK_MAINTENANCE_MODE: tutup aplikasi kecuali akun allowlist
     "apps.accounts.middleware.LoginDiperlukanMiddleware",
     "apps.kredensial.pemilik.PemilikBrowserMiddleware",  # mode demo: kredensial hanya untuk browser pembuatnya (saklar)
     "apps.monitoring.draft.DraftDihapusMiddleware",  # draft yang dihapus tim monitoring (soft delete) tidak dapat dibuka/diubah
@@ -133,6 +134,7 @@ TEMPLATES = [
                 "apps.pratama.context.demo_lokal",
                 "apps.faskes.context.pengelolaan_klasifikasi",
                 "apps.plkb.context.navigasi",
+                "apps.core.context.pemeliharaan_admin",
             ],
         },
     },

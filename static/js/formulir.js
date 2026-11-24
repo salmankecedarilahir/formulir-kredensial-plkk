@@ -137,6 +137,9 @@
       }
       throw new Error("tidak tersimpan");
     }).catch(function () {
+      if (window.plkkSimpanSnapshot) {
+        window.plkkSimpanSnapshot(true);  // sesi administrator berakhir/jaringan putus: salin isian agar dapat dipulihkan
+      }
       if (window.confirm("Pilihan yang belum disimpan tidak dapat disimpan otomatis dan akan hilang.\n" +
           "Pilih Batal lalu tekan Simpan, atau OK untuk melanjutkan.")) {
         berubah = false;

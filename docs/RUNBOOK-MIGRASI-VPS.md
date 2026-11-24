@@ -3,7 +3,7 @@
 Status: **siap direncanakan, belum dijalankan.** Dokumen ini tidak mengizinkan perubahan DNS, VPS, Neon, atau Blob.
 Melengkapi rancangan PR #49 (`docs/DEPLOY-VPS.md`, `docs/MIGRASI-DATA-VPS.md`, `deploy/vps/`, perintah
 `salin_blob_ke_filesystem`, `laporan_pemilik_browser`) dengan kondisi Production terkini: Production **tidak** di-pause,
-penulisan dibekukan dengan mode pemeliharaan (`docs/PEMELIHARAAN.md`), dan data sudah mencakup tabel ekspor
+penulisan pengguna dibekukan dengan mode pemeliharaan (`docs/PEMELIHARAAN.md`; hanya `plkkmonitor` yang masih dapat menulis), dan data sudah mencakup tabel ekspor
 monitoring.0003–0005.
 
 ## 0. Fakta sumber (diverifikasi 22 Nov 2026, read-only)
@@ -38,6 +38,10 @@ monitoring.0003–0005.
 
 1. **Bekukan penulisan**: aktifkan `PLKK_MAINTENANCE_MODE=True` di Vercel (redeploy). Verifikasi: anonim/cabang 503,
    POST ditolak, `plkkmonitor` tetap membuka Monitoring. Catat waktu mulai (UTC).
+   **Perhatian (revisi 24 Nov 2026):** `plkkmonitor` kini juga boleh membuat/mengisi/menyimpan formulir dan mengunggah lampiran
+   selama pemeliharaan (`docs/PEMELIHARAAN.md`), jadi pemeliharaan **tidak lagi membekukan semua penulisan**. Selama jendela
+   cutover (langkah 1 sampai restore terverifikasi) operator `plkkmonitor` WAJIB tidak menulis apa pun di aplikasi, atau backup
+   final diambil setelah aktivitas itu berhenti dan dua backup berurutan terbukti identik (`isi_sha256`, kecuali sesi/percobaan login).
 2. **Tunggu request terakhir selesai** (maks. durasi fungsi 60 detik) lalu ambil **backup final** read-only:
    `backup_final.py backup` (pg_dump 18 `-Fc`, snapshot REPEATABLE READ, manifest jumlah baris + md5 isi per tabel,
    semua schema) dan `backup_blob.py backup` (list + unduh + SHA-256 vs DB). Keduanya harus `LULUS`.
