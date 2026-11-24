@@ -44,9 +44,20 @@ dibuka dengan sesi yang sama (tombol di navigasi aplikasi dan di halaman pemelih
   akun Monitoring lain, superuser, username mirip, akun tanpa izin eksplisit/nonaktif, sesi lama).
 - **Kepemilikan per browser** (`plkk_pemilik`) tidak berubah: pengajuan yang dibuat plkkmonitor milik browser itu; aktor audit =
   `plkkmonitor` (bukan `system-demo`). Pengajuan tersebut tercatat di sistem Production dan tampil di Monitoring.
-- **Sesi**: aktivitas di aplikasi menyegarkan jam diam Monitoring (maks. 1 penulisan sesi per menit). Bila jam diam/mutlak Monitoring
-  sudah lewat, halaman aplikasi tetap dilayani (isian yang sedang diketik tidak hilang) tetapi jam TIDAK dihidupkan kembali, sehingga
-  Monitoring tetap meminta masuk ulang. Tombol Keluar di aplikasi memakai `/pemeliharaan/keluar/` (bukan `/akun/keluar/`).
+- **Sesi (tanpa akses bila kedaluwarsa)**: batas diam (`MONITORING_IDLE_MENIT`, 30) dan batas mutlak (`MONITORING_SESI_MAKS_JAM`, 8)
+  Monitoring berlaku juga di aplikasi. Sesi yang melewati batas, tanpa penanda waktu, atau yang sudah hilang di server **tidak
+  memberi akses apa pun**: pengguna di-logout dan view tidak dijalankan (503 "Sesi administrator berakhir"; klien JSON menerima
+  `{"galat": "PEMELIHARAAN", "sesi": "BERAKHIR"}`). Aktivitas di aplikasi menyegarkan jam diam (maks. 1 penulisan sesi/menit).
+- **Menjaga sesi selama aktif**: `static/js/pemeliharaan_sesi.js` (hanya dimuat untuk sesi administrator) memanggil
+  `POST /pemeliharaan/ping/` (ber-CSRF; 200 bila sesi sah, 401 bila tidak) tiap sepertiga batas diam (15-300 detik) **hanya bila
+  ada aktivitas** (ketik/klik/gulir). Tab yang dibiarkan tanpa aktivitas tidak menjaga sesi, jadi tetap berakhir.
+- **Isian tidak hilang saat login ulang**: salinan isian formulir (tanpa berkas, token CSRF, dan nomor revisi) disimpan di
+  `sessionStorage` tab ini saat form dikirim dan saat sesi terdeteksi berakhir (ping 401 atau simpan otomatis gagal). Bila server
+  menjawab 503 pada halaman aplikasi, halaman pemeliharaan menandai salinan itu "pulih"; setelah masuk ulang pengguna kembali ke
+  halaman asal (`?next=`, hanya rute aplikasi pada daftar di atas; untuk POST dipakai path Referer sehaluan) dan isian dipulihkan
+  dengan banner "dipulihkan dari browser ini". Salinan tidak ditandai "pulih" dibuang saat halaman dibuka. Batasan: berkas yang
+  belum diunggah harus dipilih ulang; data hanya ada di tab/browser itu dan hilang saat tab ditutup; tidak dikirim ke server.
+- Tombol Keluar di aplikasi memakai `/pemeliharaan/keluar/` (bukan `/akun/keluar/`).
 
 Respons pemeliharaan: status 503, `Retry-After: 3600`, `Cache-Control: no-store, private`, `Vary: Cookie`,
 `X-Robots-Tag: noindex`. Halaman hanya menampilkan username akun yang login (di-escape), tidak pernah token/sesi.

@@ -124,6 +124,11 @@ class AdminAplikasiTests(Dasar, TestCase):
         self.assertRedirects(r, reverse("kredensial:dashboard"), fetch_redirect_response=False)
         return klien
 
+    @staticmethod
+    def _prefiks():
+        from django.conf import settings
+        return settings.MONITORING_URL_PREFIKS
+
     def data_baru(self, **ubah):
         return {"wilayah": self.w_a.pk, "kantor": self.k_a2.pk, "faskes": self.rs_2.pk, "periode": 2027, **ubah}
 
@@ -343,8 +348,7 @@ class AdminAplikasiTests(Dasar, TestCase):
 
     def test_plkkmonitor_tanpa_izin_eksplisit_nonaktif_atau_superuser_tanpa_izin_ditolak(self):
         user = get_user_model().objects.get(username=ADMIN)
-        klien = Client()
-        klien.force_login(user)
+        klien = self.masuk_admin()
         self.assertEqual(klien.get("/").status_code, 200)
         user.user_permissions.remove(izin("akses_monitoring"))
         self.assertEqual(klien.get("/").status_code, 503)  # izin dicabut -> sesi yang sama langsung ditolak
@@ -373,26 +377,179 @@ class AdminAplikasiTests(Dasar, TestCase):
         klien.get("/")
         self.assertEqual(klien.session[KUNCI_AKTIVITAS], setelah)  # < 60 detik: tidak menulis sesi lagi
 
-    def test_sesi_melewati_batas_diam_tetap_melayani_aplikasi_tetapi_monitoring_meminta_masuk_ulang(self):
-        klien = self.masuk_admin(csrf=False)
+    def kedaluwarsakan(self, klien, *, diam=None, masuk_pada=None):
         sesi = klien.session
-        basi = time.time() - 31 * 60  # lewat MONITORING_IDLE_MENIT (30)
-        sesi[KUNCI_AKTIVITAS] = basi
+        if diam is not None:
+            sesi[KUNCI_AKTIVITAS] = time.time() - diam
+        if masuk_pada is not None:
+            sesi[KUNCI_MASUK_PADA] = time.time() - masuk_pada
         sesi.save()
-        # Pengisian formulir tidak diputus (isian yang sedang diketik tidak hilang) dan jam diam TIDAK dihidupkan kembali.
-        self.assertEqual(klien.get("/").status_code, 200)
-        self.assertEqual(klien.post(reverse("kredensial:baru"), self.data_baru()).status_code, 302)
-        self.assertEqual(klien.session[KUNCI_AKTIVITAS], basi)
-        r = klien.get(reverse("monitoring:dashboard"))  # Monitoring tetap menegakkan batas diamnya sendiri
+
+    def test_sesi_melewati_batas_diam_tidak_memberi_akses_aplikasi(self):
+        klien = self.masuk_admin(csrf=False)
+        self.kedaluwarsakan(klien, diam=31 * 60)  # lewat MONITORING_IDLE_MENIT (30)
+        jumlah = Kredensial.objects.count()
+        r = klien.post(reverse("kredensial:baru"), self.data_baru())  # request pertama setelah sesi habis: ditolak, view tidak jalan
+        self.assertPemeliharaan(r)
+        self.assertContains(r, "Sesi administrator berakhir", status_code=503)
+        self.assertEqual(Kredensial.objects.count(), jumlah)
+        self.assertNotIn("_auth_user_id", klien.session)  # sesi dihapus di server
+        for url in ("/", reverse("kredensial:baru"), reverse("plkb:baru")):
+            self.assertPemeliharaan(klien.get(url))  # tetap tertutup sampai masuk ulang
+        self.assertEqual(Kredensial.objects.count(), jumlah)
+
+    def test_sesi_melewati_batas_mutlak_tidak_memberi_akses_aplikasi(self):
+        klien = self.masuk_admin()
+        self.kedaluwarsakan(klien, masuk_pada=9 * 3600)  # lewat MONITORING_SESI_MAKS_JAM (8)
+        r = klien.get("/")
+        self.assertPemeliharaan(r)
+        self.assertContains(r, "Sesi administrator berakhir", status_code=503)
+
+    def test_sesi_tanpa_penanda_waktu_tidak_memberi_akses_aplikasi(self):
+        klien = Client()
+        klien.force_login(get_user_model().objects.get(username=ADMIN))  # tidak lewat mulai_sesi: tanpa penanda
+        r = klien.get("/")
+        self.assertPemeliharaan(r)
+        self.assertContains(r, "Sesi administrator berakhir", status_code=503)
+
+    def test_sesi_berakhir_klien_json_mendapat_penanda_sesi_dan_view_tidak_jalan(self):
+        klien = self.masuk_admin(csrf=False)
+        self.kedaluwarsakan(klien, diam=31 * 60)
+        awal = sidik(self)
+        r = klien.post(reverse("kredensial:identitas", args=[self.rs_cabang.pk]), {"aksi": "simpan", "plkk-alamat": "x"},
+                       HTTP_X_REQUESTED_WITH="XMLHttpRequest", HTTP_ACCEPT="application/json")
+        self.assertPemeliharaan(r, json=True)
+        self.assertEqual(r.json()["sesi"], "BERAKHIR")
+        self.assertEqual(sidik(self), awal)
+
+    def test_monitoring_tetap_meminta_masuk_ulang_pada_sesi_berakhir(self):
+        klien = self.masuk_admin()
+        self.kedaluwarsakan(klien, diam=31 * 60)
+        r = klien.get(reverse("monitoring:dashboard"))
         self.assertRedirects(r, reverse("monitoring:masuk"), fetch_redirect_response=False)
         self.assertNotIn("_auth_user_id", klien.session)
 
-    def test_sesi_tanpa_penanda_waktu_tidak_menyegarkan_apa_pun(self):
-        klien = Client()
-        klien.force_login(get_user_model().objects.get(username=ADMIN))  # tidak lewat mulai_sesi: tanpa penanda
+    def test_masuk_ulang_kembali_ke_halaman_asal(self):
+        klien = Client(enforce_csrf_checks=True)
+        masuk_pemeliharaan(klien)
+        url = reverse("kredensial:identitas", args=[self.rs_cabang.pk])
+        self.kedaluwarsakan(klien, diam=31 * 60)
+        r = klien.get(url)
+        self.assertContains(r, f'href="{reverse("pemeliharaan:masuk")}?next={url}"', status_code=503)
+        # Halaman masuk membawa tujuan sebagai kolom tersembunyi, dan setelah masuk pengguna kembali ke halaman itu.
+        halaman = klien.get(f'{reverse("pemeliharaan:masuk")}?next={url}')
+        self.assertContains(halaman, f'name="next" value="{url}"')
+        r = klien.post(reverse("pemeliharaan:masuk"), {"csrfmiddlewaretoken": token_dari(halaman), "username": ADMIN, "password": SANDI_UJI, "next": url})
+        self.assertRedirects(r, url, fetch_redirect_response=False)
+        self.assertEqual(klien.get(url).status_code, 404)  # ownership per browser tetap berlaku (bukan milik browser ini)
+
+    def test_masuk_ulang_dari_post_memakai_referer_halaman_bukan_url_aksi(self):
+        klien = self.masuk_admin(csrf=False)
+        self.kedaluwarsakan(klien, diam=31 * 60)
+        halaman = reverse("sdm:sdm", args=[self.rs_cabang.pk])
+        aksi = reverse("sdm:simpan_rekap_sip", args=[self.rs_cabang.pk])
+        r = klien.post(aksi, {"aksi": "simpan"}, HTTP_REFERER=f"http://testserver{halaman}")
+        self.assertContains(r, f'href="{reverse("pemeliharaan:masuk")}?next={halaman}"', status_code=503)
+        # Referer lintas-situs atau tanpa Referer: tidak ada tujuan (halaman utama).
+        klien2 = self.masuk_admin(csrf=False)
+        self.kedaluwarsakan(klien2, diam=31 * 60)
+        r = klien2.post(aksi, {"aksi": "simpan"}, HTTP_REFERER="https://evil.example/kredensial/1/")
+        self.assertNotContains(r, "next=", status_code=503)
+        self.assertContains(r, f'href="{reverse("pemeliharaan:masuk")}"', status_code=503)
+
+    def test_tujuan_setelah_masuk_hanya_rute_aplikasi_sehost(self):
+        pk = self.rs_cabang.pk
+        sah = ["/", f"/kredensial/{pk}/identitas/", f"/kredensial/{pk}/sdm/", "/plkb/baru/", f"/kredensial/{pk}/identitas/?x=1"]
+        tolak = ["", "https://evil.example/", "//evil.example/x", "/\\evil.example/", "javascript:alert(1)", "http://testserver/kredensial/baru/",
+                 f"/{self._prefiks()}/", f"/{self._prefiks()}/masuk/", f"/kredensial/{pk}/hapus/", "/akun/masuk/", "/admin/", "/pemeliharaan/ping/",
+                 "/kredensial/../kredensial/baru/", f"/kredensial/{pk}/identitas/%2e%2e/", "/tidak-ada/", "/" + "a" * 400, "  "]
+        for nilai in sah:
+            with self.subTest(sah=nilai):
+                request = RequestFactory().get("/pemeliharaan/masuk/", {"next": nilai})
+                self.assertEqual(pemeliharaan._tujuan_setelah_masuk(request), nilai)
+        for nilai in tolak:
+            with self.subTest(tolak=nilai):
+                request = RequestFactory().get("/pemeliharaan/masuk/", {"next": nilai})
+                self.assertEqual(pemeliharaan._tujuan_setelah_masuk(request), "/")
+                request = RequestFactory().post("/pemeliharaan/masuk/", {"next": nilai})
+                self.assertEqual(pemeliharaan._tujuan_setelah_masuk(request), "/")
+
+    def test_masuk_dengan_next_berbahaya_tetap_ke_halaman_utama(self):
+        for nilai in ("https://evil.example/", "//evil.example/", f"/{self._prefiks()}/", "/kredensial/1/hapus/"):
+            with self.subTest(next=nilai):
+                PercobaanLoginMonitoring.objects.all().delete()
+                klien = Client()
+                token = token_dari(klien.get(reverse("pemeliharaan:masuk")))
+                r = klien.post(reverse("pemeliharaan:masuk"), {"csrfmiddlewaretoken": token, "username": ADMIN, "password": SANDI_UJI, "next": nilai})
+                self.assertRedirects(r, "/", fetch_redirect_response=False)
+        halaman = Client().get(f'{reverse("pemeliharaan:masuk")}?next=https://evil.example/')
+        self.assertNotContains(halaman, "evil.example")
+        self.assertNotContains(halaman, 'name="next"')
+
+    def test_tautan_masuk_pengunjung_biasa_tidak_membocorkan_awalan_monitoring(self):
+        r = Client().get("/kredensial/baru/")
+        self.assertContains(r, f'href="{reverse("pemeliharaan:masuk")}?next=/kredensial/baru/"', status_code=503)
+        r = Client().get(f"/{self._prefiks()}/")
+        self.assertNotContains(r, "next=", status_code=503)
+        self.assertNotContains(r, self._prefiks(), status_code=503)
+
+    def test_halaman_503_rute_aplikasi_memuat_penanda_pemulihan_isian_tetapi_bukan_rute_lain(self):
+        """Sesi yang hilang di server membuat request anonim: halaman 503 rute aplikasi tetap menandai salinan isian untuk dipulihkan."""
+        for url in ("/", reverse("kredensial:baru"), reverse("kredensial:identitas", args=[self.rs_cabang.pk])):
+            with self.subTest(url=url):
+                r = Client().get(url)
+                self.assertContains(r, 'id="info-pulih"', status_code=503)
+                self.assertContains(r, "plkk_isian:", status_code=503)
+        r = Client().post(reverse("kredensial:identitas", args=[self.rs_cabang.pk]), {"aksi": "simpan"})
+        self.assertContains(r, 'id="info-pulih"', status_code=503)
+        for url in (f"/{self._prefiks()}/", "/tidak-ada/", "/akun/masuk/", "/pemeliharaan/"):
+            with self.subTest(url=url):
+                self.assertNotContains(Client().get(url), "info-pulih", status_code=503)
+
+    # --- ping (jaga sesi selama pengguna aktif) ---------------------------------------------------------------------
+    def test_ping_menyegarkan_jam_diam_hanya_untuk_sesi_sah(self):
+        klien = self.masuk_admin()
+        self.kedaluwarsakan(klien, diam=20 * 60)
+        r = klien.post(reverse("pemeliharaan:ping"), HTTP_X_CSRFTOKEN=klien.cookies["csrftoken"].value)
+        self.assertEqual((r.status_code, r.json()), (200, {"ok": True}))
+        self.assertIn("no-store", r["Cache-Control"])
+        self.assertLess(time.time() - klien.session[KUNCI_AKTIVITAS], 5)
         self.assertEqual(klien.get("/").status_code, 200)
-        self.assertNotIn(KUNCI_AKTIVITAS, klien.session)
-        self.assertNotIn(KUNCI_MASUK_PADA, klien.session)
+
+    def test_ping_pada_sesi_berakhir_atau_tanpa_sesi_401_dan_logout(self):
+        klien = self.masuk_admin()
+        token = klien.cookies["csrftoken"].value
+        self.kedaluwarsakan(klien, diam=31 * 60)
+        r = klien.post(reverse("pemeliharaan:ping"), HTTP_X_CSRFTOKEN=token)
+        self.assertEqual((r.status_code, r.json()["galat"]), (401, "SESI_BERAKHIR"))
+        self.assertNotIn("_auth_user_id", klien.session)
+        self.assertEqual(klien.get("/").status_code, 503)
+        # Tanpa sesi sama sekali, dan akun non-allowlist: 401 yang sama (tidak membocorkan apa pun).
+        anonim = Client(enforce_csrf_checks=True)
+        anonim.get(reverse("pemeliharaan:masuk"))
+        r = anonim.post(reverse("pemeliharaan:ping"), HTTP_X_CSRFTOKEN=anonim.cookies["csrftoken"].value)
+        self.assertEqual(r.status_code, 401)
+        lain = Client()
+        lain.force_login(self.monitor_lain)
+        self.assertEqual(lain.post(reverse("pemeliharaan:ping")).status_code, 401)
+
+    def test_ping_wajib_post_ber_csrf_dan_tidak_ada_saat_pemeliharaan_mati(self):
+        klien = self.masuk_admin()
+        self.assertEqual(klien.get(reverse("pemeliharaan:ping")).status_code, 405)
+        self.assertEqual(klien.post(reverse("pemeliharaan:ping")).status_code, 403)  # tanpa token CSRF
+        with override_settings(**MATI):
+            self.assertEqual(Client().post(reverse("pemeliharaan:ping")).status_code, 404)
+
+    def test_skrip_sesi_dan_jeda_ping_hanya_untuk_halaman_administrator(self):
+        klien = self.masuk_admin()
+        r = klien.get("/")
+        self.assertContains(r, "js/pemeliharaan_sesi.js")
+        self.assertContains(r, f'data-ping="{reverse("pemeliharaan:ping")}"')
+        self.assertContains(r, 'data-interval="300"')  # sepertiga batas diam 30 menit, dibatasi 300 detik
+        with override_settings(MONITORING_IDLE_MENIT=1):
+            self.assertContains(klien.get("/"), 'data-interval="20"')
+        with override_settings(**MATI):
+            self.assertNotContains(Client().get("/"), "pemeliharaan_sesi.js")
 
     def test_middleware_menolak_path_tidak_kanonik_walau_plkkmonitor(self):
         """PATH_INFO tanpa decode (perilaku Vercel) dan segmen `.`/`..`/`//` ditolak walau pemakainya plkkmonitor sah."""

@@ -11,4 +11,5 @@ urlpatterns = [
     path("masuk/", pemeliharaan.masuk, name="masuk"),
     path("keluar/", pemeliharaan.keluar, name="keluar"),
     path("ganti-akun/", pemeliharaan.ganti_akun, name="ganti_akun"),
+    path("ping/", pemeliharaan.ping, name="ping"),
 ]

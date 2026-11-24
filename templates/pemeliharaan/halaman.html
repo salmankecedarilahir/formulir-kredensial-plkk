@@ -6,6 +6,40 @@
   <p>Akses sementara hanya dibuka untuk Administrator Kredensialing PLKK.</p>
   <p>Data pengajuan yang sudah dikirim tetap tersimpan dan tidak perlu diisi ulang.</p>
 </div>
+{% if sesi_habis %}
+<div class="pesan" role="alert" style="margin-top:14px">
+  <p><strong>Sesi administrator berakhir.</strong> Masuk kembali untuk melanjutkan.</p>
+</div>
+{% endif %}
+{% if sesi_habis or tandai_pulih %}
+<div class="pesan" id="info-pulih" role="status" style="margin-top:14px" hidden>
+  <p><strong>Isian formulir Anda masih tersimpan di browser ini.</strong> Masuk kembali sebagai Administrator; isian yang belum tersimpan dipulihkan saat Anda kembali ke halaman yang sama (berkas yang belum diunggah perlu dipilih ulang).</p>
+</div>
+<script>
+  /* Tandai salinan isian di penyimpanan sesi browser ini agar dipulihkan setelah masuk ulang (lihat static/js/pemeliharaan_sesi.js).
+     Salinan hanya ada bila halaman formulir dibuka sebagai administrator di tab ini; pengunjung lain tidak terpengaruh. */
+  (function () {
+    try {
+      var jalur = [location.pathname];
+      if (document.referrer) {
+        var asal = new URL(document.referrer);
+        if (asal.origin === location.origin) { jalur.push(asal.pathname); }
+      }
+      var ada = false;
+      jalur.forEach(function (p) {
+        var kunci = "plkk_isian:" + p, mentah = sessionStorage.getItem(kunci);
+        if (mentah) {
+          var data = JSON.parse(mentah);
+          data.pulih = true;
+          sessionStorage.setItem(kunci, JSON.stringify(data));
+          ada = true;
+        }
+      });
+      if (ada) { document.getElementById("info-pulih").hidden = false; }
+    } catch (e) { /* penyimpanan sesi tidak tersedia: abaikan */ }
+  })();
+</script>
+{% endif %}
 
 {% if akun %}
   <p class="identitas">Anda masuk sebagai <strong>{{ akun.get_username }}</strong></p>
@@ -25,7 +59,7 @@
   </div>
 {% else %}
   <div class="aksi">
-    <a class="tombol tombol--utama" href="{% url 'pemeliharaan:masuk' %}">Masuk</a>
+    <a class="tombol tombol--utama" href="{{ url_masuk|default:'/pemeliharaan/masuk/' }}">Masuk</a>
   </div>
 {% endif %}
 {% endblock %}

@@ -52,6 +52,7 @@
   <script src="{% static 'js/sekali_klik.js' %}" defer></script>
   <script src="{% static 'js/batas_upload.js' %}" defer></script>
   <script src="{% static 'js/formulir.js' %}" defer></script>
+  {% if pemeliharaan_admin %}<script src="{% static 'js/pemeliharaan_sesi.js' %}" data-ping="{% url 'pemeliharaan:ping' %}" data-masuk="{% url 'pemeliharaan:masuk' %}" data-interval="{{ pemeliharaan_ping_detik }}" defer></script>{% endif %}
   {% block scripts %}{% endblock %}
 </body>
 </html>
