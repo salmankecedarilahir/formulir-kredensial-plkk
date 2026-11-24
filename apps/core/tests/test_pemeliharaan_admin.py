@@ -544,6 +544,17 @@ class AdminAplikasiTests(Dasar, TestCase):
         lain.force_login(self.monitor_lain)
         self.assertPemeliharaan(lain.get(reverse("monitoring:dashboard")))
 
+    def test_context_processor_tahan_request_tanpa_sesi(self):
+        """Request sintetis (RequestFactory) tanpa atribut session tidak boleh membuat render halaman gagal."""
+        from apps.core.context import pemeliharaan_admin
+
+        request = RequestFactory().get("/")
+        request.user = get_user_model().objects.get(username=ADMIN)
+        self.assertFalse(pemeliharaan_admin(request)["pemeliharaan_tautan_aplikasi"])
+        request.user = None
+        self.assertFalse(pemeliharaan_admin(request)["pemeliharaan_tautan_aplikasi"])
+        self.assertFalse(pemeliharaan_admin(RequestFactory().get("/"))["pemeliharaan_admin"])
+
     # --- ping (jaga sesi selama pengguna aktif) ---------------------------------------------------------------------
     def test_ping_menyegarkan_jam_diam_hanya_untuk_sesi_sah(self):
         klien = self.masuk_admin()

@@ -7,7 +7,9 @@ def _boleh_tautan_aplikasi(request):
     """True bila sesi administrator pemeliharaan yang SAH (akun allowlist, belum kedaluwarsa) sedang melihat halaman ini."""
     from apps.core import pemeliharaan
 
-    if not pemeliharaan.aktif() or not pemeliharaan.akun_diizinkan(getattr(request, "user", None)):
+    if not pemeliharaan.aktif() or not hasattr(request, "session"):  # tanpa sesi (mis. request sintetis) tidak ada sesi sah
+        return False
+    if not pemeliharaan.akun_diizinkan(getattr(request, "user", None)):
         return False
     from apps.monitoring.akses import sesi_kedaluwarsa  # impor malas (siklus impor saat settings dimuat)
 
