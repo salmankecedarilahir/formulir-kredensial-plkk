@@ -7,7 +7,8 @@
       "feat/download-semua-formulir": false,
       "fix/download-semua-formulir-cutoff": false,
       "fix/download-semua-formulir-unduhan": false,
-      "feat/download-zip-per-kanwil": false
+      "feat/download-zip-per-kanwil": false,
+      "fix/pdf-kanwil-template-asli": false
     }
   },
   "regions": [

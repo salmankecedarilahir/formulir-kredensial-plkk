@@ -11,6 +11,7 @@ from django.utils import timezone
 from pypdf import PdfReader
 
 from apps.documents.models import Dokumen
+from apps.export_pdf.models import ExportPDF
 from apps.faskes.models import Wilayah
 from apps.kredensial.models import IdentitasPLKK, Kredensial, StatusKredensial
 from apps.monitoring import ekspor_data, ekspor_views
@@ -125,32 +126,47 @@ class SemuaFormulirTests(DataMonitoring, TestCase):
         self.assertEqual(self.pr.created_at, ekspor_data.BATAS_OPERASIONAL + timedelta(minutes=1))
         self.assertEqual({m["status"] for m in rows}, set(StatusKredensial.values))
         self.assertEqual({m["kategori"] for m in rows}, {"RS", "PRATAMA", "FASKES_BARU", "PLKB"})
-        texts = {}
+        texts, pdfs = {}, {}
+        judul = {"RS": "Formulir Kredensial PLKK Rumah Sakit", "PRATAMA": "Formulir Kredensialing PLKK Pratama",
+                 "PLKB": "Formulir Penilaian Kredensial PLKB"}
         for m in rows:
             r = m.pop("_pdf")
             self.assertEqual(r["Content-Type"], "application/pdf")
             self.assertIn("no-store", r["Cache-Control"])
             self.assertEqual(r["X-Ekspor-SHA256"], hashlib.sha256(r.content).hexdigest())
             self.assertEqual(r["X-Ekspor-Status"], m["status"])
+            # Same layout as the individual Export PDF: RS = official template + Daftar Lampiran; Pratama/PLKB = form.
+            terpisah = m["id"] == str(self.draft.pk)
+            self.assertEqual(r["X-Ekspor-Lampiran"],
+                             "TERPISAH" if terpisah else "TERGABUNG" if m["formulir"] == "RS" else "TIDAK_ADA")
+            self.assertEqual(r["X-Ekspor-Catatan"], "LAMPIRAN_TIDAK_DAPAT_DIGABUNG" if terpisah
+                             # "A20": "tidak" and "jawaban_lama" are not answers of today's Pratama form
+                             else "JAWABAN_DI_LUAR_TEMPLATE:2" if m["id"] == str(self.pr.pk) else "")
             pages = PdfReader(io.BytesIO(r.content)).pages
-            texts[m["id"]] = "\n".join(p.extract_text() for p in pages)
-            self.assertIn("SALINAN ISIAN — BELUM DIVERIFIKASI", texts[m["id"]])
-            self.assertIn(m["nama"], texts[m["id"]])
-            self.assertIn("Belum diisi", texts[m["id"]])
+            texts[m["id"]], pdfs[m["id"]] = "\n".join(p.extract_text() for p in pages), r.content
+            self.assertTrue(texts[m["id"]].startswith(judul[m["formulir"]]), texts[m["id"]][:80])
+            for generik in ("SALINAN", "BELUM DIVERIFIKASI", "Belum diisi", "Isian Tersimpan", "Status saat diekspor"):
+                self.assertNotIn(generik, texts[m["id"]])
+            if m["formulir"] == "RS" and not terpisah:
+                self.assertEqual(len(pages), 5)
+                self.assertEqual([tuple(map(float, p.mediabox[2:])) for p in pages[:4]], [(595.0, 842.0)] * 4)
+                self.assertIn(m["nama"], texts[m["id"]])
+                self.assertIn("DAFTAR LAMPIRAN", texts[m["id"]])
         draft = texts[str(self.draft.pk)]
+        # Official overlay: the address box keeps its two printed lines and shortens longer text with "...".
         self.assertIn("Baris <awal> & teks", draft)
-        self.assertIn("UJUNG ALAMAT", draft)
-        self.assertEqual(draft.count("lanjutan:"), 250)
-        self.assertIn("Aspek Sarana dan Prasarana", draft)
+        self.assertNotIn("UJUNG ALAMAT", draft)
+        self.assertNotIn("DAFTAR LAMPIRAN", draft)  # its SIP file is missing from storage: form pages only, noted
+        self.assertEqual(len(PdfReader(io.BytesIO(pdfs[str(self.draft.pk)])).pages), 4)
         self.assertIn("Alamat Pratama Uji", texts[str(self.pr.pk)])
-        self.assertIn("Isi Pratama Uji", texts[str(self.pr.pk)])
+        self.assertNotIn("Isi Pratama Uji", texts[str(self.pr.pk)])  # legacy key has no place on the official form
         self.assertIn("Alamat PLKB Uji", texts[str(self.pl.pk)])
-        self.assertIn("Belum terpetakan", texts[str(self.pl.pk)])
-        self.assertIn("1 - 3", texts[str(self.pl.pk)])
+        self.assertEqual(texts[str(self.pl.pk)].count("(•)"), 1)  # the one stored PLKB answer (B35) is marked
         self.assertEqual(before, [list(qs.values()) for qs in (
             Kredensial.objects.all(), IdentitasPLKK.objects.all(), AspekSarpras.objects.all(),
             KredensialPLKB.objects.all(), FormulirPratama.objects.all())])
-        self.assertEqual(LogEksporMonitoring.objects.filter(aksi="SALINAN_PDF", hasil="TERSEDIA").count(), 8)
+        self.assertEqual(LogEksporMonitoring.objects.filter(aksi="PDF_FORMULIR", hasil="TERSEDIA").count(), 8)
+        self.assertFalse(ExportPDF.objects.exists())  # no export version is created by the Kanwil download
         self.assertGreater(KuotaInventarisEkspor.objects.get(ekspor_id=job["id"]).byte, 0)
 
     def test_kanwil_wajib_kanwil_asli(self):

@@ -24,6 +24,7 @@ from .models import BagianEksporMonitoring
 
 MIB = 1024 * 1024
 MAX_FILE = 24 * MIB
+MAX_PDF = 4 * MIB  # one per-Kanwil Export PDF (apps/export_pdf/baca_saja.MAX_PDF)
 MAX_JAWABAN = 512 * 1024
 MAX_PAYLOAD = 28 * MIB  # includes a reservation for Jawaban.json + escaped HTML per member
 MAX_ANGGOTA_BAGIAN = 12
@@ -371,7 +372,18 @@ def _serialisasi_jawaban(out):
     return data
 
 
-def jawaban(job, m, *, dengan_panjang=False, salinan=False):
+def objek_ekspor(job, m):
+    """(object, current status) of one inventory member for the read-only Export PDF render, or None when it left the
+    frozen scope. Call inside pandangan_baca(); the object is a Kredensial (RS/Pratama) or KredensialPLKB."""
+    qs = pengajuan_tersedia(job, m)
+    is_plkb = m["sumber"] == "PLKB"
+    obj = (qs if is_plkb else qs.select_related(*BAGIAN_FORM)).first()
+    if obj is None:
+        return None
+    return obj, _baris(qs, is_plkb).get()["m_status"]
+
+
+def jawaban(job, m, *, dengan_panjang=False):
     with pandangan_baca():
         qs = pengajuan_tersedia(job, m)
         is_plkb = m["sumber"] == "PLKB"
@@ -390,11 +402,6 @@ def jawaban(job, m, *, dengan_panjang=False, salinan=False):
         else:
             out.update({key: _field(getattr(obj, key, None)) for key in BAGIAN_FORM})
             out.update(kandidat_dokter=_banyak(obj.kandidat_dokter), rekap_sip=_banyak(obj.rekap_sip))
-            if salinan:
-                out["pengajuan"]["jenis_faskes"] = obj.jenis_faskes_snapshot
-                out["dokter_terverifikasi"] = _banyak(DokterTerverifikasi.objects.filter(verifikasi__kredensial=obj))
-                _serialisasi_jawaban(out)
-                return out
             out.update(verifikasi_daftar_dokter=_banyak(obj.verifikasi_daftar_dokter),
                        dokter_terverifikasi=_banyak(DokterTerverifikasi.objects.filter(verifikasi__kredensial=obj)),
                        dokumen=_banyak(obj.dokumen),
@@ -410,8 +417,6 @@ def jawaban(job, m, *, dengan_panjang=False, salinan=False):
                                 out["verifikasi_daftar_dokter"], out["dokter_terverifikasi"], nilai, out["pdf_bertanda_tangan"])
                 for row in section)
         data = _serialisasi_jawaban(out)
-        if salinan:
-            return out
         if not is_plkb and nilai:
             riwayat = ekspor_snapshot.riwayat(obj.export_pdf, nilai, out)
     payload = data[:-1] + b',"riwayat_snapshot_pdf":' + json.dumps(

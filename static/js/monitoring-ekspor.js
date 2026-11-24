@@ -124,7 +124,8 @@
       if (size != null && offset !== size) throw new Kegagalan("STREAM_TERPOTONG", true);
       const bytes = buffer.subarray(0, offset);
       if (pdf) return {bytes: bytes.slice(), digest: response.headers.get("X-Ekspor-SHA256"),
-        status: response.headers.get("X-Ekspor-Status")};
+        status: response.headers.get("X-Ekspor-Status"), lampiran: response.headers.get("X-Ekspor-Lampiran"),
+        catatan: (response.headers.get("X-Ekspor-Catatan") || "").split(",").filter(Boolean)};
       return framed ? {bytes, panjang: response.headers.get("X-Ekspor-Jawaban-Bytes")} : bytes;
     } catch (e) {
       if (e instanceof Kegagalan) throw e;
@@ -417,6 +418,7 @@
         return `${folder(f.anggota)}/${location}${prefix}-${f.id}-${safe(f.nama.replace(/\.[^.]*$/, ""), 20)}.${f.ext || "bin"}`;
       };
       const total = job.jumlah + job.jumlah_file;
+      const lampiranPdf = new Set(["TERGABUNG", "TIDAK_ADA", "TERPISAH"]);
       let done = 0;
       const tick = (text) => progress(`${text} · ${++done}/${total} item · ZIP ${mb(archive.size)}`);
       const members = [];
@@ -427,10 +429,12 @@
         const pdf = await retry(() => requestBytes(m.url, {limit: 4 * MIB, type: "application/pdf", pdf: true}));
         const status = Object.hasOwn(STATUS, pdf.status) ? STATUS[pdf.status] : undefined;
         const sha = await hash(pdf.bytes);
-        if (!status || !pdf.bytes.length || sha !== pdf.digest) throw new Kegagalan("PDF_TIDAK_VALID");
-        const path = `${folder(m)}/FORMULIR-ISIAN-${status}.pdf`;
+        if (!status || !pdf.bytes.length || sha !== pdf.digest || !lampiranPdf.has(pdf.lampiran)) throw new Kegagalan("PDF_TIDAK_VALID");
+        // Export PDF rendered with the submission's original generator and template (same as the individual export).
+        const path = `${folder(m)}/FORMULIR-${status}.pdf`;
         archive.add(path, pdf.bytes);
-        Object.assign(item, {path, sha256: sha, status_dibaca: pdf.status, hasil: "OK", galat: undefined});
+        Object.assign(item, {path, sha256: sha, status_dibaca: pdf.status, lampiran_pdf: pdf.lampiran,
+          catatan_pdf: pdf.catatan, hasil: "OK", galat: undefined});
       }
       async function addFile(f, doc) {
         if (f.galat || !Number.isSafeInteger(f.byte) || f.byte < 1 || f.byte > maxFile) throw new Kegagalan(f.galat || "BATAS_FILE");
@@ -461,7 +465,7 @@
           if (m.galat) item.galat = m.galat;
           else await attempt(addPdf, item, m, "pdf");
           members.push(item);
-          tick("membuat PDF isian");
+          tick("membuat PDF formulir");
         }
         for (const f of data.lampiran) {
           const doc = {pengajuan: id(f.anggota), id: f.id, jenis: f.jenis, tipe: f.tipe, current: f.current, nama_asli: f.nama,
@@ -484,25 +488,29 @@
         file_gagal: docs.filter(d => d.hasil !== "OK").length};
       summary.hasil = summary.jawaban_gagal || summary.file_gagal ? "PARSIAL" : "LENGKAP";
       const gagal = [
-        ...members.filter(m => m.hasil !== "OK").map(m => `PDF isian ${m.nama} (ID ${m.id}): ${m.galat}`),
+        ...members.filter(m => m.hasil !== "OK").map(m => `PDF formulir ${m.nama} (ID ${m.id}): ${m.galat}`),
         ...docs.filter(d => d.hasil !== "OK").map(d => `Lampiran ${d.nama_asli || d.id} (${d.pengajuan}): ${d.galat}`),
       ];
+      const terpisah = members.filter(m => m.hasil === "OK" && m.lampiran_pdf === "TERPISAH");
       progress("menutup ZIP…");
       const recap = encoder.encode(csv(members));
       archive.add(`${top}/RINGKASAN-UNDUHAN.txt`, [
         `${job.cakupan.kanwil.nama} · ${summary.hasil === "LENGKAP" ? "LENGKAP" : "TIDAK LENGKAP"}`,
         document.querySelector("#ekspor-periode").textContent.trim(),
-        `Formulir: ${job.jumlah - summary.jawaban_gagal}/${job.jumlah} PDF salinan isian (SALINAN ISIAN — BELUM DIVERIFIKASI).`,
+        `Formulir: ${job.jumlah - summary.jawaban_gagal}/${job.jumlah} PDF formulir (template Export PDF asli aplikasi).`,
         `Lampiran asli, PDF resmi, dan PDF bertanda tangan: ${job.jumlah_file - summary.file_gagal}/${job.jumlah_file}.`,
         `Kantor Cabang: ${job.cakupan.kantor.length} folder.` +
           (job.cakupan.belum_terpetakan ? ` ${job.cakupan.belum_terpetakan} pengajuan tanpa cabang valid ada di KC-BELUM-TERPETAKAN.` : ""),
         `${job.cakupan.dihapus} draft yang dihapus tidak disertakan.`,
         "Setiap file diperiksa jumlah byte dan SHA-256-nya terhadap data tersimpan; hasil per file ada di MANIFEST.json.",
-        "PDF salinan berisi isian yang tersimpan saat masing-masing pengajuan dibaca.",
+        "PDF formulir memakai generator Export PDF yang sama dengan export individual dan berisi seluruh jawaban yang " +
+          "tersimpan saat pengajuan dibaca, termasuk Draft. Jawaban yang belum diisi dibiarkan kosong; tanda tangan tidak dibuat.",
+        ...(terpisah.length ? ["", "PDF FORMULIR TANPA LAMPIRAN TERGABUNG (lampiran asli tetap ada di folder LAMPIRAN):",
+          ...terpisah.map(m => `${m.nama} (ID ${m.id})`)] : []),
         ...(gagal.length ? ["", "ITEM YANG GAGAL:", ...gagal] : []),
       ].join("\r\n"));
       archive.add(`${top}/REKAP-FORMULIR.csv`, recap);
-      archive.add(`${top}/MANIFEST.json`, json({versi: 2, jenis: "ZIP_PER_KANWIL", kanwil: job.cakupan.kanwil,
+      archive.add(`${top}/MANIFEST.json`, json({versi: 3, jenis: "ZIP_PER_KANWIL", kanwil: job.cakupan.kanwil,
         id_ekspor: job.id, filter: job.filter, waktu_inventaris: job.waktu_inventaris, waktu_ekspor: occurred,
         snapshot_atomik_isi: false, jumlah_pengajuan: job.jumlah, jumlah_file: job.jumlah_file, ...summary,
         sha256_csv: await hash(recap), kantor_cabang: job.cakupan.kantor, pengajuan: members, dokumen: docs}));

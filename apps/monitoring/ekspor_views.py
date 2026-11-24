@@ -1,6 +1,5 @@
 """Private browser export: a short inventory, bounded JSON and one authenticated stream at a time."""
 
-import hashlib
 import re
 import uuid
 from contextlib import ExitStack
@@ -37,6 +36,7 @@ from .models import BagianEksporMonitoring, EksporMonitoring, LogEksporMonitorin
 
 TTL = timedelta(hours=2)
 MAX_INVENTARIS_AKTIF = 8
+AKSI_PDF = "PDF_FORMULIR"  # audit action of the per-Kanwil Export PDF (older rows: "SALINAN_PDF", generic layout)
 
 
 class FormEkspor(FormFilter):
@@ -281,7 +281,8 @@ def _buat_inventaris(request, actor, filters, kwargs, *, semua=False):
                                waktu=now, berakhir=now + TTL, jumlah=len(rows))
         # Parts are only request batches for the browser; a Kanwil download always becomes ONE ZIP in the browser.
         parts = ekspor_data.susun_bagian(job, rows, files, semua=bool(semua))
-        if semua and sum(b.byte_file for b in parts) > kuota_ekspor.BYTE_INVENTARIS:
+        # The Export PDF of each submission (formulir + merged attachments) is charged to the same inventory quota.
+        if semua and sum(b.byte_file for b in parts) + len(rows) * ekspor_data.MAX_PDF > kuota_ekspor.BYTE_INVENTARIS:
             raise ekspor_data.BatasEkspor("Ukuran lampiran Kanwil ini melebihi batas satu unduhan.")
         pra_operasional = {"batas": f["batas_operasional"], "disertakan": bool(f["sertakan_pra_operasional"]), "jumlah": pra}
         with transaction.atomic():
@@ -406,8 +407,10 @@ def _file(request, job, part, pos):
     return response
 
 
-def _salinan_pdf(request, job, part, pos):
-    from . import ekspor_pdf
+def _pdf_formulir(request, job, part, pos):
+    """Export PDF of one submission rendered read-only with its ORIGINAL generator and template
+    (apps/export_pdf/baca_saja.py): any status, nothing written except the audit row and quota."""
+    from apps.export_pdf import baca_saja
 
     actor = request.user.pk
     claim = _klaim(actor)
@@ -421,31 +424,38 @@ def _salinan_pdf(request, job, part, pos):
             member = part.rencana["anggota"][pos - 1]
             rincian = {"job": job, "bagian": part.nomor, "urutan": pos}
             try:
-                jawaban = ekspor_data.jawaban(job, member, salinan=True)
-                if jawaban is None:
-                    catat(actor, "SALINAN_PDF", "TIDAK_TERSEDIA", **rincian)
+                # Database reads in one short read-only snapshot; attachments are read from storage afterwards.
+                with ekspor_data.pandangan_baca():
+                    found = ekspor_data.objek_ekspor(job, member)
+                    if found is not None:
+                        obj, status = found
+                        bahan = baca_saja.formulir(obj)
+                if found is None:  # audit is written outside the read-only transaction
+                    catat(actor, AKSI_PDF, "TIDAK_TERSEDIA", **rincian)
                     return galat("JAWABAN_TIDAK_TERSEDIA", 404)
-                pdf = ekspor_pdf.render(jawaban)
-            except ekspor_data.BatasEkspor:
-                catat(actor, "SALINAN_PDF", "BATAS", **rincian)
-                return galat("BATAS_JAWABAN", 422)
-            except Exception:
-                # ReportLab errors can contain user-entered text. Never pass them through to logs.
-                catat(actor, "SALINAN_PDF", "RENDER_GAGAL", **rincian)
-                return galat("PDF_GAGAL", 500)
+                hasil = baca_saja.selesaikan(bahan)
+            except baca_saja.RenderGagal as exc:
+                # Codes only: renderer errors can contain user-entered text and are never passed to logs.
+                catat(actor, AKSI_PDF, exc.kode, **rincian)
+                if exc.kode == "BATAS_UKURAN_PDF":
+                    return galat("BATAS_PDF", 422)
+                return galat("PDF_GAGAL", 503 if exc.kode == "STORAGE_GAGAL" else 500)
             if not _masih_berwenang(request.session.session_key, actor, job, member):
-                catat(actor, "SALINAN_PDF", "TANPA_IZIN", **rincian)
+                catat(actor, AKSI_PDF, "TANPA_IZIN", **rincian)
                 return galat("TANPA_IZIN", 403)
-            ditolak = kuota_ekspor.reservasi_byte(actor, job, len(pdf))
+            ditolak = kuota_ekspor.reservasi_byte(actor, job, len(hasil.data))
             if ditolak:
-                catat(actor, "SALINAN_PDF", ditolak.kode, **rincian)
+                catat(actor, AKSI_PDF, ditolak.kode, **rincian)
                 return _galat_kuota(ditolak)
-            catat(actor, "SALINAN_PDF", "TERSEDIA", byte_direservasi=len(pdf), **rincian)
-            response = HttpResponse(pdf, content_type="application/pdf")
-            response["X-Ekspor-SHA256"] = hashlib.sha256(pdf).hexdigest()
-            response["X-Ekspor-Status"] = jawaban["pengajuan"]["status"]
+            catat(actor, AKSI_PDF, "TERSEDIA", byte_direservasi=len(hasil.data), lampiran=hasil.lampiran,
+                  catatan=hasil.catatan, **rincian)
+            response = HttpResponse(hasil.data, content_type="application/pdf")
+            response["X-Ekspor-SHA256"] = hasil.sha256
+            response["X-Ekspor-Status"] = status
+            response["X-Ekspor-Lampiran"] = hasil.lampiran
+            response["X-Ekspor-Catatan"] = ",".join(hasil.catatan)
             response["X-Content-Type-Options"] = "nosniff"
-            response["Content-Disposition"] = 'attachment; filename="formulir-isian.pdf"'
+            response["Content-Disposition"] = 'attachment; filename="formulir.pdf"'
             return response
         finally:
             batas_global.lepas(global_claim)
@@ -475,7 +485,7 @@ def data(request):
     if "anggota" in request.GET:
         pos = _nomor(request.GET.get("anggota"), len(members))
         if salinan:
-            return _salinan_pdf(request, job, part, pos) if pos and request.method == "GET" else galat("PDF_TIDAK_TERSEDIA", 404)
+            return _pdf_formulir(request, job, part, pos) if pos and request.method == "GET" else galat("PDF_TIDAK_TERSEDIA", 404)
         try:
             hasil = ekspor_data.jawaban(job, members[pos - 1], dengan_panjang=True) if pos else None
         except ekspor_data.BatasEkspor:

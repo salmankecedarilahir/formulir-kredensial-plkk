@@ -206,21 +206,28 @@ def _gambar_tanda(c, tanda):
     c.drawPath(path, stroke=1, fill=0)
 
 
-def _rencana(isian):
-    """Kelompokkan perintah gambar per halaman. Isian harus LENGKAP dan hanya memakai kunci mapping."""
-    kurang = sorted(set(mapping.MAPPING) - set(isian))
+def _rencana(isian, *, sebagian=False):
+    """Kelompokkan perintah gambar per halaman. Isian harus LENGKAP dan hanya memakai kunci mapping.
+
+    `sebagian=True` (hanya render baca-saja ekspor monitoring, apps/export_pdf/baca_saja.py): kunci yang tidak ada
+    dibiarkan kosong pada template, dan pilihan tanpa nilai butir hanya diberi tanda (kolom Nilai kosong). Kunci asing
+    dan pilihan yang bukan opsi template tetap ditolak. Export resmi selalu memakai mode lengkap.
+    """
+    kurang = [] if sebagian else sorted(set(mapping.MAPPING) - set(isian))
     asing = sorted(set(isian) - set(mapping.MAPPING))
     if kurang or asing:
         raise GenerasiPDFGagal(f"Isian tidak sesuai mapping (kurang: {kurang[:5]}, tidak dikenal: {asing[:5]}).")
     per_halaman = {}
     for kunci, item in mapping.MAPPING.items():
+        if kunci not in isian:
+            continue
         nilai = isian[kunci]
         if isinstance(item, mapping.Pilihan):
             if not isinstance(nilai, dict) or nilai.get("pilihan") not in item.opsi:
                 raise GenerasiPDFGagal(f"Pilihan untuk {kunci} tidak valid: {nilai!r}.")
             tanda = item.opsi[nilai["pilihan"]]
             per_halaman.setdefault(tanda.halaman, []).append(("tanda", tanda, None, kunci))
-            if item.nilai is not None:
+            if item.nilai is not None and not (sebagian and nilai.get("nilai") is None):
                 if nilai.get("nilai") is None:
                     raise GenerasiPDFGagal(f"Nilai untuk {kunci} belum ada.")
                 per_halaman.setdefault(item.nilai.halaman, []).append(("teks", item.nilai, str(nilai["nilai"]), kunci))
@@ -236,7 +243,7 @@ def _rencana(isian):
     return per_halaman
 
 
-def render_overlay(isian, ukuran_halaman, *, footer=None, pengesahan=None):
+def render_overlay(isian, ukuran_halaman, *, footer=None, pengesahan=None, sebagian=False):
     """PDF overlay (bytes) dengan halaman sebanyak `ukuran_halaman`, dan daftar peringatan."""
     from reportlab.pdfgen import canvas
 
@@ -244,7 +251,7 @@ def render_overlay(isian, ukuran_halaman, *, footer=None, pengesahan=None):
         raise GenerasiPDFGagal(
             f"Template memiliki {len(ukuran_halaman)} halaman; mapping dibuat untuk {mapping.JUMLAH_HALAMAN} halaman."
         )
-    per_halaman = _rencana(isian)
+    per_halaman = _rencana(isian, sebagian=sebagian)
     peringatan = []
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=ukuran_halaman[0], invariant=1, pageCompression=1)
@@ -279,8 +286,8 @@ def _ukuran(page):
     return (float(box.width), float(box.height))
 
 
-def buat_pdf(template_bytes, isian, *, footer=None, metadata=None, pengesahan=None):
-    """Template resmi (bytes) + isian -> HasilPDF (file BARU). Template tidak diubah."""
+def buat_pdf(template_bytes, isian, *, footer=None, metadata=None, pengesahan=None, sebagian=False):
+    """Template resmi (bytes) + isian -> HasilPDF (file BARU). Template tidak diubah. `sebagian`: lihat _rencana."""
     from pypdf import PdfReader, PdfWriter
 
     try:
@@ -291,7 +298,8 @@ def buat_pdf(template_bytes, isian, *, footer=None, metadata=None, pengesahan=No
     if any(p.get("/Rotate", 0) for p in template.pages):
         raise GenerasiPDFGagal("Template PDF resmi memiliki halaman berotasi; mapping tidak berlaku.")
 
-    overlay_bytes, peringatan = render_overlay(isian, ukuran_halaman, footer=footer, pengesahan=pengesahan)
+    overlay_bytes, peringatan = render_overlay(isian, ukuran_halaman, footer=footer, pengesahan=pengesahan,
+                                               sebagian=sebagian)
     overlay = PdfReader(io.BytesIO(overlay_bytes))
     writer = PdfWriter(clone_from=template)
     if pengesahan:

@@ -132,8 +132,37 @@ class BrowserEksporTests(DataMonitoring, StaticLiveServerTestCase):
 
         self.enterContext(patch.dict(os.environ, {"BLOB_READ_WRITE_TOKEN": TOKEN}))
         self.enterContext(patch.object(streaming, "_tujuan_blob", side_effect=internal_target))
+        port = server.server_port
+
+        class BlobNotFoundError(Exception):
+            pass
+
+        class KlienBlobUji:
+            """storage.open() (used by the original Export PDF generator to merge attachments) through the same emulator."""
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+            def get(self, name, **_):
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+                try:
+                    conn.request("GET", "/" + name, headers={"Authorization": f"Bearer {TOKEN}", "Accept-Encoding": "identity"})
+                    response = conn.getresponse()
+                    data = response.read()
+                finally:
+                    conn.close()
+                if response.status == 404:
+                    raise BlobNotFoundError(name)
+                if response.status != 200:
+                    raise RuntimeError(f"HTTP {response.status}")
+                return type("Hasil", (), {"content": data})()
+
         for model in (Dokumen, ExportPDF, PDFBertandaTangan):
-            self.enterContext(patch.object(model._meta.get_field("file"), "storage", PenyimpananBlobPrivat()))
+            self.enterContext(patch.object(model._meta.get_field("file"), "storage",
+                                           PenyimpananBlobPrivat(pabrik_klien=KlienBlobUji)))
 
     def open_browser(self, *, deadline_uji=False):
         from playwright.sync_api import sync_playwright
@@ -209,7 +238,8 @@ class BrowserEksporTests(DataMonitoring, StaticLiveServerTestCase):
                 break
             self.page.wait_for_timeout(100)
         self.page.wait_for_timeout(300)
-        self.assertEqual(len(self.downloads), sebelum + unduhan, [d.suggested_filename for d in self.downloads])
+        self.assertEqual(len(self.downloads), sebelum + unduhan,
+                         ([d.suggested_filename for d in self.downloads], row.locator(".status-unduhan").text_content()))
         return row.locator(".status-unduhan").text_content(), self.downloads[sebelum:]
 
     @staticmethod
@@ -284,15 +314,17 @@ class BrowserEksporTests(DataMonitoring, StaticLiveServerTestCase):
         self.assertTrue(all(n.startswith(f"{top}/") for n in names))
         self.assertTrue({f"{top}/", f"{top}/KC-CABANG-UJI-A1/", f"{top}/KC-CABANG-UJI-A2/", f"{top}/KC-BELUM-TERPETAKAN/"} <= set(names))
         self.assertFalse(any("BAGIAN" in n for n in names))
-        pdfs = {n: f for n, f in files.items() if "/FORMULIR-ISIAN-" in n}
+        pdfs = {n: f for n, f in files.items() if "/FORMULIR-" in n}
         self.assertEqual(sorted(n.rsplit("/", 1)[1] for n in pdfs), sorted(
-            f"FORMULIR-ISIAN-{s}.pdf" for s in ("DRAFT", "SELESAI", "MENUNGGU-TTD", "SIAP-TTD", "SEDANG-DIISI", "SEDANG-DIISI")))
+            f"FORMULIR-{s}.pdf" for s in ("DRAFT", "SELESAI", "MENUNGGU-TTD", "SIAP-TTD", "SEDANG-DIISI", "SEDANG-DIISI")))
         from pypdf import PdfReader
 
         teks = {}
         for n, raw in pdfs.items():
             teks[n] = "\n".join(p.extract_text() for p in PdfReader(io.BytesIO(raw)).pages)
-            self.assertIn("SALINAN ISIAN — BELUM DIVERIFIKASI", teks[n])
+            # Original Export PDF generator/template per form type; never the old generic copy layout.
+            self.assertRegex(teks[n], r"^Formulir (Kredensial PLKK Rumah Sakit|Kredensialing PLKK Pratama|Penilaian Kredensial PLKB)")
+            self.assertNotIn("SALINAN", teks[n])
         self.assertTrue(any("Alamat Draft Kanwil Sintetis" in t for n, t in teks.items() if n.endswith("DRAFT.pdf")))
         self.assertTrue(any(f"-ID-{ulang.pk}-PENGAJUAN-2/" in n for n in pdfs))
         self.assertTrue(any(n.startswith(f"{top}/KC-BELUM-TERPETAKAN/PLKB-") and f"-ID-{plkb.pk}" in n for n in pdfs))
@@ -314,13 +346,20 @@ class BrowserEksporTests(DataMonitoring, StaticLiveServerTestCase):
         ringkasan = files[f"{top}/RINGKASAN-UNDUHAN.txt"].decode()
         self.assertIn("LENGKAP", ringkasan)
         self.assertIn("11 November 2026 pukul 00.00 WIB", ringkasan)
+        self.assertIn("template Export PDF asli aplikasi", ringkasan)
+        self.assertNotIn("SALINAN", ringkasan)
+        self.assertEqual(manifest["versi"], 3)
+        self.assertTrue(all(m["lampiran_pdf"] in ("TERGABUNG", "TIDAK_ADA", "TERPISAH") for m in manifest["pengajuan"]))
+        # The draft's synthetic attachments are not real PDFs: its form PDF is the official form alone, and says so.
+        self.assertEqual({m["lampiran_pdf"] for m in manifest["pengajuan"] if m["id"] == str(draft.pk)}, {"TERPISAH"})
+        self.assertIn("TANPA LAMPIRAN TERGABUNG", ringkasan)
         sha_a = hashlib.sha256(zip_a.path().read_bytes()).hexdigest()
         self.assertIn(f"SHA-256 {sha_a}", status_a)
         self.assertIn("LENGKAP", status_a)
         names_b, manifest_b, files_b = self.isi_zip(zip_b.path(), "KANWIL-KANWIL-UJI-B")
         self.assertEqual(manifest_b["hasil"], "LENGKAP")
-        self.assertEqual({n.rsplit("/", 1)[1] for n in files_b if "/FORMULIR-ISIAN-" in n},
-                         {"FORMULIR-ISIAN-DRAFT.pdf", "FORMULIR-ISIAN-SIAP-TTD.pdf"})
+        self.assertEqual({n.rsplit("/", 1)[1] for n in files_b if "/FORMULIR-" in n},
+                         {"FORMULIR-DRAFT.pdf", "FORMULIR-SIAP-TTD.pdf"})
         self.assertIn("KANWIL-KANWIL-UJI-B/KC-CABANG-UJI-B1/", names_b)
         ids = [m["id"] for m in manifest["pengajuan"] + manifest_b["pengajuan"]]
         self.assertEqual(len(ids), len(set(ids)))
