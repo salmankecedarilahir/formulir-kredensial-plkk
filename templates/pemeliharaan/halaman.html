@@ -3,15 +3,16 @@
 <h1>Akses Sementara Dibatasi</h1>
 <div class="pesan" role="status">
   <p>Mohon maaf, sistem saat ini sedang dalam tahap pengecekan dan pemeliharaan internal untuk persiapan migrasi layanan.</p>
-  <p>Akses sementara hanya dibuka untuk Administrator Monitoring Nasional.</p>
+  <p>Akses sementara hanya dibuka untuk Administrator Kredensialing PLKK.</p>
   <p>Data pengajuan yang sudah dikirim tetap tersimpan dan tidak perlu diisi ulang.</p>
 </div>
 
 {% if akun %}
   <p class="identitas">Anda masuk sebagai <strong>{{ akun.get_username }}</strong></p>
   <div class="aksi">
-    {% if boleh_monitoring %}
-      <a class="tombol tombol--utama" href="{% url 'monitoring:dashboard' %}">Buka Monitoring Nasional</a>
+    {% if boleh_akses %}
+      <a class="tombol tombol--utama" href="{% url 'kredensial:dashboard' %}">Buka Kredensialing PLKK</a>
+      <a class="tombol tombol--garis" href="{% url 'monitoring:dashboard' %}">Buka Monitoring Nasional</a>
     {% endif %}
     <form method="post" action="{% url 'pemeliharaan:ganti_akun' %}">
       {% csrf_token %}

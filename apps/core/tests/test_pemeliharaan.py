@@ -1,6 +1,7 @@
-"""Mode pemeliharaan (PLKK_MAINTENANCE_MODE): hanya akun allowlist (plkkmonitor) yang dapat membuka Monitoring Nasional.
+"""Mode pemeliharaan (PLKK_MAINTENANCE_MODE): hanya akun allowlist (plkkmonitor) yang dapat membuka aplikasi dan Monitoring Nasional.
 
-Semua akun, sandi, cookie, dan data FIKTIF. Skenario 1-20 sesuai daftar uji rilis pemeliharaan.
+Semua akun, sandi, cookie, dan data FIKTIF. Skenario 1-20 sesuai daftar uji rilis pemeliharaan; akses plkkmonitor ke aplikasi
+Kredensialing PLKK (alur formulir, Export PDF, daftar rute) diuji di test_pemeliharaan_admin.py.
 """
 
 import re
@@ -170,17 +171,19 @@ class SaklarHidupTests(Dasar, TestCase):
     def test_06_07_plkkmonitor_masuk_dan_membuka_monitoring(self):
         klien = Client(enforce_csrf_checks=True)
         r = masuk_pemeliharaan(klien)
-        self.assertRedirects(r, reverse("monitoring:dashboard"), fetch_redirect_response=False)
+        self.assertRedirects(r, reverse("kredensial:dashboard"), fetch_redirect_response=False)  # halaman utama Kredensialing
         self.assertIn("no-store", r["Cache-Control"])
         r = klien.get(reverse("monitoring:dashboard"))
         self.assertEqual(r.status_code, 200)
         self.assertContains(r, "Monitoring")
         self.assertIn("Cookie", r["Vary"])
         self.assertEqual(klien.get(reverse("monitoring:kanwil", args=[self.w_a.pk])).status_code, 200)
-        # Halaman non-monitoring tetap ditutup, tetapi akun allowlist mendapat tombol kembali ke Monitoring.
-        r = klien.get("/")
+        # Halaman utama kini terbuka untuk akun allowlist; halaman pemeliharaan menawarkan kedua area.
+        self.assertEqual(klien.get("/").status_code, 200)
+        r = klien.get(reverse("pemeliharaan:halaman"))
         self.assertPemeliharaan(r)
         self.assertContains(r, "Buka Monitoring Nasional", status_code=503)
+        self.assertContains(r, "Buka Kredensialing PLKK", status_code=503)
         self.assertContains(r, ADMIN, status_code=503)
         # Halaman masuk Monitoring biasa juga tetap dapat dipakai plkkmonitor.
         klien2 = Client(enforce_csrf_checks=True)

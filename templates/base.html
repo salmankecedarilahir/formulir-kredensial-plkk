@@ -21,7 +21,15 @@
         {% if nav_plkb %}<a href="{% url 'plkb:baru' %}">Formulir PLKB</a>{% endif %}
         {% if nav_klasifikasi %}<a href="{% url 'faskes:daftar_klasifikasi' %}">Klasifikasi Faskes</a>{% endif %}
       </nav>
-      {% if user.is_authenticated %}
+      {% if pemeliharaan_admin %}
+      <div class="nav__akun">
+        <a class="btn btn--ghost btn--sm" href="{% url 'monitoring:dashboard' %}">Monitoring Nasional</a>
+        <form class="nav__akun" method="post" action="{% url 'pemeliharaan:keluar' %}">{% csrf_token %}
+          <span class="nav__email">{{ user.get_username }}</span>
+          <button class="btn btn--ghost btn--sm" type="submit">Keluar</button>
+        </form>
+      </div>
+      {% elif user.is_authenticated %}
       <form class="nav__akun" method="post" action="{% url 'accounts:keluar' %}">{% csrf_token %}
         <span class="nav__email">{{ user.email }}</span>
         <button class="btn btn--ghost btn--sm" type="submit">Keluar</button>
@@ -31,6 +39,7 @@
   </header>
 
   <main class="container main">
+    {% if pemeliharaan_admin %}<div class="alert alert--warning" role="status"><strong>MODE PEMELIHARAAN.</strong> Hanya Administrator Kredensialing PLKK yang dapat mengakses sistem saat ini. Pengajuan yang dibuat atau diubah di sini tercatat di sistem.</div>{% endif %}
     {% if demo_pratama_local %}<div class="alert alert--warning" role="status"><strong>DEMO LOKAL — DATA SINTETIS.</strong> Awal demo: 6 faskes dan 7 histori RS buatan. Bukan database Production 4.401 faskes / 7 kredensial.</div>{% endif %}
     {% if messages %}
       {% for message in messages %}

@@ -3,7 +3,7 @@
 {% block isi %}
 <h1>Masuk Administrator</h1>
 <div class="pesan" role="status">
-  <p>Selama pemeliharaan, hanya Administrator Monitoring Nasional yang dapat masuk.</p>
+  <p>Selama pemeliharaan, hanya Administrator Kredensialing PLKK yang dapat masuk.</p>
 </div>
 <form method="post" action="{% url 'pemeliharaan:masuk' %}" autocomplete="off" style="margin-top:20px">
   {% csrf_token %}

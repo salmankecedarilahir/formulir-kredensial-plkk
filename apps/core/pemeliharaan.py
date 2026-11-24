@@ -5,12 +5,16 @@ Saat saklar mati: middleware tidak melakukan apa pun dan rute /pemeliharaan/ men
 Saat saklar hidup (diputuskan di SERVER pada setiap request, tidak bergantung pada JavaScript):
 - Selalu boleh: file statis, health check `/sehat/`, halaman/masuk/keluar pemeliharaan, serta halaman masuk dan keluar
   Monitoring (`/<prefiks>/masuk/`, `/<prefiks>/keluar/`). Semua POST tetap melewati CSRF dan autentikasi Django biasa.
-- Rute Monitoring lainnya hanya untuk akun yang (1) login lewat sesi Django, (2) aktif, (3) username PERSIS salah satu dari
-  `PLKK_MAINTENANCE_AKUN` (default hanya `plkkmonitor`; bukan pencocokan awalan/huruf besar-kecil), dan (4) memegang izin
-  eksplisit `monitoring.akses_monitoring`. Superuser tidak mendapat pengecualian. View Monitoring tetap memeriksa izinnya
-  sendiri (sesi idle, izin ekspor, izin kelola draft) seperti biasa.
-- Bahkan untuk akun allowlist, request tulis Monitoring yang mengubah data (Hapus Draft / Pulihkan) ditolak; yang lolos hanya
-  metode aman (GET/HEAD/OPTIONS) dan POST ekspor (`ekspor/mulai/`, `download-semua-formulir/mulai/`, `ekspor/lapor/`) yang hanya menulis audit/inventaris ekspor.
+- Akun yang boleh melewati pemeliharaan (satu-satunya): login lewat sesi Django, aktif, username PERSIS salah satu dari
+  `PLKK_MAINTENANCE_AKUN` (default hanya `plkkmonitor`; bukan pencocokan awalan/huruf besar-kecil), dan memegang izin
+  eksplisit `monitoring.akses_monitoring`. Superuser tidak mendapat pengecualian. Tidak ada izin/akun yang dibuat atau diubah.
+- Akun itu boleh membuka (a) Monitoring Nasional dan (b) aplikasi Kredensialing PLKK (dashboard, formulir RS / Pratama /
+  Faskes Baru / PLKB, simpan, unggah lampiran, Export PDF) seperti sebelum pemeliharaan.
+  (a) Rute Monitoring: metode aman (GET/HEAD/OPTIONS) dan POST ekspor (`ekspor/mulai/`, `download-semua-formulir/mulai/`,
+      `ekspor/lapor/`); Hapus Draft / Pulihkan di Monitoring tetap ditolak. View Monitoring memeriksa izinnya sendiri.
+  (b) Rute aplikasi: HANYA rute bernama dalam `NAMESPACE_APLIKASI` (+ dua API pemilih faskes). Penghapusan pengajuan
+      (`kredensial:hapus`), pengelolaan klasifikasi faskes, `/akun/`, `/admin/`, dan rute lain apa pun ditolak (default-deny).
+      Kepemilikan per browser (cookie `plkk_pemilik`) dan seluruh pemeriksaan view tetap berlaku; aktor audit = plkkmonitor.
 - Selain itu SEMUA request (anonim, cookie pemilik cabang/faskes, akun lain, sesi lama, autosave, upload, submit, unduhan
   dokumen, API) dijawab 503 + halaman pemeliharaan (atau JSON untuk klien JSON) TANPA menjalankan view apa pun.
 - Respons pemeliharaan: Cache-Control no-store/private, Vary: Cookie, noindex, Retry-After. Identitas yang ditampilkan hanya
@@ -21,11 +25,13 @@ Mematikan: setel PLKK_MAINTENANCE_MODE=False lalu redeploy (atau rollback ke dep
 
 import logging
 import posixpath
+import time
 
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
+from django.urls import Resolver404, resolve
 from django.utils.cache import add_never_cache_headers, patch_cache_control, patch_vary_headers
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_POST
@@ -40,6 +46,14 @@ JALUR_SEHAT = "/sehat/"
 MONITORING_PUBLIK = frozenset({"masuk/", "keluar/"})
 # Sub-jalur Monitoring yang boleh menerima POST dari akun allowlist: ekspor hanya menulis audit/inventaris, bukan pengajuan.
 MONITORING_POST_ALLOWLIST = frozenset({"ekspor/mulai/", "download-semua-formulir/mulai/", "ekspor/lapor/"})
+# Aplikasi Kredensialing PLKK yang dibuka untuk akun allowlist: namespace URL (seluruh rute di dalamnya) + rute tunggal.
+# Daftar ini SENGAJA eksplisit: namespace/rute baru otomatis ditolak (default-deny) sampai ditambahkan di sini dan di
+# test_rute_aplikasi_sesuai_daftar_emas (apps/core/tests/test_pemeliharaan_admin.py).
+NAMESPACE_APLIKASI = frozenset({"kredensial", "pratama", "documents", "sdm", "sarpras", "aspek_lainnya", "export_pdf", "plkb"})
+RUTE_APLIKASI_TUNGGAL = frozenset({"faskes:api_kantor", "faskes:api_faskes"})  # data pemilih kantor/faskes (hanya baca)
+# Dikecualikan walau namespace-nya diizinkan: menghapus pengajuan bukan bagian dari izin pemeliharaan.
+RUTE_APLIKASI_DITOLAK = frozenset({"kredensial:hapus"})
+SEGARKAN_AKTIVITAS_DETIK = 60
 RETRY_AFTER_DETIK = "3600"
 PESAN_JSON = "Sistem sedang dalam pemeliharaan internal. Akses sementara dibatasi."
 
@@ -71,6 +85,31 @@ def _jalur_kanonik(path):
     return normal == path.rstrip("/") or normal + "/" == path or path == "/"
 
 
+def rute_aplikasi_diizinkan(path):
+    """True bila path adalah rute aplikasi Kredensialing yang dibuka untuk akun allowlist (default-deny; lihat konstanta)."""
+    try:
+        cocok = resolve(path)
+    except Resolver404:
+        return False
+    nama = f"{cocok.namespace}:{cocok.url_name}"
+    if nama in RUTE_APLIKASI_DITOLAK:
+        return False
+    return cocok.namespace in NAMESPACE_APLIKASI or nama in RUTE_APLIKASI_TUNGGAL
+
+
+def _segarkan_aktivitas(request):
+    """Aktivitas di aplikasi menyegarkan jam diam Monitoring (akun yang sama), tetapi tidak menghidupkan kembali sesi yang
+    sudah melewati batas diam/mutlak Monitoring dan tidak memutus pengisian formulir: halaman aplikasi tetap dilayani
+    (agar isian yang sedang diketik tidak hilang), sedangkan Monitoring sendiri tetap meminta masuk ulang."""
+    from apps.monitoring.akses import KUNCI_AKTIVITAS, sesi_kedaluwarsa  # impor malas (siklus impor saat settings dimuat)
+
+    sekarang = time.time()
+    if sesi_kedaluwarsa(request, sekarang):
+        return
+    if sekarang - request.session.get(KUNCI_AKTIVITAS, 0) >= SEGARKAN_AKTIVITAS_DETIK:  # tulis sesi paling sering 1x/menit
+        request.session[KUNCI_AKTIVITAS] = sekarang
+
+
 def _boleh_lewat(request):
     path = request.path_info
     if not _jalur_kanonik(path):
@@ -79,14 +118,19 @@ def _boleh_lewat(request):
     if path.startswith(static) or path == JALUR_SEHAT or path in JALUR_PEMELIHARAAN:
         return True
     awalan = f"/{settings.MONITORING_URL_PREFIKS}/"
-    if not path.startswith(awalan):
+    if path.startswith(awalan):
+        sisa = path[len(awalan):]
+        if sisa in MONITORING_PUBLIK:
+            return True
+        if not akun_diizinkan(request.user):
+            return False
+        return request.method in METODE_AMAN or (request.method == "POST" and sisa in MONITORING_POST_ALLOWLIST)
+    # Aplikasi Kredensialing: hanya akun allowlist, hanya rute dalam daftar eksplisit, semua metode (CSRF/view tetap berlaku).
+    if not akun_diizinkan(request.user) or not rute_aplikasi_diizinkan(path):
         return False
-    sisa = path[len(awalan):]
-    if sisa in MONITORING_PUBLIK:
-        return True
-    if not akun_diizinkan(request.user):
-        return False
-    return request.method in METODE_AMAN or (request.method == "POST" and sisa in MONITORING_POST_ALLOWLIST)
+    request._pemeliharaan_admin = True  # dibaca context processor: nav menampilkan tautan Monitoring + Keluar pemeliharaan
+    _segarkan_aktivitas(request)
+    return True
 
 
 def amankan(response):
@@ -109,7 +153,7 @@ def respons_pemeliharaan(request, status=503):
     else:
         response = render(request, "pemeliharaan/halaman.html", {
             "akun": request.user if request.user.is_authenticated else None,
-            "boleh_monitoring": akun_diizinkan(request.user),
+            "boleh_akses": akun_diizinkan(request.user),
         }, status=status)
     response["Retry-After"] = RETRY_AFTER_DETIK
     return amankan(response)
@@ -126,6 +170,8 @@ class PemeliharaanMiddleware:
             response = self.get_response(request)
             if not request.path_info.startswith("/" + settings.STATIC_URL.lstrip("/")):
                 patch_vary_headers(response, ["Cookie"])
+            if getattr(request, "_pemeliharaan_admin", False):
+                add_never_cache_headers(response)  # halaman aplikasi untuk plkkmonitor tidak boleh disimpan cache bersama/browser
             return response
         if request.method not in METODE_AMAN:
             logger.info("Pemeliharaan: request %s ditolak (akun %s).", request.method,
@@ -157,7 +203,8 @@ PESAN_GAGAL_MASUK = "Username atau password salah, atau akun tidak memiliki akse
 def masuk(request):
     """Masuk selama pemeliharaan, memakai pembatas, form, dan sesi yang sama dengan halaman masuk Monitoring.
 
-    Hanya akun allowlist yang dapat masuk di sini; kegagalan apa pun memakai satu pesan yang sama (tanpa enumerasi akun).
+    Setelah masuk, akun diarahkan ke halaman utama Kredensialing PLKK (Monitoring Nasional tetap dapat dibuka dengan sesi
+    yang sama). Hanya akun allowlist yang dapat masuk di sini; kegagalan apa pun memakai satu pesan yang sama (tanpa enumerasi akun).
     Halaman ini tidak menautkan/menampilkan awalan URL Monitoring kepada pengunjung yang belum masuk.
     """
     _wajib_aktif()
@@ -166,7 +213,7 @@ def masuk(request):
     from apps.monitoring.forms import FormMasuk
 
     if akun_diizinkan(request.user) and not sesi_kedaluwarsa(request):
-        return amankan(redirect("monitoring:dashboard"))
+        return amankan(redirect("kredensial:dashboard"))
     konteks = {"form": FormMasuk()}
     status = 200
     if request.method == "POST":
@@ -183,7 +230,7 @@ def masuk(request):
                 mulai_sesi(request)
                 pembatas.hapus_percobaan(hasil.percobaan_pk)
                 logger.info("Login pemeliharaan berhasil (akun %s, klien %s).", user.pk, hasil.jejak)
-                return amankan(redirect("monitoring:dashboard"))
+                return amankan(redirect("kredensial:dashboard"))
             logger.warning("Login pemeliharaan gagal (klien %s).", hasil.jejak)
             konteks["pesan_tolak"] = PESAN_GAGAL_MASUK
     return amankan(render(request, "pemeliharaan/masuk.html", konteks, status=status))
