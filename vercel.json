@@ -9,7 +9,8 @@
       "fix/download-semua-formulir-unduhan": false,
       "feat/download-zip-per-kanwil": false,
       "fix/pdf-kanwil-template-asli": false,
-      "feat/maintenance-akses-admin": false
+      "feat/maintenance-akses-admin": false,
+      "fix/monitoring-tautan-ke-aplikasi": false
     }
   },
   "regions": [

@@ -19,7 +19,10 @@
         <img class="brand__logo" src="{% static 'images/bpjs-ketenagakerjaan-logo.webp' %}" alt="BPJS Ketenagakerjaan" width="1280" height="297">
         <span class="brand__text">Monitoring Kredensial PLKK <span>Nasional</span></span>
       </span>
-      <span class="nav"></span>
+      <span class="nav">{% if pemeliharaan_tautan_aplikasi %}{# hanya sesi administrator yang sah selama pemeliharaan (apps/core/context.py) #}
+        <a href="{% url 'kredensial:dashboard' %}">Kredensialing PLKK</a>
+        <a href="{% url 'kredensial:baru' %}">Buat Kredensial Baru</a>
+      {% endif %}</span>
       {% block akun %}{% endblock %}
     </div>
   </header>

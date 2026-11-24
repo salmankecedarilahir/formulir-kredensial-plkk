@@ -506,6 +506,44 @@ class AdminAplikasiTests(Dasar, TestCase):
             with self.subTest(url=url):
                 self.assertNotContains(Client().get(url), "info-pulih", status_code=503)
 
+    def test_halaman_monitoring_punya_tautan_kembali_ke_aplikasi_hanya_untuk_sesi_administrator(self):
+        self.admin.user_permissions.add(izin("ekspor_nasional"))  # seperti akun plkkmonitor di Production
+        klien = self.masuk_admin()
+        for url in (reverse("monitoring:dashboard"), reverse("monitoring:kanwil", args=[self.w_a.pk]),
+                    reverse("monitoring:cabang", args=[self.w_a.pk, self.k_a1.pk]), reverse("monitoring:ekspor_semua"),
+                    reverse("monitoring:ekspor")):
+            with self.subTest(url=url), override_settings(MONITORING_EKSPOR_AKTIF=True):
+                r = klien.get(url)
+                self.assertEqual(r.status_code, 200)
+                self.assertContains(r, f'href="{reverse("kredensial:dashboard")}"')
+                self.assertContains(r, f'href="{reverse("kredensial:baru")}"')
+                self.assertContains(r, "Kredensialing PLKK</a>")
+        # Tautan itu benar-benar membawa kembali ke aplikasi dengan sesi yang sama.
+        self.assertEqual(klien.get(reverse("kredensial:baru")).status_code, 200)
+
+    def test_tautan_kembali_tidak_muncul_di_luar_sesi_administrator_sah(self):
+        # Sesi berakhir: halaman masuk Monitoring tidak menautkan aplikasi.
+        klien = self.masuk_admin()
+        self.kedaluwarsakan(klien, diam=31 * 60)
+        r = klien.get(reverse("monitoring:dashboard"))
+        self.assertRedirects(r, reverse("monitoring:masuk"), fetch_redirect_response=False)
+        self.assertNotContains(klien.get(reverse("monitoring:masuk")), reverse("kredensial:baru"))
+        # Pemeliharaan mati: Monitoring tetap mandiri (tanpa tautan ke situs publik), walau akunnya plkkmonitor.
+        with override_settings(**MATI):
+            lain = Client()
+            lain.force_login(get_user_model().objects.get(username=ADMIN))
+            sesi = lain.session
+            sesi[KUNCI_MASUK_PADA] = sesi[KUNCI_AKTIVITAS] = time.time()
+            sesi.save()
+            r = lain.get(reverse("monitoring:dashboard"))
+            self.assertEqual(r.status_code, 200)
+            self.assertNotContains(r, reverse("kredensial:baru"))
+            self.assertNotContains(r, "Kredensialing PLKK</a>")
+        # Akun Monitoring lain (bukan allowlist) tidak pernah mendapat tautan dan tetap 503 selama pemeliharaan.
+        lain = Client()
+        lain.force_login(self.monitor_lain)
+        self.assertPemeliharaan(lain.get(reverse("monitoring:dashboard")))
+
     # --- ping (jaga sesi selama pengguna aktif) ---------------------------------------------------------------------
     def test_ping_menyegarkan_jam_diam_hanya_untuk_sesi_sah(self):
         klien = self.masuk_admin()
