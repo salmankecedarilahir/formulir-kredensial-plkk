@@ -44,7 +44,7 @@ def bangun_export(kredensial, *, versi):
     from pypdf import PdfReader
 
     record, hasil = periksa(kredensial)
-    data = _formulir(kredensial, record, hasil)
+    data = formulir(kredensial, record, hasil)
     bahan = SimpleNamespace(data=data, halaman_formulir=len(PdfReader(io.BytesIO(data)).pages), lampiran=None,
                             record=record, hasil=hasil)
     if not lampiran.dokumen_lampiran(kredensial) and not DokterRekapSIP.objects.filter(kredensial=kredensial).exists():
@@ -57,7 +57,9 @@ def bangun_export(kredensial, *, versi):
     return bahan
 
 
-def _formulir(kredensial, record, hasil):
+def formulir(kredensial, record, hasil):
+    """Official Pratama form layout. `bangun_export` (completed forms) and the read-only monitoring export
+    (apps/export_pdf/baca_saja.py, also unfinished forms) both render through this single function."""
     layout = FormLayout("Formulir Kredensialing PLKK Pratama")
     ident = record.identitas
     fields = [(1, "Nama", kredensial.nama_faskes_snapshot), (2, "Alamat", ident.get("alamat", "")),

@@ -56,6 +56,10 @@ class LampiranGagal(Exception):
     """Lampiran tidak dapat dibaca/digabung; pesan aman untuk admin (tanpa path storage internal)."""
 
 
+class StorageSementaraGagal(LampiranGagal):
+    """Storage gagal dibaca (bukan file hilang/rusak): dapat dicoba ulang. Tetap LampiranGagal bagi export resmi."""
+
+
 @dataclass
 class Lampiran:
     dokumen: Dokumen
@@ -178,7 +182,7 @@ def _baca(dokumen):
     except FileNotFoundError:
         raise LampiranGagal(f"File lampiran {_nama(dokumen)} tidak ditemukan di storage.") from None
     except OSError:
-        raise LampiranGagal(f"File lampiran {_nama(dokumen)} tidak dapat dibaca dari storage. Coba lagi nanti.") from None
+        raise StorageSementaraGagal(f"File lampiran {_nama(dokumen)} tidak dapat dibaca dari storage. Coba lagi nanti.") from None
     if hashlib.sha256(data).hexdigest() != dokumen.sha256:
         raise LampiranGagal(f"Isi file lampiran {_nama(dokumen)} berbeda dari saat diupload (SHA-256 tidak cocok).")
     return data
@@ -378,13 +382,15 @@ def _hapus_outline_null(writer):
         del writer.root_object[NameObject("/Outlines")]
 
 
-def gabungkan(kredensial, hasil_formulir, *, versi):
-    """PDF formulir resmi (overlay.HasilPDF) + Daftar Lampiran + dokumen asli -> HasilGabungan (bytes baru)."""
+def gabungkan(kredensial, hasil_formulir, *, versi, batas=None):
+    """PDF formulir resmi (overlay.HasilPDF) + Daftar Lampiran + dokumen asli -> HasilGabungan (bytes baru).
+
+    `batas` (byte) hanya boleh MEMPERKETAT batas_byte() (dipakai ekspor monitoring agar satu PDF muat respons Vercel)."""
     from pypdf import PdfReader, PdfWriter
 
     dokumen = dokumen_lampiran(kredensial)
     tabel = rekap_tabel(kredensial)
-    batas = batas_byte()
+    batas = batas_byte() if batas is None else min(batas, batas_byte())
     perkiraan = len(hasil_formulir.data) + sum(d.ukuran_byte for d in dokumen) + (tabel.dokumen.ukuran_byte if tabel else 0)
     if perkiraan > batas:
         raise LampiranGagal(

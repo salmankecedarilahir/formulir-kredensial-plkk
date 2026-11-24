@@ -4,8 +4,9 @@
 {% block content %}
 <p><a href="{% url 'monitoring:dashboard' %}">Kembali ke Monitoring Nasional</a></p>
 <h1>Download Semua Formulir per Kanwil</h1>
-<p>Satu Kanwil = satu file ZIP utuh berisi seluruh Kantor Cabang, PDF salinan isian setiap formulir (termasuk Draft, Sedang
-   Diisi, Menunggu TTD, Siap TTD, Selesai, dan Pengajuan Ulang), PDF resmi dan PDF bertanda tangan bila ada, serta lampiran aslinya.</p>
+<p>Satu Kanwil = satu file ZIP utuh berisi seluruh Kantor Cabang, PDF setiap formulir dengan template Export PDF asli
+   aplikasi (termasuk Draft, Sedang Diisi, Menunggu TTD, Siap TTD, Selesai, dan Pengajuan Ulang; jawaban yang belum diisi dibiarkan
+   kosong), PDF resmi dan PDF bertanda tangan bila ada, serta lampiran aslinya.</p>
 <p id="ekspor-periode">Download hanya mencakup formulir yang dibuat mulai 11 November 2026 pukul 00.00 WIB. Data pengujian sebelumnya tidak disertakan.</p>
 <form id="ekspor-form" method="post" action="{% url 'monitoring:ekspor_semua_mulai' %}" data-salinan="true"
       data-lapor="{% url 'monitoring:ekspor_lapor' %}"

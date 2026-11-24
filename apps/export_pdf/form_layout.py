@@ -131,7 +131,8 @@ class FormLayout:
                 rows.append([self.p(str(number), "center"), self.p(item["kelompok"]), "", ""])
                 commands.append(("SPAN", (1, len(rows) - 1), (-1, len(rows) - 1)))
             label = item.get("label_source", item["label"]) if sub else item["label"]
-            options = [self.p(f"{self.marker(p['kode'] == answers[item['kode']])} {p['label']}") for p in item["pilihan"]]
+            # An unanswered item (read-only render of a draft) keeps every option unmarked.
+            options = [self.p(f"{self.marker(p['kode'] == answers.get(item['kode']))} {p['label']}") for p in item["pilihan"]]
             rows.append([self.p("" if sub else str(number), "center"), self.p(label), *options])
         if subgroup_start is not None:
             commands += [("SPAN", (0, subgroup_start), (0, len(rows) - 1)),
@@ -153,13 +154,14 @@ class FormLayout:
                 commands.append(("SPAN", (0, group_row), (-1, group_row)))
             number += 1
             start = last_start = len(rows)
-            chosen = next(p for p in item["pilihan"] if p["kode"] == answers[item["kode"]])
+            # None = unanswered (read-only render of a draft): no option marked and an empty Nilai cell.
+            chosen = next((p for p in item["pilihan"] if p["kode"] == answers.get(item["kode"])), None)
             for index, option in enumerate(item["pilihan"]):
                 rows.append([self.p(str(number) if index == 0 else "", "center"),
                              self.p(item["label"] if index == 0 else ""),
-                             self.p(f": {self.marker(option['kode'] == chosen['kode'])} {option['label'] or ''}"),
+                             self.p(f": {self.marker(chosen is not None and option['kode'] == chosen['kode'])} {option['label'] or ''}"),
                              self.p(str(option["skor"]), "center"),
-                             self.p(str(chosen["skor"]) if index == 0 else "", "center")])
+                             self.p(str(chosen["skor"]) if index == 0 and chosen is not None else "", "center")])
             end = len(rows) - 1
             for col in (0, 1, 4):
                 commands.append(("SPAN", (col, start), (col, end)))
@@ -179,16 +181,20 @@ class FormLayout:
             rows.append([self.p(x, "center") for x in (index, letter, a["nilai"], a["bobot"], a["berbobot"])])
         rows.append([self.p("Total Nilai Akhir", "head"), "", "", "", self.p(result["total"], "head")])
         recap = self.table(rows, self.columns, commands=[("SPAN", (0, 5), (3, 5))])
-        percent = str(result["persentase"]).replace(".", ",") + "%"
+        # Unfinished result (read-only render of a draft): percentage and category stay blank, never "None%".
+        percent = "" if result["persentase"] is None else str(result["persentase"]).replace(".", ",") + "%"
         formula = self.table([[self.p(f"Nilai Kredensial = (Total Nilai Akhir/{result['maksimum']}) * 100%", "head"),
                                self.p(percent, "head")]], [158 * mm, 22 * mm])
         criteria = [[self.p(x, "head") for x in ("No", "NILAI KREDENSIALING", "KRITERIA")]]
         for index, (range_, category) in enumerate((("> 75%", "A"), ("50% - 75%", "B"), ("< 50%", "C")), 1):
             criteria.append([self.p(index, "center"), self.p(range_), self.p(category, "center")])
-        category_row = "ABC".index(result["kategori"]) + 1
+        box = []
+        if result["kategori"] is not None:
+            category_row = "ABC".index(result["kategori"]) + 1
+            box = [("BOX", (0, category_row), (-1, category_row), 1, colors.black)]
         self.story.append(KeepTogether([Spacer(1, 10), recap, Spacer(1, 8), formula, Spacer(1, 8),
-            self.table(criteria, [12 * mm, 50 * mm, 74 * mm], commands=[("BOX", (0, category_row), (-1, category_row), 1, colors.black)]),
-            self.p(f"Kategori Kredensial: {result['kategori']}", "bold")]))
+            self.table(criteria, [12 * mm, 50 * mm, 74 * mm], commands=box),
+            self.p(f"Kategori Kredensial: {result['kategori'] or ''}", "bold")]))
 
     def approval(self, identity, date_label):
         # Isian kosong dicetak kosong (tanpa placeholder) agar dapat ditulis tangan; baris tetap memiliki tinggi.
