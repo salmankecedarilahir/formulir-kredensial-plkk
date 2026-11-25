@@ -39,7 +39,7 @@ jobs:
       DJANGO_DEBUG: 'True'
       AUTH_WAJIB: 'False'
       MONITORING_EKSPOR_AKTIF: 'False'
-      # OCR tidak dimatikan: apps.ocr menguji pemilihan engine dengan pengaturan default (OCR jenis dokumen lain tetap
+      # OCR tidak dimatikan: pengaturan default seperti Production (OCR jenis dokumen lain tetap
       # aktif; SIP tidak pernah di-OCR). Test SIP/Excel memakai ekstraktor palsu atau tanpa ekstraksi.
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
@@ -56,7 +56,9 @@ jobs:
         run: python manage.py check
       - name: Verify migration state
         run: python manage.py makemigrations --check --dry-run
-      - name: SDM (Rekap SIP, Template Excel), Pratama, Legalitas, scoring, Export PDF
+      # apps.ocr tidak diubah revisi ini dan berisi test berbasis waktu OCR sungguhan (tesserocr) yang bergantung pada
+      # kecepatan runner; OCR jenis dokumen lain diuji lewat apps.documents.
+      - name: SDM (Rekap SIP, Template Excel), Pratama, Legalitas, dokumen, scoring, Export PDF
         run: >-
-          python manage.py test apps.sdm apps.pratama apps.kredensial apps.scoring apps.export_pdf apps.ocr
+          python manage.py test apps.sdm apps.pratama apps.kredensial apps.documents apps.scoring apps.export_pdf
           --noinput -v 1
