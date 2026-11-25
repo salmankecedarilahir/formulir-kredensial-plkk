@@ -1,11 +1,14 @@
 {# Upload bukti jawaban Ya (tanpa OCR), tampil bila radio `untuk` bernilai Ya. Konteks: bukti, untuk, maks_byte. #}
+{# bukti.ikut_jawaban: blok mengikuti jawaban saja, disembunyikan saat Tidak #}
+{# walaupun file sudah tersimpan (file tidak dihapus dan tetap dilampirkan pada export). #}
 {# Input memakai atribut form= ke form kosong dari _bukti_form.html, sehingga dapat berada di dalam form lain. #}
-<div class="bukti" id="bukti-{{ bukti.slug }}" data-bukti-untuk="{{ untuk }}"{% if not bukti.tampil %} hidden{% endif %}>
+<div class="bukti" id="bukti-{{ bukti.slug }}" data-bukti-untuk="{{ untuk }}"{% if bukti.ikut_jawaban %} data-bukti-ikut-jawaban data-bukti-wajib{% endif %}{% if not bukti.tampil %} hidden{% endif %}>
   {% if bukti.dokumen %}
-    <p class="bukti__file">{{ bukti.label }}: <a href="{% url 'documents:unduh' kredensial.pk bukti.dokumen.pk %}" target="_blank" rel="noopener">{{ bukti.dokumen.nama_file_asli }}</a></p>
+    <p class="bukti__file">{{ bukti.label }}{% if bukti.ikut_jawaban %} <span class="field__error" aria-label="wajib">*</span>{% endif %}: <a href="{% url 'documents:unduh' kredensial.pk bukti.dokumen.pk %}" target="_blank" rel="noopener">{{ bukti.dokumen.nama_file_asli }}</a></p>
   {% else %}
-    <p class="bukti__file muted">Upload {{ bukti.label }}.</p>
+    <p class="bukti__file muted">Upload {{ bukti.label }}{% if bukti.ikut_jawaban %} <span class="field__error" aria-label="wajib">*</span>{% endif %}.</p>
   {% endif %}
+  {% if bukti.ikut_jawaban %}<p class="field__error" role="alert" data-bukti-galat hidden>Jawaban Ya memerlukan file Panduan Praktik Klinis. Upload filenya atau pilih Tidak.</p>{% endif %}
   <div class="upload upload--inline">
     <label for="berkas-bukti-{{ bukti.slug }}">{% if bukti.dokumen %}Ganti file{% else %}Pilih file{% endif %}</label>
     <input type="file" id="berkas-bukti-{{ bukti.slug }}" name="berkas" form="form-bukti-{{ bukti.slug }}"

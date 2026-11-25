@@ -157,6 +157,18 @@ def upload_dokumen(*, kredensial, jenis, berkas, oleh, menggantikan=None):
     return dokumen
 
 
+def sha256_berkas(berkas):
+    """SHA-256 isi file upload (posisi baca dikembalikan ke awal)."""
+    from .validators import _sha256
+
+    return _sha256(berkas)
+
+
+def hapus_file_yatim(nama):
+    """Hapus file storage milik baris Dokumen yang dibatalkan transaksi pemanggil (import Rekap SIP gagal di tengah)."""
+    _hapus_file_yatim(penyimpanan_dokumen(), nama)
+
+
 def _hapus_file_yatim(penyimpanan, nama):
     """Hapus file yang baru ditulis bila baris database gagal dibuat. Gagal menghapus TIDAK boleh menutupi galat asli."""
     try:
@@ -204,6 +216,12 @@ def _simpan_hasil(dokumen, mulai, **kwargs):
     )
 
 
+PESAN_SIP_TANPA_OCR = (
+    "SIP hanya disimpan sebagai lampiran bukti; pembacaan otomatis (OCR) SIP tidak dipakai lagi. "
+    "Isi data dokter pada Rekap SIP Dokter (Template Excel atau manual)."
+)
+
+
 def proses_ekstraksi(dokumen, ekstraktor=None, *, paksa_ocr=False):
     """Jalankan ekstraksi teks/OCR lokal untuk dokumen yang belum terverifikasi.
 
@@ -212,6 +230,9 @@ def proses_ekstraksi(dokumen, ekstraktor=None, *, paksa_ocr=False):
     dapat mengisi data secara manual). Mengembalikan HasilEkstraksi baru.
     """
     _pastikan_bisa_diedit(dokumen.kredensial)
+    if dokumen.jenis == JenisDokumen.SIP:
+        # OCR SIP ditiadakan: SIP hanya lampiran bukti (format tiap rumah sakit berbeda). Hasil baca lama tetap tersimpan.
+        raise DokumenError(PESAN_SIP_TANPA_OCR)
     if not dokumen.is_current:
         raise DokumenError("Dokumen ini sudah digantikan; ekstraksi hanya untuk dokumen aktif.")
     if dokumen.status_verifikasi == StatusVerifikasi.VERIFIED:

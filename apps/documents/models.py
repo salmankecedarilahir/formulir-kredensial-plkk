@@ -34,6 +34,8 @@ class JenisDokumen(models.TextChoices):
     # Bukti jawaban "Ya" (upload saja, tanpa OCR/verifikasi field; dilampirkan pada PDF export).
     NPWP = "NPWP", "Nomor Pokok Wajib Pajak (NPWP)"
     BPJS_KETENAGAKERJAAN = "BPJS_KETENAGAKERJAAN", "Sertifikat Kepesertaan BPJS Ketenagakerjaan"
+    # Lampiran bukti Legalitas RS butir 6 (jenis RS umum/khusus) saat dijawab "Ya": upload saja, tanpa OCR.
+    PANDUAN_PRAKTIK_KLINIS = "PANDUAN_PRAKTIK_KLINIS", "Panduan Praktik Klinis"
     SERTIFIKAT_HIPERKES = "SERTIFIKAT_HIPERKES", "Sertifikat Hiperkes"
     SERTIFIKAT_AK3 = "SERTIFIKAT_AK3", "Sertifikat Ahli K3 (AK3)"
     SERTIFIKAT_ACLS = "SERTIFIKAT_ACLS", "Sertifikat ACLS"
@@ -46,6 +48,8 @@ JENIS_LEGALITAS = (JenisDokumen.IZIN_OPERASIONAL, JenisDokumen.SIP)
 
 # Bukti jawaban "Ya": satu file per jenis, tanpa OCR. Legalitas (NPWP, BPJS) dan sertifikasi SDM.
 JENIS_BUKTI_LEGALITAS = (JenisDokumen.NPWP, JenisDokumen.BPJS_KETENAGAKERJAAN)
+# Lampiran legalitas RS yang TIDAK menjadi syarat jawaban "Ya" (opsional) dan hanya ada pada Formulir RS.
+JENIS_LAMPIRAN_LEGALITAS = (JenisDokumen.PANDUAN_PRAKTIK_KLINIS,)
 JENIS_BUKTI_SERTIFIKASI = (
     JenisDokumen.SERTIFIKAT_HIPERKES,
     JenisDokumen.SERTIFIKAT_AK3,
@@ -53,11 +57,12 @@ JENIS_BUKTI_SERTIFIKASI = (
     JenisDokumen.SERTIFIKAT_ATLS,
     JenisDokumen.SERTIFIKAT_BTLS,
 )
-JENIS_BUKTI = (*JENIS_BUKTI_LEGALITAS, *JENIS_BUKTI_SERTIFIKASI)
+JENIS_BUKTI = (*JENIS_BUKTI_LEGALITAS, *JENIS_LAMPIRAN_LEGALITAS, *JENIS_BUKTI_SERTIFIKASI)
 # Slug URL upload bukti (/legalitas/dokumen/bukti/<slug>/upload/) dan anchor halaman (#bukti-<slug>).
 SLUG_BUKTI = {
     JenisDokumen.NPWP: "npwp",
     JenisDokumen.BPJS_KETENAGAKERJAAN: "bpjs-ketenagakerjaan",
+    JenisDokumen.PANDUAN_PRAKTIK_KLINIS: "panduan-praktik-klinis",
     JenisDokumen.SERTIFIKAT_HIPERKES: "hiperkes",
     JenisDokumen.SERTIFIKAT_AK3: "ak3",
     JenisDokumen.SERTIFIKAT_ACLS: "acls",
@@ -76,6 +81,7 @@ SUBFOLDER_JENIS = {
     JenisDokumen.REKAP_SIP_DOKTER: "rekap_sip_dokter",
     JenisDokumen.NPWP: "legalitas/npwp",
     JenisDokumen.BPJS_KETENAGAKERJAAN: "legalitas/bpjs_ketenagakerjaan",
+    JenisDokumen.PANDUAN_PRAKTIK_KLINIS: "legalitas/panduan_praktik_klinis",
     JenisDokumen.SERTIFIKAT_HIPERKES: "sertifikasi/hiperkes",
     JenisDokumen.SERTIFIKAT_AK3: "sertifikasi/ak3",
     JenisDokumen.SERTIFIKAT_ACLS: "sertifikasi/acls",

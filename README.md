@@ -174,6 +174,52 @@ Aturan jawaban:
 - **Izin kedaluwarsa** (tanggal berakhir terverifikasi < hari ini), atau **semua SIP sudah
   terverifikasi kedaluwarsa**: opsi Ya dinonaktifkan dan ditolak server (juga saat Simpan Draft). Tanggal berakhir = hari ini masih berlaku sampai akhir hari.
 
+## 3d-1. SIP Dokter tanpa OCR + Template Excel Rekap SIP Dokter (revisi November 2026)
+
+Atas arahan reviewer (format SIP tiap rumah sakit berbeda sehingga hasil baca otomatis tidak selalu akurat):
+
+- **SIP pada Aspek Legalitas = lampiran bukti.** Upload dan Ganti file SIP **tidak** menjalankan OCR/ekstraksi; tidak ada
+  status baca, jumlah halaman dibaca, jumlah SIP terbaca, atau tombol "Baca SIP"/"Lanjutkan membaca"/"Jalankan ulang
+  ekstraksi" untuk SIP (rute `documents:baca_sip` dihapus; `proses_ekstraksi` menolak dokumen SIP). Tetap: upload, ganti,
+  lihat/download, PDF gabungan berisi banyak SIP, validasi file, storage privat, hak akses, lampiran pada Export PDF.
+  Alur daftar dokter lama: Nomor SIP + tanggal berakhir diisi petugas lalu dikonfirmasi (tanpa OCR).
+- **Data historis tetap**: dokumen SIP lama, `HasilEkstraksi` (termasuk parser `sip_halaman/v1`), dan baris rekap bersumber
+  SIP ("SIP hal. N") tidak dihapus — juga saat file SIP diganti.
+- **A. Rekap SIP Dokter**: tombol **Download Template Excel** (`/kredensial/<id>/sdm/rekap-sip/template-excel/`,
+  `Template_Rekap_SIP_Dokter.xlsx`, dibuat OpenPyXL) dan **Upload Excel Rekap SIP Dokter**. Format tetap empat kolom:
+  `Nama Dokter | Jenis Dokter | Nomor SIP | Berlaku Sampai` (header baris 1, data mulai baris 2; Nomor SIP format teks;
+  tanggal `DD/MM/YYYY`; dropdown Jenis Dokter = katalog website; spesialisasi di luar 17 resmi ditulis
+  `Spesialis lain: <nama>` pada kolom yang sama). Template kosong, tanpa contoh data dan tanpa kolom nomor urut.
+- **Import** (`apps/sdm/excel_rekap.py` + `rekap.impor_excel`): baris kosong diabaikan; semua kolom wajib; tanggal Excel atau
+  teks DD/MM/YYYY; jenis dokter divalidasi; Nomor SIP duplikat (dalam file / dengan tabel) ditolak; SIP kedaluwarsa diterima
+  dan ditandai; seluruh kesalahan ditampilkan dengan nomor baris Excel dan **tidak ada yang disimpan** bila ada kesalahan.
+  File ditolak bila rusak, bukan template, berisi formula, macro/VBA, ActiveX, objek OLE, tautan eksternal, koneksi data,
+  DTD/entity XML, lebih dari 2 MB, atau lebih dari 5.000 dokter. Tabel yang sudah berisi wajib memilih **Tambahkan** atau
+  **Ganti seluruh baris**; file yang sama tidak dapat diimpor dua kali. Satu transaksi (kredensial dikunci, bulk insert);
+  kegagalan di tengah membatalkan semuanya dan file yang terlanjur ditulis dihapus. Kolom **Sumber** menampilkan
+  "Excel baris N" + nama file. Petugas tetap dapat mengedit, menambah, menghapus, lalu **mengonfirmasi** rekap; import
+  **bukan** verifikasi keaslian SIP. Scoring, bobot, katalog, dan template PDF resmi tidak berubah (konfirmasi tetap
+  `rekap.konfirmasi` + `hitung_jumlah`). Fitur SIP/Excel tanpa migrasi (nomor baris Excel disimpan di `DokterRekapSIP.halaman`); migrasi hanya dari lampiran PPK (3d-2).
+
+## 3d-2. Lampiran Panduan Praktik Klinis (Legalitas RS butir 6)
+
+Butir 6 "Merupakan jenis rumah sakit umum atau rumah sakit khusus": jawaban **Ya** menampilkan kolom **Upload Panduan
+Praktik Klinis** (mekanisme dan desain sama dengan upload NPWP: upload, ganti file, lihat/download lewat view unduh).
+
+- **Lampiran bukti saja, tanpa OCR**: `JenisDokumen.PANDUAN_PRAKTIK_KLINIS` (slug `panduan-praktik-klinis`, rute existing
+  `documents:upload_bukti`), PDF/JPG/PNG maks. 10 MB, tersimpan di storage privat `legalitas/panduan_praktik_klinis/<acak>.<ext>`
+  (tanpa URL publik), tercatat di tabel `documents_dokumen` (nama asli, tipe, ukuran, SHA-256, pengunggah). Satu dokumen current per
+  kredensial; upload baru menggantikan, file lama tetap tersimpan sebagai riwayat.
+- **Wajib untuk Ya**: file harus sudah diupload untuk menyimpan lengkap dan Generate PDF; Simpan Draft tetap diperbolehkan.
+  Pengajuan dan PDF lama tetap dapat dibuka/diunduh, tetapi pengajuan ulang harus memenuhi aturan ini. Skor dan template resmi tetap.
+- **Tidak**: kolom upload disembunyikan (server dan JS), **dokumen yang sudah tersimpan tidak dihapus**; Ya lagi menampilkannya.
+- **Ekspor**: ikut Export PDF (lampiran kelompok legalitas), ZIP per Kanwil, dan ekspor monitoring (semua dokumen current/riwayat).
+- Hanya Formulir RS; Formulir Pratama menolak slug ini (404).
+- **Migrasi `documents.0008_panduan_praktik_klinis`** (aditif: pilihan jenis + constraint `dokumen_jenis_valid` dan
+  `dokumen_bukti_current_unik`). Terapkan ke database SEBELUM kode ini dijalankan (tanpa migrasi, upload PPK ditolak constraint).
+  Periksa kembali konflik migrasi saat menggabungkan cabang lain; pada `security-hardening` commit `ac0827e` tidak ada
+  konflik migrasi `documents`.
+
 ## 3e-0. Aspek SDM disederhanakan: Rekap SIP Dokter + jumlah (credential baru)
 
 Atas masukan mentor, credential **baru** tidak lagi mengisi dokter satu per satu. Halaman `/kredensial/<id>/sdm/` berisi:

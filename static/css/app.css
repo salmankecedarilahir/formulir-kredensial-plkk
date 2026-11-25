@@ -502,6 +502,16 @@ input[type="file"]::file-selector-button {
 .table--rekap td[data-label="Sumber"] { white-space: nowrap; }
 .table--rekap input[type="checkbox"] { width: auto; min-width: 0; }
 .table--rekap .js-spesialisasi-lainnya { margin-top: .3rem; }
+.table--rekap .sumber-file { font-size: .8rem; }
+/* Import Template Excel Rekap SIP Dokter */
+.impor-excel { margin: .5rem 0 1rem; padding: .75rem .9rem; border: 1px solid var(--border); border-radius: 6px; background: #f8fafc; }
+.impor-excel .sub-judul { margin-top: 0; }
+.impor-excel input[type="file"] { max-width: 100%; }
+.pilihan-impor { margin: .6rem 0 0; padding: .5rem .75rem; border: 1px solid var(--border); border-radius: 6px; }
+.pilihan-impor legend { padding: 0 .25rem; font-weight: 600; }
+.pilihan-impor label { display: block; margin: .3rem 0; font-weight: normal; }
+.ringkasan-jenis { margin: .25rem 0 .75rem; }
+.ringkasan-jenis ul { margin: .35rem 0 0; padding-left: 1.25rem; columns: 2 16rem; }
 /* Nama dokter dan Nomor SIP (mis. 446/0101/SIP-RS/DINKES/2025) harus terbaca utuh; pilihan jenis dokter yang panjang
    ("Spesialis bedah thorax kardiak vaskuler") tidak boleh menyempitkan keduanya. Tabel tetap dapat digulir. */
 @media (min-width: 861px) {

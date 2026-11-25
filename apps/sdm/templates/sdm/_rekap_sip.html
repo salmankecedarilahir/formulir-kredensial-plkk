@@ -1,7 +1,8 @@
 {% comment %}Rekap SIP Dokter (RS: Aspek SDM bagian A; Formulir Pratama: sebelum Aspek SDM). Konteks: sip_legalitas, baris_rekap,
-   form_rekap, masalah_rekap, ringkasan_rekap, rekap_dikonfirmasi, rekap, form_upload, histori_rekap, bisa_diedit,
-   ID_FORM_REKAP; parameter include: judul_rekap, url_simpan_rekap, url_upload_rekap, url_sip_legalitas,
-   teks_konfirmasi, kembali_baca.{% endcomment %}
+   form_rekap, masalah_rekap, ringkasan_rekap, ringkasan_jenis_rekap, rekap_dikonfirmasi, rekap, form_upload, histori_rekap,
+   bisa_diedit, url_template_rekap, ID_FORM_REKAP; parameter include: judul_rekap, url_simpan_rekap, url_upload_rekap,
+   url_sip_legalitas, teks_konfirmasi.
+   SIP pada Aspek Legalitas hanya lampiran bukti (tanpa OCR). Data dokter diisi lewat Template Excel atau manual.{% endcomment %}
 <section class="card" id="rekap-sip">
   <div class="card__head">
     <h2>{{ judul_rekap }}</h2>
@@ -12,23 +13,47 @@
   </div>
 
   {% if sip_legalitas %}
+    <p class="field__help">Dokumen SIP asli (lampiran bukti) untuk diperiksa:</p>
     <ul class="sip-sumber">
-      {% for s in sip_legalitas %}
-        <li>
-          <a href="{% url 'documents:unduh' kredensial.pk s.dokumen.pk %}" target="_blank" rel="noopener">{{ s.dokumen.nama_file_asli }}</a>
-          <span class="muted">&middot; {{ s.info.dibaca }}{% if s.info.total %} dari {{ s.info.total }}{% endif %} halaman dibaca, {{ s.info.terbaca }} SIP terbaca</span>
-          {% if bisa_diedit and s.info.sisa %}
-            <form method="post" action="{% url 'documents:baca_sip' kredensial.pk s.dokumen.pk %}" class="js-form-lain sip-sumber__aksi"{% if s.lanjut_otomatis %} data-baca-otomatis{% endif %}>
-              {% csrf_token %}<input type="hidden" name="kembali" value="{{ kembali_baca }}">
-              <button type="submit" class="btn btn--primary btn--sm js-sibuk">Lanjutkan membaca (sisa {{ s.info.sisa }} halaman)</button>
-            </form>
-          {% endif %}
-        </li>
+      {% for d in sip_legalitas %}
+        <li><a href="{% url 'documents:unduh' kredensial.pk d.pk %}" target="_blank" rel="noopener">{{ d.nama_file_asli }}</a>
+          <span class="muted">&middot; {{ d.get_tipe_file_display }} &middot; {{ d.ukuran_byte|filesizeformat }}</span></li>
       {% endfor %}
     </ul>
-  {% elif not baris_rekap %}
-    <p class="muted">Belum ada SIP. Upload SIP dokter pada <a href="{{ url_sip_legalitas }}">Aspek Legalitas</a>,
-      atau upload file rekap di bawah.</p>
+  {% else %}
+    <p class="muted">Belum ada SIP. Upload seluruh dokumen SIP dokter sebagai lampiran bukti pada
+      <a href="{{ url_sip_legalitas }}">Aspek Legalitas</a>.</p>
+  {% endif %}
+
+  {% if bisa_diedit %}
+    <div class="impor-excel" id="impor-excel">
+      <h3 class="sub-judul">Isi rekap dari Excel</h3>
+      <p class="field__help">Unduh template, isi Nama Dokter, Jenis Dokter, Nomor SIP, dan Berlaku Sampai (DD/MM/YYYY), lalu
+        upload kembali. Maksimal {{ MAKS_DOKTER_EXCEL }} dokter, {{ MAKS_MB_EXCEL }} MB. Import Excel hanya mengisi tabel; petugas
+        tetap memeriksa data terhadap dokumen SIP asli lalu mengonfirmasi rekap.</p>
+      <p><a class="btn btn--ghost btn--sm" href="{{ url_template_rekap }}" download>Download Template Excel</a></p>
+      <form method="post" action="{{ url_upload_rekap }}" enctype="multipart/form-data" class="upload js-form-lain" novalidate>
+        {% csrf_token %}
+        <div class="field{% if form_upload.berkas.errors %} field--error{% endif %}">
+          <label for="id_rekap-berkas-excel">Upload Excel Rekap SIP Dokter (.xlsx)</label>
+          <input type="file" name="{{ form_upload.berkas.html_name }}" id="id_rekap-berkas-excel"
+                 accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                 data-maks-byte="{{ MAKS_BYTE_EXCEL }}">
+          {% if baris_rekap %}
+            <fieldset class="pilihan-impor">
+              <legend>Tabel sudah berisi {{ baris_rekap|length }} baris. Pilih cara import:</legend>
+              <label><input type="radio" name="{{ form_upload.prefix }}-mode_impor" value="{{ MODE_TAMBAH }}"> Tambahkan ke baris yang ada</label>
+              <label><input type="radio" name="{{ form_upload.prefix }}-mode_impor" value="{{ MODE_GANTI }}"> Ganti seluruh baris
+                <span class="muted">({{ baris_rekap|length }} baris saat ini dihapus dari tabel; file dan hasil baca lama tetap tersimpan)</span></label>
+            </fieldset>
+          {% endif %}
+          {% if form_upload.berkas.errors %}
+            <ul class="daftar-masalah" role="alert">{% for error in form_upload.berkas.errors %}<li class="field__error">{{ error }}</li>{% endfor %}</ul>
+          {% endif %}
+        </div>
+        <button type="submit" class="btn btn--primary btn--sm js-sibuk">Upload Excel</button>
+      </form>
+    </div>
   {% endif %}
 
   {% if baris_rekap or bisa_diedit %}
@@ -46,7 +71,7 @@
                 <td data-label="Jenis dokter">{{ f.jenis }} {{ f.spesialisasi_lainnya }}</td>
                 <td data-label="Nomor SIP">{{ f.nomor_sip }}</td>
                 <td data-label="Berlaku sampai">{{ f.berlaku_sampai }}{% for e in f.berlaku_sampai.errors %}<p class="field__error">{{ e }}</p>{% endfor %}</td>
-                <td data-label="Sumber" class="muted">{% if b.sumber == "SIP" %}SIP{% if b.halaman %} hal. {{ b.halaman }}{% endif %}{% else %}{{ b.get_sumber_display }}{% endif %}</td>
+                <td data-label="Sumber" class="muted">{% if b.sumber == "SIP" %}SIP{% if b.halaman %} hal. {{ b.halaman }}{% endif %}{% elif b.sumber == "EXCEL" and b.halaman %}Excel baris {{ b.halaman }}{% if b.dokumen %}<br><span class="sumber-file" title="{{ b.dokumen.nama_file_asli }}">{{ b.dokumen.nama_file_asli|truncatechars:28 }}</span>{% endif %}{% else %}{{ b.get_sumber_display }}{% endif %}</td>
                 <td data-label="Hapus">{{ f.hapus }}</td>
               </tr>
             {% endfor %}
@@ -70,7 +95,13 @@
         <ul class="daftar-masalah">{% for m in masalah_rekap %}<li>{{ m }}</li>{% endfor %}</ul>
       {% endif %}
       {% if ringkasan_rekap %}
-        <p class="field__help">Dari rekap: {{ ringkasan_rekap.jumlah_dokter_umum }} dokter umum &middot; {{ baris_rekap|length }} dokter seluruhnya.</p>
+        <p class="field__help">Dari rekap: {{ ringkasan_rekap.jumlah_dokter_umum }} dokter umum &middot; {{ baris_rekap|length }} dokter seluruhnya{% if ringkasan_jenis_rekap.kedaluwarsa %} &middot; {{ ringkasan_jenis_rekap.kedaluwarsa }} SIP kedaluwarsa{% endif %}.</p>
+      {% endif %}
+      {% if ringkasan_jenis_rekap %}
+        <details class="ringkasan-jenis">
+          <summary>Jumlah dokter per jenis / spesialisasi</summary>
+          <ul>{% for label, jumlah in ringkasan_jenis_rekap.per_jenis %}<li>{{ label }}: {{ jumlah }}</li>{% endfor %}</ul>
+        </details>
       {% endif %}
       {% if bisa_diedit %}
         <div class="form-actions form-actions--kiri">
@@ -82,20 +113,20 @@
   {% endif %}
 
   {% if bisa_diedit %}
-    <details class="rekap-sendiri"{% if form_upload.berkas.errors %} open{% endif %}>
-      <summary>Upload rekap sendiri (Excel atau PDF)</summary>
+    <details class="rekap-sendiri">
+      <summary>Upload rekap dalam PDF/gambar (lampiran saja)</summary>
       {% if rekap %}
         <p>File rekap: <a href="{% url 'documents:unduh' kredensial.pk rekap.dokumen.pk %}" target="_blank" rel="noopener">{{ rekap.dokumen.nama_file_asli }}</a>
           <span class="muted">&middot; {{ rekap.dokumen.diupload_pada|date:"d M Y H:i" }}</span></p>
       {% endif %}
       <form method="post" action="{{ url_upload_rekap }}" enctype="multipart/form-data" class="upload js-form-lain" novalidate>
         {% csrf_token %}
-        <div class="field{% if form_upload.berkas.errors %} field--error{% endif %}">
-          <label for="{{ form_upload.berkas.id_for_label }}">File rekap</label>
-          {{ form_upload.berkas }}
-          <p class="field__help">Excel (.xlsx) dengan kolom Nama, Nomor SIP, Berlaku sampai, dan Spesialisasi menggantikan isi tabel di atas.
-            PDF/JPG/PNG disimpan sebagai lampiran; isian dokter diisi manual.</p>
-          {% for error in form_upload.berkas.errors %}<p class="field__error" role="alert">{{ error }}</p>{% endfor %}
+        <div class="field">
+          <label for="id_rekap-berkas-lampiran">File rekap (PDF/JPG/PNG)</label>
+          <input type="file" name="{{ form_upload.berkas.html_name }}" id="id_rekap-berkas-lampiran"
+                 accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                 data-maks-byte="{{ maks_byte }}">
+          <p class="field__help">Disimpan sebagai lampiran; tidak mengubah tabel di atas.</p>
         </div>
         <button type="submit" class="btn btn--ghost btn--sm js-sibuk">Upload</button>
       </form>

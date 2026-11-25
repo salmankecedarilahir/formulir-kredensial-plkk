@@ -2,13 +2,14 @@
 
     /kredensial/<pk>/legalitas/dokumen/<jenis>/upload/   upload baru (izin: menggantikan izin current)
     /kredensial/<pk>/legalitas/dokumen/<dok>/ganti/      upload ulang dokumen tertentu
-    /kredensial/<pk>/legalitas/dokumen/<dok>/proses/     jalankan ulang ekstraksi/OCR lokal (opsional: paksa OCR)
+    /kredensial/<pk>/legalitas/dokumen/<dok>/proses/     jalankan ulang ekstraksi/OCR lokal (opsional: paksa OCR); bukan SIP
     /kredensial/<pk>/legalitas/dokumen/<dok>/konfirmasi/ simpan koreksi admin -> VERIFIED
     /kredensial/<pk>/legalitas/dokumen/<dok>/unduh/      baca file (tanpa login; semua jenis, termasuk
                                                          daftar dokter dari halaman SDM)
 
 Dipakai Aspek Legalitas RS dan Formulir Pratama (Izin Operasional, SIP, NPWP, BPJS Ketenagakerjaan); setelah aksi,
-pengguna kembali ke halaman asalnya. Kredensial Pratama hanya dapat diubah selama formulirnya dapat diedit.
+pengguna kembali ke halaman asalnya. SIP hanya lampiran bukti: upload/ganti SIP tidak menjalankan OCR (data dokter diisi
+pada Rekap SIP Dokter lewat Template Excel atau manual). Kredensial Pratama hanya dapat diubah selama formulirnya dapat diedit.
 
 Kepemilikan selalu dari URL: dokumen dicari dengan pk DAN kredensial-nya, sehingga
 dokumen kredensial lain menghasilkan 404. Nilai `kredensial`/`dokumen` di body POST
@@ -28,12 +29,19 @@ from apps.accounts.aktor import aktor_untuk
 from apps.faskes.klasifikasi import FORMULIR_PRATAMA
 from apps.kredensial.legalitas import memakai_rekap_sip
 from apps.kredensial.views import _ambil_kredensial, render_legalitas, tolak_bila_formulir_terkunci
-from apps.sdm import rekap
 
 from . import services
 from .forms import KonfirmasiDokumenForm, UploadDokumenForm
 from .masa_berlaku import StatusBerlaku
-from .models import JENIS_BUKTI_LEGALITAS, JENIS_LEGALITAS, SLUG_BUKTI, Dokumen, JenisDokumen, StatusEkstraksi
+from .models import (
+    JENIS_BUKTI_LEGALITAS,
+    JENIS_LAMPIRAN_LEGALITAS,
+    JENIS_LEGALITAS,
+    SLUG_BUKTI,
+    Dokumen,
+    JenisDokumen,
+    StatusEkstraksi,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -126,10 +134,16 @@ class _AksiDokumenView(View):
             messages.error(request, str(exc))
             return _kembali(self.kredensial)
 
-        if jenis == JenisDokumen.SIP and memakai_rekap_sip(self.kredensial):
-            if menggantikan is not None:
-                rekap.hapus_baris_dokumen(menggantikan)
-            return baca_sip_lalu_kembali(request, dokumen, pesan_awal="File SIP berhasil diupload.")
+        if jenis == JenisDokumen.SIP:
+            # SIP = lampiran bukti tanpa OCR. Baris rekap dan hasil baca lama dari file yang digantikan TIDAK dihapus.
+            if memakai_rekap_sip(self.kredensial):
+                pesan = ("File SIP berhasil diupload sebagai lampiran bukti. Isi data dokter pada Rekap SIP Dokter "
+                         "(Template Excel atau manual), lalu konfirmasi rekap.")
+            else:
+                pesan = ("File SIP berhasil diupload sebagai lampiran bukti. Isi Nomor SIP dan tanggal berakhir sesuai "
+                         "dokumen asli, lalu konfirmasi.")
+            messages.success(request, pesan)
+            return _kembali(self.kredensial, dokumen)
 
         # Ekstraksi lokal langsung dijalankan setelah file tersimpan & tercatat; kegagalannya
         # tidak menghapus file (dokumen tetap ada untuk diisi manual).
@@ -151,69 +165,17 @@ class UploadDokumenView(_AksiDokumenView):
         return self._upload_lalu_proses(request, jenis=jenis_dokumen, prefix=PREFIX_UPLOAD[jenis_dokumen])
 
 
-def baca_sip_lalu_kembali(request, dokumen, *, pesan_awal="", ulang_gagal=False, kembali="legalitas"):
-    """Baca satu batch halaman SIP untuk Rekap SIP Dokter, beri pesan kemajuan, lalu kembali ke halaman asal.
-
-    Bila masih ada halaman tersisa dan batch ini membaca halaman, URL kembali membawa `?baca=<dokumen>` sehingga
-    halaman melanjutkan baca otomatis (static/js/formulir.js); tanpa kemajuan, pembacaan berhenti.
-    """
-    kredensial = dokumen.kredensial
-    try:
-        hasil = rekap.baca_sip(dokumen, oleh=aktor_untuk(request), ulang_gagal=ulang_gagal)
-    except rekap.SDMError as exc:
-        messages.error(request, f"{pesan_awal} {exc}".strip())
-        return _kembali_baca(kredensial, dokumen, kembali)
-    dokumen = Dokumen.objects.prefetch_related("hasil_ekstraksi").get(pk=dokumen.pk)
-    info = rekap.info_baca(dokumen)
-    lanjut = False
-    if hasil is None:
-        messages.info(request, f"{pesan_awal} Semua halaman SIP sudah dibaca.".strip())
-    elif hasil.status != StatusEkstraksi.BERHASIL and not hasil.jumlah_halaman:
-        messages.warning(request, f"{pesan_awal} {hasil.pesan} Data dokter dapat diisi manual pada Rekap SIP Dokter.".strip())
-    else:
-        teks = f"{info['dibaca']} dari {info['total']} halaman dibaca, {info['terbaca']} SIP terbaca."
-        if info["sisa"]:
-            lanjut = True
-            teks += f" Sisa {info['sisa']} halaman sedang dibaca bertahap."
-        elif info["halaman_gagal"]:
-            teks += f" {len(info['halaman_gagal'])} halaman tanpa data dapat diisi manual pada Rekap SIP Dokter."
-        if hasil.status != StatusEkstraksi.BERHASIL and hasil.pesan:
-            teks += f" {hasil.pesan}"
-        level = messages.WARNING if hasil.status != StatusEkstraksi.BERHASIL else messages.SUCCESS
-        messages.add_message(request, level, f"{pesan_awal} {teks}".strip())
-    return _kembali_baca(kredensial, dokumen, kembali, lanjut=lanjut)
-
-
-def _kembali_baca(kredensial, dokumen, kembali, *, lanjut=False):
-    """Kembali ke tabel Rekap SIP Dokter (`kembali="sdm"`) atau kartu SIP; Formulir Pratama memuat keduanya."""
-    anchor = "rekap-sip" if kembali == "sdm" else f"dokumen-{dokumen.pk}"
-    query = f"?baca={dokumen.pk}" if lanjut else ""
-    if kembali == "sdm" and not _pratama(kredensial):
-        return redirect(f"{reverse('sdm:sdm', args=[kredensial.pk])}{query}#{anchor}")
-    return redirect(_url_halaman(kredensial, anchor, query))
-
-
-class BacaSipView(_AksiDokumenView):
-    """Lanjutkan baca SIP per halaman (batch berikutnya) atau baca ulang halaman tanpa data."""
-
-    def post(self, request, pk, dok):
-        dokumen = get_object_or_404(
-            Dokumen.objects.select_related("kredensial").prefetch_related("hasil_ekstraksi"),
-            kredensial=self.kredensial, pk=dok, jenis=JenisDokumen.SIP,
-        )
-        kembali = "sdm" if request.POST.get("kembali") == "sdm" else "legalitas"
-        return baca_sip_lalu_kembali(request, dokumen, ulang_gagal=request.POST.get("ulang") == "1", kembali=kembali)
-
-
 class UploadBuktiView(_AksiDokumenView):
-    """Upload bukti jawaban Ya (NPWP, BPJS Ketenagakerjaan, sertifikat SDM): file disimpan apa adanya, tanpa OCR,
-    dan dilampirkan pada PDF export. Upload ulang menggantikan file sebelumnya (file lama tetap tersimpan)."""
+    """Upload bukti jawaban Ya (NPWP, BPJS Ketenagakerjaan, Panduan Praktik Klinis RS, sertifikat SDM): file disimpan
+    apa adanya, tanpa OCR, dan dilampirkan pada PDF export. Upload ulang menggantikan file sebelumnya (file lama tetap tersimpan)."""
 
     def post(self, request, pk, jenis):
         jenis_dokumen = JENIS_BUKTI_DARI_SLUG.get(jenis)
-        legalitas_ = jenis_dokumen in JENIS_BUKTI_LEGALITAS
-        # Formulir Pratama hanya punya bukti legalitas (NPWP, BPJS Ketenagakerjaan), tanpa sertifikasi SDM.
-        if jenis_dokumen is None or (_pratama(self.kredensial) and not legalitas_):
+        lampiran_rs = jenis_dokumen in JENIS_LAMPIRAN_LEGALITAS  # Panduan Praktik Klinis: halaman Legalitas RS
+        legalitas_ = jenis_dokumen in JENIS_BUKTI_LEGALITAS or lampiran_rs
+        # Formulir Pratama hanya punya bukti legalitas (NPWP, BPJS Ketenagakerjaan), tanpa sertifikasi SDM dan tanpa
+        # lampiran khusus RS.
+        if jenis_dokumen is None or (_pratama(self.kredensial) and (not legalitas_ or lampiran_rs)):
             raise Http404("Jenis dokumen tidak dikenal.")
         if legalitas_:
             tujuan = redirect(_url_halaman(self.kredensial, f"bukti-{jenis}"))

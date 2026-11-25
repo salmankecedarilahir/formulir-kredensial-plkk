@@ -37,13 +37,16 @@ BUTIR_SIP = "surat_izin_praktik"
 BUTIR_NPWP = "npwp"
 BUTIR_BPJS = "peserta_bpjs_ketenagakerjaan"
 JENIS_DOKUMEN_BUTIR = {BUTIR_IZIN: JenisDokumen.IZIN_OPERASIONAL, BUTIR_SIP: JenisDokumen.SIP}
-# Butir 3 (NPWP) dan 4 (BPJS Ketenagakerjaan): jawaban Ya wajib disertai file bukti (upload saja, tanpa OCR).
-JENIS_BUKTI_BUTIR = {BUTIR_NPWP: JenisDokumen.NPWP, BUTIR_BPJS: JenisDokumen.BPJS_KETENAGAKERJAAN}
+BUTIR_JENIS_RS = "jenis_rumah_sakit_umum_atau_khusus"
+# Bukti wajib untuk jawaban Ya saat lengkap; draft tetap boleh tanpa file.
+JENIS_BUKTI_BUTIR = {BUTIR_NPWP: JenisDokumen.NPWP, BUTIR_BPJS: JenisDokumen.BPJS_KETENAGAKERJAAN,
+                     BUTIR_JENIS_RS: JenisDokumen.PANDUAN_PRAKTIK_KLINIS}
 DOKUMEN_YA = {
     BUTIR_IZIN: "Surat Izin Operasional",
     BUTIR_SIP: "minimal satu SIP",
     BUTIR_NPWP: "file NPWP",
     BUTIR_BPJS: "file sertifikat kepesertaan BPJS Ketenagakerjaan",
+    BUTIR_JENIS_RS: "file Panduan Praktik Klinis",
 }
 
 PESAN_WAJIB = "Pilih Ya atau Tidak."
@@ -152,7 +155,10 @@ def _evaluasi_sip_per_dokumen(daftar, tanggal_acuan):
     if berlaku:
         return EvaluasiDokumen(True, f"{len(berlaku)} SIP terverifikasi dan masih berlaku.", dokumen=daftar)
     if not status:
-        return EvaluasiDokumen(False, "Belum ada SIP yang dikonfirmasi admin (hasil OCR belum diverifikasi).", dokumen=daftar)
+        return EvaluasiDokumen(
+            False, "Belum ada SIP yang dikonfirmasi admin (Nomor SIP dan tanggal berakhir belum diisi dan dikonfirmasi).",
+            dokumen=daftar,
+        )
     if all(s == StatusBerlaku.EXPIRED for _, s in status) and len(status) == len(daftar):
         return EvaluasiDokumen(
             False,

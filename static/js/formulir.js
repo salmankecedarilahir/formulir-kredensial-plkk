@@ -1,9 +1,9 @@
 // Bantuan isian formulir di sisi browser (semua aturan tetap ditegakkan di server):
 //   - [data-pilih-semua]  : tombol "Ya semua" / "Tidak semua" bila semua butir di dalamnya berpilihan sama
-//   - [data-bukti-untuk]  : blok upload bukti tampil hanya saat butir terkait dijawab Ya
+//   - [data-bukti-untuk]  : blok upload bukti tampil hanya saat butir terkait dijawab Ya (NPWP/BPJS/sertifikat tetap
+//                          tampil bila file sudah ada; [data-bukti-ikut-jawaban] mengikuti jawaban saja)
 //   - form[data-simpan-otomatis] : pilihan yang belum disimpan disimpan dulu (draft) sebelum form lain
 //                          (upload/konfirmasi dokumen, form.js-form-lain) dikirim, agar tidak hilang
-//   - form[data-baca-otomatis]   : lanjutkan baca SIP bertahap tanpa klik ulang
 //   - .js-jenis-dokter    : isian "spesialisasi lain" hanya untuk pilihan Spesialis lain
 (function () {
   "use strict";
@@ -57,7 +57,9 @@
     document.querySelectorAll('[data-bukti-untuk="' + nama + '"]').forEach(function (blok) {
       var ya = document.querySelector('input[type=radio][name="' + nama + '"][value="YA"]');
       var ada = blok.querySelector(".bukti__file a");
-      blok.hidden = !((ya && ya.checked) || ada);
+      blok.hidden = !((ya && ya.checked) || (ada && !blok.hasAttribute("data-bukti-ikut-jawaban")));
+      var galat = blok.querySelector("[data-bukti-galat]");
+      if (galat && (blok.hidden || ada)) { galat.hidden = true; }
     });
   }
   document.querySelectorAll("[data-bukti-untuk]").forEach(function (blok) {
@@ -86,13 +88,23 @@
   var formUtama = document.querySelector("form[data-simpan-otomatis]");
   var berubah = false;
   if (formUtama) {
+    formUtama.addEventListener("submit", function (event) {
+      var aksi = event.submitter && event.submitter.value;
+      if (aksi !== "simpan" && aksi !== "simpan_lanjut") { return; }
+      var blok = document.querySelector("[data-bukti-wajib]:not([hidden])");
+      if (blok && !blok.querySelector(".bukti__file a")) {
+        event.preventDefault();
+        blok.querySelector("[data-bukti-galat]").hidden = false;
+        blok.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
     document.addEventListener("change", function (event) {
       if (event.target.form === formUtama) {
         berubah = true;
       }
     });
-    formUtama.addEventListener("submit", function () {
-      berubah = false;
+    formUtama.addEventListener("submit", function (event) {
+      if (!event.defaultPrevented) { berubah = false; }
     });
   }
 
@@ -164,12 +176,4 @@
     });
   });
 
-  // ---- Baca SIP bertahap: lanjutkan otomatis ----
-  var lanjut = document.querySelector("form[data-baca-otomatis]");
-  if (lanjut) {
-    window.setTimeout(function () {
-      tandaiSibuk(lanjut);
-      HTMLFormElement.prototype.submit.call(lanjut);
-    }, 400);
-  }
 })();

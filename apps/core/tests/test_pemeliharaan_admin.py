@@ -33,7 +33,7 @@ from apps.plkb.models import KredensialPLKB
 # otomatis membukanya (default-deny): uji ini gagal sampai daftar ini dan apps.core.pemeliharaan.NAMESPACE_APLIKASI ditinjau.
 RUTE_DIIZINKAN = frozenset({
     "aspek_lainnya:aspek_lainnya",
-    "documents:baca_sip", "documents:ganti", "documents:konfirmasi", "documents:proses", "documents:unduh", "documents:upload",
+    "documents:ganti", "documents:konfirmasi", "documents:proses", "documents:unduh", "documents:upload",
     "documents:upload_bukti",
     "export_pdf:generate", "export_pdf:unduh", "export_pdf:unduh_ttd", "export_pdf:upload_ttd",
     "faskes:api_faskes", "faskes:api_kantor",
@@ -42,7 +42,8 @@ RUTE_DIIZINKAN = frozenset({
     "pratama:formulir", "pratama:hasil", "pratama:pdf", "pratama:simpan_rekap_sip", "pratama:upload_rekap_sip",
     "sarpras:sarpras",
     "sdm:baca_teks_rekap_sip", "sdm:gabung", "sdm:hapus", "sdm:kandidat", "sdm:keluarkan", "sdm:kembali_tahap_1", "sdm:pisah",
-    "sdm:proses", "sdm:pulihkan", "sdm:review", "sdm:sdm", "sdm:simpan_rekap_sip", "sdm:tambah", "sdm:upload", "sdm:upload_rekap_sip",
+    "sdm:proses", "sdm:pulihkan", "sdm:review", "sdm:sdm", "sdm:simpan_rekap_sip", "sdm:tambah", "sdm:template_rekap_sip",
+    "sdm:upload", "sdm:upload_rekap_sip",
 })
 # Rute yang SENGAJA tetap tertutup bagi plkkmonitor (bukan bagian dari izin pemeliharaan).
 RUTE_DITOLAK_PENTING = frozenset({

@@ -148,17 +148,17 @@ class ProsesTerputusTests(WorkflowTestBase):
 
 
 class AbsensiLegalitasViewTests(DokumenViewTestBase):
-    def test_upload_absensi_pesan_dan_kartu_memisahkan_baca_kenali_verifikasi(self):
+    def test_upload_absensi_sebagai_sip_tidak_di_ocr(self):
+        # OCR SIP ditiadakan: file apa pun yang diupload sebagai SIP hanya lampiran bukti; teks tidak dibaca/ditampilkan.
         self.ekstraktor = EkstraktorPalsu(teks=TEKS_ABSENSI, metode="OCR_LOKAL", engine="palsu 1.0", confidence=88.0)
 
         response = self.upload("sip", berkas=unggah("absensi.png", absensi_gambar("PNG", dpi=40)), follow=True)
 
         dokumen = self.dokumen_terakhir(JenisDokumen.SIP)
         self.assertEqual(len(pesan(response)), 1)
-        self.assertIn("File berhasil diupload dan teks berhasil dibaca, tetapi data utama Surat Izin Praktik", pesan(response)[0])
-        self.assertContains(response, "tetapi nomor dan tanggal berakhir tidak ditemukan")
-        self.assertContains(response, "DAFTAR HADIR")  # teks mentah yang benar-benar terbaca ditampilkan
-        self.assertNotContains(response, "Data dokumen berhasil dikonfirmasi")
+        self.assertIn("File SIP berhasil diupload sebagai lampiran bukti.", pesan(response)[0])
+        self.assertNotContains(response, "DAFTAR HADIR")
+        self.assertFalse(dokumen.hasil_ekstraksi.exists())
         self.assertEqual(dokumen.status_verifikasi, StatusVerifikasi.NEEDS_REVIEW)
 
     def test_ocr_tidak_tersedia_tampil_sebagai_alasan_utama(self):
@@ -176,8 +176,8 @@ class AbsensiLegalitasViewTests(DokumenViewTestBase):
 
     def test_form_upload_membawa_batas_ukuran_untuk_browser(self):
         response = self.client.get(self.url_legalitas)
-        # Upload Izin Operasional, SIP, dan bukti NPWP / BPJS Ketenagakerjaan.
-        self.assertContains(response, f'data-maks-byte="{settings.DOKUMEN_UKURAN_MAKS_BYTE}"', count=4)
+        # Upload Izin Operasional, SIP, bukti NPWP / BPJS Ketenagakerjaan, dan lampiran Panduan Praktik Klinis.
+        self.assertContains(response, f'data-maks-byte="{settings.DOKUMEN_UKURAN_MAKS_BYTE}"', count=5)
         self.assertContains(response, "js/batas_upload.js")
 
 
