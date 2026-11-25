@@ -3,7 +3,6 @@
 //   - [data-bukti-untuk]  : blok upload bukti tampil hanya saat butir terkait dijawab Ya
 //   - form[data-simpan-otomatis] : pilihan yang belum disimpan disimpan dulu (draft) sebelum form lain
 //                          (upload/konfirmasi dokumen, form.js-form-lain) dikirim, agar tidak hilang
-//   - form[data-baca-otomatis]   : lanjutkan baca SIP bertahap tanpa klik ulang
 //   - .js-jenis-dokter    : isian "spesialisasi lain" hanya untuk pilihan Spesialis lain
 (function () {
   "use strict";
@@ -164,12 +163,4 @@
     });
   });
 
-  // ---- Baca SIP bertahap: lanjutkan otomatis ----
-  var lanjut = document.querySelector("form[data-baca-otomatis]");
-  if (lanjut) {
-    window.setTimeout(function () {
-      tandaiSibuk(lanjut);
-      HTMLFormElement.prototype.submit.call(lanjut);
-    }, 400);
-  }
 })();

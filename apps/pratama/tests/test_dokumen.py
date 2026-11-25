@@ -19,7 +19,8 @@ from apps.pratama.models import FormulirPratama
 from apps.sdm import katalog as katalog_sdm
 from apps.sdm import rekap
 from apps.sdm.models import AspekSDM, DokterRekapSIP
-from apps.sdm.tests.test_rekap_sip import ekstraktor_teks, excel, unggah_sip
+from apps.sdm.tests.excel_uji import file_template
+from apps.sdm.tests.test_rekap_sip import ekstraktor_teks, unggah_sip
 
 from .test_pratama import jawaban_max
 
@@ -61,8 +62,11 @@ class DokumenPratamaTests(DokumenTestMixin, TestCase):
         return self.client.post(self.url("documents:upload_bukti", SLUG_BUKTI[jenis]), {"berkas": unggah_pdf("bukti.pdf")})
 
     def upload_sip(self):
+        """SIP = lampiran bukti (tanpa OCR); data dokter diisi lewat Template Excel Rekap SIP Dokter (3 dokter fiktif)."""
         self.ekstraktor = ekstraktor_teks()
-        return self.client.post(self.url("documents:upload", "sip"), {"sip-berkas": unggah_sip()})
+        response = self.client.post(self.url("documents:upload", "sip"), {"sip-berkas": unggah_sip()})
+        self.client.post(self.url("pratama:upload_rekap_sip"), {"rekap-berkas": file_template()})
+        return response
 
     def post_rekap(self, aksi="konfirmasi", **data):
         isian = {}
@@ -163,11 +167,31 @@ class DokumenPratamaTests(DokumenTestMixin, TestCase):
 
     def test_excel_rekap_menggantikan_tabel(self):
         self.upload_sip()
-        response = self.client.post(self.url("pratama:upload_rekap_sip"), {"rekap-berkas": excel(
-            ("dr. Fajar Fiktif", "446/0101/SIP/UJI", date(2029, 1, 31), "Dokter Umum"),
-            ("dr. Gita Fiktif, Sp.A", "446/0102/SIP/UJI", date(2029, 2, 28), "Spesialis Anak"))})
+        berkas = file_template([("dr. Fajar Fiktif", "Dokter umum", "446/0101/SIP/UJI", date(2029, 1, 31)),
+                                ("dr. Gita Fiktif, Sp.A", "Spesialis lain: Anak", "446/0102/SIP/UJI", "28/02/2029")],
+                               nama="rekap-baru.xlsx")
+        # Tabel sudah berisi: tanpa pilihan, tidak ada yang diubah.
+        response = self.client.post(self.url("pratama:upload_rekap_sip"), {"rekap-berkas": berkas})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(rekap.baris_rekap(self.k)), 3)
+        berkas.seek(0)
+        response = self.client.post(self.url("pratama:upload_rekap_sip"), {"rekap-berkas": berkas, "rekap-mode_impor": "ganti"})
         self.assertRedirects(response, f"{self.url()}#rekap-sip", fetch_redirect_response=False)
-        self.assertEqual([b.nama for b in rekap.baris_rekap(self.k)], ["dr. Fajar Fiktif", "dr. Gita Fiktif, Sp.A"])
+        baris = rekap.baris_rekap(self.k)
+        self.assertEqual([b.nama for b in baris], ["dr. Fajar Fiktif", "dr. Gita Fiktif, Sp.A"])
+        self.assertEqual([b.halaman for b in baris], [2, 3])
+        self.assertEqual(baris[1].spesialisasi_lainnya, "Anak")
+
+    def test_halaman_pratama_memuat_template_excel_tanpa_status_ocr_sip(self):
+        self.upload_sip()
+        html = self.client.get(self.url()).content.decode()
+        self.assertIn(reverse("sdm:template_rekap_sip", args=[self.k.pk]), html)
+        self.assertIn("Upload Excel Rekap SIP Dokter", html)
+        self.assertIn("Excel baris 2", html)
+        self.assertNotIn("SIP terbaca", html)
+        self.assertNotIn("halaman dibaca", html)
+        response = self.client.get(reverse("sdm:template_rekap_sip", args=[self.k.pk]))
+        self.assertEqual(response.status_code, 200)
 
     def test_halaman_formulir_memuat_dokumen_dan_rekap(self):
         html = self.client.get(self.url()).content.decode()

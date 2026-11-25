@@ -387,10 +387,10 @@ class RekapSipTests(JumlahTestBase):
 
     def test_tidak_ada_upload_sip_per_dokter_di_halaman_sdm(self):
         html = self.client.get(self.url_sdm).content.decode()
-        # Kolom upload: satu Rekap SIP Dokter + lima file sertifikat (tampil saat sertifikasi dijawab Ya). SIP per dokter
-        # diupload pada Aspek Legalitas.
-        self.assertEqual(html.count('type="file"'), 6)
-        self.assertEqual(html.count('name="rekap-berkas"'), 1)
+        # Kolom upload: Rekap SIP Dokter (Excel template + PDF/gambar lampiran, satu field yang sama) + lima file
+        # sertifikat (tampil saat sertifikasi dijawab Ya). SIP per dokter diupload pada Aspek Legalitas.
+        self.assertEqual(html.count('type="file"'), 7)
+        self.assertEqual(html.count('name="rekap-berkas"'), 2)
         self.assertNotIn("/legalitas/dokumen/sip/upload/", html)
 
     def test_unggah_rekap_tidak_membuat_dokter_individual_dan_tidak_menilai(self):

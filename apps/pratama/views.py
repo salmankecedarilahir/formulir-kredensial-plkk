@@ -36,7 +36,6 @@ def _legalitas(request, kredensial, form):
     histori = list(Dokumen.objects.filter(kredensial=kredensial, is_current=False,
                                           jenis__in=dokumen.JENIS_DOKUMEN_BUTIR.values())
                    .select_related("diupload_oleh").order_by("-diganti_pada", "-pk"))
-    baca_otomatis = request.GET.get("baca")
 
     def ya(kode):
         nilai = form.data.get(kode) if form.is_bound else kredensial.pratama.jawaban.get(kode)
@@ -48,7 +47,7 @@ def _legalitas(request, kredensial, form):
         slug, prefix = ("sip", "sip") if sip else ("izin-operasional", "izin")
         ekstra[kode] = dict(
             jenis_dokumen=jenis, mode_rekap=sip,
-            panel=[_panel_sip_rekap(d, {}, baca_otomatis) if sip else _panel_dokumen(d, {}, {}) for d in dok[jenis]],
+            panel=[_panel_sip_rekap(d, {}) if sip else _panel_dokumen(d, {}, {}) for d in dok[jenis]],
             histori=[h for h in histori if h.jenis == jenis],
             form_upload=UploadDokumenForm(prefix=prefix),
             url_upload=reverse("documents:upload", args=[kredensial.pk, slug]),

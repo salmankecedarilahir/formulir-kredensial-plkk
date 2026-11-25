@@ -52,10 +52,11 @@ class LegalitasTestBase(DokumenTestMixin, TestCase):
 
     # --- dokumen -----------------------------------------------------------
     def dokumen(self, jenis=JenisDokumen.IZIN_OPERASIONAL, *, berakhir=None, verifikasi=True, teks=None):
-        """Upload + ekstraksi (palsu) + opsional konfirmasi admin dengan tanggal berakhir `berakhir`."""
+        """Upload + ekstraksi (palsu; SIP tanpa OCR = lampiran) + opsional konfirmasi admin dengan tanggal `berakhir`."""
         self.ekstraktor.teks = teks or (teks_sip() if jenis == JenisDokumen.SIP else self.ekstraktor.teks)
         dok = dokumen_services.upload_dokumen(kredensial=self.kredensial, jenis=jenis, berkas=unggah_pdf(), oleh=self.admin)
-        dokumen_services.proses_ekstraksi(dok)
+        if jenis != JenisDokumen.SIP:  # OCR SIP ditiadakan: Nomor dan tanggal berakhir diisi petugas lalu dikonfirmasi
+            dokumen_services.proses_ekstraksi(dok)
         if verifikasi:
             data = {"nomor": "1/UJI/2025", "tanggal_berakhir": berakhir}
             if jenis == JenisDokumen.SIP:
@@ -196,7 +197,7 @@ class AturanLegalitasTests(LegalitasTestBase):
 
     def test_sip_tanpa_tanggal_berakhir_tidak_dapat_menjadi_dasar_ya(self):
         sip = self.dokumen(JenisDokumen.SIP, verifikasi=False, teks="Nomor SIP : 1/SIP/2024\nNama : dr. Uji")
-        self.assertIsNone(sip.ekstraksi_terakhir.field_terparsing["tanggal_berakhir"])
+        self.assertIsNone(sip.ekstraksi_terakhir)  # SIP tanpa OCR: tidak ada hasil baca
         with self.assertRaises(dokumen_services.DokumenError):  # admin tidak dapat konfirmasi tanpa tanggal
             dokumen_services.konfirmasi_dokumen(
                 sip, {"nama_dokter": "dr. Uji", "nomor": "1/SIP/2024", "tanggal_berakhir": None}, oleh=self.admin

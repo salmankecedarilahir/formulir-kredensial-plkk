@@ -1,29 +1,16 @@
-{# Satu file SIP (alur Rekap SIP Dokter): kemajuan baca per halaman. Data dokter diperiksa di Aspek SDM. #}
-{% with d=p.dokumen i=p.info %}
+{# Satu file SIP (alur Rekap SIP Dokter): lampiran bukti saja, tanpa OCR. Data dokter diisi pada Rekap SIP Dokter. #}
+{% with d=p.dokumen %}
 <article class="dokumen" id="dokumen-{{ d.pk }}">
   <div class="dokumen__kepala">
     <a class="dokumen__nama" href="{% url 'documents:unduh' kredensial.pk d.pk %}" target="_blank" rel="noopener">{{ d.nama_file_asli }}</a>
-    {% if i.selesai %}<span class="badge badge-dok badge-dok--verified">Selesai dibaca</span>{% elif i.dimulai %}<span class="badge badge-dok badge-dok--processing">Sedang dibaca</span>{% endif %}
+    <span class="badge badge-dok badge-dok--verified">Lampiran bukti</span>
   </div>
   <dl class="info info--grid info--kecil">
-    <dt>Halaman</dt><dd>{% if i.total %}{{ i.total }}{% else %}-{% endif %}</dd>
-    <dt>Sudah dibaca</dt><dd>{{ i.dibaca }}{% if i.total %} dari {{ i.total }}{% endif %} halaman &middot; {{ i.terbaca }} SIP terbaca</dd>
-    {% if i.halaman_gagal %}<dt>Tanpa data</dt><dd>Halaman {{ i.halaman_gagal|join:", " }}</dd>{% endif %}
+    <dt>Waktu upload</dt><dd>{{ d.diupload_pada|date:"d M Y H:i" }}</dd>
+    <dt>File</dt><dd>{{ d.get_tipe_file_display }} &middot; {{ d.ukuran_byte|filesizeformat }}</dd>
   </dl>
-  {% if i.pesan %}<p class="note">{{ i.pesan }}</p>{% endif %}
   <div class="dokumen__aksi">
-    {% if i.sisa or not i.dimulai %}
-      <form method="post" action="{% url 'documents:baca_sip' kredensial.pk d.pk %}" class="js-form-lain"{% if p.lanjut_otomatis %} data-baca-otomatis{% endif %}>
-        {% csrf_token %}
-        <button type="submit" class="btn btn--primary btn--sm js-sibuk">{% if i.dimulai %}Lanjutkan membaca (sisa {{ i.sisa }} halaman){% else %}Baca SIP{% endif %}</button>
-      </form>
-    {% elif i.halaman_gagal %}
-      <form method="post" action="{% url 'documents:baca_sip' kredensial.pk d.pk %}" class="js-form-lain">
-        {% csrf_token %}
-        <input type="hidden" name="ulang" value="1">
-        <button type="submit" class="btn btn--ghost btn--sm js-sibuk">Baca ulang halaman tanpa data</button>
-      </form>
-    {% endif %}
+    <a class="btn btn--ghost btn--sm" href="{% url 'documents:unduh' kredensial.pk d.pk %}" target="_blank" rel="noopener">Lihat / download</a>
     <form method="post" action="{% url 'documents:ganti' kredensial.pk d.pk %}" enctype="multipart/form-data" class="upload upload--inline js-form-lain" novalidate>
       {% csrf_token %}
       <label for="{{ p.form_ganti.berkas.id_for_label }}">Ganti file</label>

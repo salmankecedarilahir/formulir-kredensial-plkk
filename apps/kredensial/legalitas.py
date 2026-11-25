@@ -152,7 +152,10 @@ def _evaluasi_sip_per_dokumen(daftar, tanggal_acuan):
     if berlaku:
         return EvaluasiDokumen(True, f"{len(berlaku)} SIP terverifikasi dan masih berlaku.", dokumen=daftar)
     if not status:
-        return EvaluasiDokumen(False, "Belum ada SIP yang dikonfirmasi admin (hasil OCR belum diverifikasi).", dokumen=daftar)
+        return EvaluasiDokumen(
+            False, "Belum ada SIP yang dikonfirmasi admin (Nomor SIP dan tanggal berakhir belum diisi dan dikonfirmasi).",
+            dokumen=daftar,
+        )
     if all(s == StatusBerlaku.EXPIRED for _, s in status) and len(status) == len(daftar):
         return EvaluasiDokumen(
             False,

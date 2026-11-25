@@ -4,7 +4,9 @@
                                                         Credential baru: Rekap SIP Dokter + jumlah dokter + Ya/Tidak
                                                         (sdm_jumlah.html). Credential lama (punya daftar dokter):
                                                         daftar dokter + Verifikasi Tahap 1/2 (sdm.html)
-    /kredensial/<pk>/sdm/rekap-sip/upload/              upload SATU dokumen Rekap SIP Dokter (alur baru)
+    /kredensial/<pk>/sdm/rekap-sip/upload/              upload Rekap SIP Dokter: Template Excel diimpor ke tabel rekap,
+                                                        PDF/gambar disimpan sebagai lampiran (RS; Pratama punya rute sendiri)
+    /kredensial/<pk>/sdm/rekap-sip/template-excel/      unduh Template_Rekap_SIP_Dokter.xlsx (RS dan Pratama)
     /kredensial/<pk>/sdm/rekap-sip/<dok>/baca-teks/     ekstraksi teks opsional Rekap SIP (informasi pendukung)
     /kredensial/<pk>/sdm/review/                        Review Final (GET) + KONFIRMASI DAFTAR DOKTER FINAL (POST)
     /kredensial/<pk>/sdm/dokumen/upload/                upload daftar dokter (+ ekstraksi/OCR lokal)
@@ -26,9 +28,10 @@ Nilai kredensial pada body POST tidak pernah dibaca. Tanpa autentikasi pengguna 
 from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import ValidationError
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views import View
 
 from apps.accounts.aktor import aktor_untuk
@@ -47,7 +50,7 @@ from apps.kredensial.views import (
 )
 from apps.scoring import sdm as aturan
 
-from . import katalog, rekap, services
+from . import excel_rekap, katalog, rekap, services
 from .forms import (
     ID_FORM_KANDIDAT,
     ID_FORM_REKAP,
@@ -371,17 +374,22 @@ def konteks_rekap(request, kredensial, *, dikonfirmasi_pada, form_rekap=None, fo
             .order_by("-diganti_pada", "-pk")
         ),
         "form_upload": form_upload or UploadDokumenForm(prefix=PREFIX_UPLOAD_REKAP, izinkan_xlsx=True),
-        "sip_legalitas": [
-            {"dokumen": d, "info": rekap.info_baca(d), "lanjut_otomatis": request.GET.get("baca") == str(d.pk)}
-            for d in Dokumen.objects.filter(kredensial=kredensial, jenis=JenisDokumen.SIP, is_current=True)
-            .prefetch_related("hasil_ekstraksi")
-            .order_by("diupload_pada", "pk")
-        ],
+        # SIP pada Aspek Legalitas = lampiran bukti (tanpa OCR); ditampilkan sebagai tautan untuk pemeriksaan petugas.
+        "sip_legalitas": list(
+            Dokumen.objects.filter(kredensial=kredensial, jenis=JenisDokumen.SIP, is_current=True).order_by("diupload_pada", "pk")
+        ),
         "baris_rekap": baris,
         "form_rekap": form_rekap or _form_rekap(kredensial, baris),
         "rekap_dikonfirmasi": bool(dikonfirmasi_pada and baris),
         "masalah_rekap": rekap.masalah_rekap(baris) if baris else [],
         "ringkasan_rekap": rekap.hitung_jumlah(baris) if baris else None,
+        "ringkasan_jenis_rekap": excel_rekap.ringkasan(baris) if baris else None,
+        "url_template_rekap": reverse("sdm:template_rekap_sip", args=[kredensial.pk]),
+        "MAKS_DOKTER_EXCEL": excel_rekap.MAKS_DOKTER,
+        "MAKS_MB_EXCEL": excel_rekap.UKURAN_MAKS_BYTE // (1024 * 1024),
+        "MAKS_BYTE_EXCEL": excel_rekap.UKURAN_MAKS_BYTE,
+        "MODE_TAMBAH": rekap.MODE_TAMBAH,
+        "MODE_GANTI": rekap.MODE_GANTI,
         "ID_FORM_REKAP": ID_FORM_REKAP,
     }
 
@@ -562,10 +570,28 @@ def _kembali_rekap(kredensial):
     return redirect(f"{reverse('sdm:sdm', args=[kredensial.pk])}#rekap-sip")
 
 
-class UploadRekapSipView(_AksiSDMView):
-    hanya_alur_lama = False
+MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+MAKS_GALAT_TAMPIL = 50
 
-    """Upload SATU dokumen Rekap SIP Dokter. Tidak ada ekstraksi otomatis; tidak membuat dokter; tidak menilai."""
+
+class TemplateRekapExcelView(View):
+    """Unduh Template_Rekap_SIP_Dokter.xlsx (kosong, tanpa contoh data) untuk RS dan Formulir Pratama."""
+
+    http_method_names = ["get"]
+
+    def get(self, request, pk):
+        _ambil_kredensial(pk, semua_formulir=True)  # kredensial harus ada; akses tetap lewat middleware yang sama
+        respons = HttpResponse(excel_rekap.template_bytes(), content_type=MIME_XLSX)
+        respons["Content-Disposition"] = f'attachment; filename="{excel_rekap.NAMA_FILE_TEMPLATE}"'
+        respons["Cache-Control"] = "no-store, private"
+        respons["X-Content-Type-Options"] = "nosniff"
+        return respons
+
+
+class UploadRekapSipView(_AksiSDMView):
+    """Upload Rekap SIP Dokter: Template Excel diimpor ke tabel rekap; PDF/gambar hanya lampiran (tanpa ekstraksi)."""
+
+    hanya_alur_lama = False
 
     def post(self, request, pk):
         return upload_rekap(
@@ -576,33 +602,54 @@ class UploadRekapSipView(_AksiSDMView):
 
 
 def upload_rekap(request, kredensial, *, kembali, render_halaman, teks_konfirmasi):
-    """Upload file rekap milik faskes (RS dan Formulir Pratama). Excel menggantikan seluruh baris rekap; PDF/gambar
-    disimpan sebagai lampiran. `kembali()` = redirect ke tabel rekap, `render_halaman(form)` = halaman dengan galat."""
+    """Upload file rekap (RS dan Formulir Pratama). Excel (Template Rekap SIP Dokter) mengisi tabel rekap: bila tabel sudah
+    berisi, `mode_impor` (tambah/ganti) wajib dipilih. Kesalahan isi ditampilkan per nomor baris Excel dan tidak ada yang
+    disimpan. PDF/gambar disimpan sebagai lampiran. `kembali()` = redirect ke tabel rekap, `render_halaman(form)` =
+    halaman dengan galat."""
     form = UploadDokumenForm(request.POST, request.FILES, prefix=PREFIX_UPLOAD_REKAP, izinkan_xlsx=True)
     if not form.is_valid():
         messages.error(request, "Rekap SIP Dokter belum diupload. Periksa pesan pada kolom upload.")
         return render_halaman(form)
     berkas = form.cleaned_data["berkas"]
+    excel = form.info_file.tipe_file == TipeFile.XLSX
     try:
-        if form.info_file.tipe_file == TipeFile.XLSX:
-            # Excel milik faskes: menggantikan seluruh baris rekap (hasil baca SIP maupun tambahan manual).
-            dokumen, jumlah = rekap.impor_excel(kredensial, berkas, oleh=aktor_untuk(request))
+        if excel:
+            mode = request.POST.get(f"{PREFIX_UPLOAD_REKAP}-mode_impor") or None
+            dokumen, data, _ = rekap.impor_excel(kredensial, berkas, mode=mode, oleh=aktor_untuk(request))
         else:
-            dokumen, jumlah = services.upload_rekap_sip(kredensial=kredensial, berkas=berkas, oleh=aktor_untuk(request)), None
+            dokumen = services.upload_rekap_sip(kredensial=kredensial, berkas=berkas, oleh=aktor_untuk(request))
     except ValidationError as exc:  # lapis kedua validasi file
         form.add_error("berkas", exc)
         return render_halaman(form)
+    except excel_rekap.ImporExcelTidakValid as exc:
+        for pesan in exc.kesalahan[:MAKS_GALAT_TAMPIL]:
+            form.add_error("berkas", pesan)
+        if exc.total > MAKS_GALAT_TAMPIL:
+            form.add_error("berkas", f"... dan {exc.total - MAKS_GALAT_TAMPIL} kesalahan lain.")
+        messages.error(request, f"{exc} Tidak ada data yang disimpan. Perbaiki baris yang disebut lalu upload lagi.")
+        return render_halaman(form)
+    except rekap.PerluPilihanImpor as exc:
+        form.add_error("berkas", str(exc))
+        messages.error(request, str(exc))
+        return render_halaman(form)
+    except rekap.SudahDiimpor as exc:
+        messages.info(request, str(exc))
+        return kembali()
     except (services.SDMError, DokumenError) as exc:
         messages.error(request, str(exc))
         return kembali()
-    if jumlah is not None:
+    if excel:
+        hari_ini = timezone.localdate()
+        kedaluwarsa = sum(1 for d in data if d.berlaku_sampai < hari_ini)
+        info = f" {kedaluwarsa} SIP sudah kedaluwarsa (ditandai pada tabel)." if kedaluwarsa else ""
         messages.success(
             request,
-            f"File {dokumen.nama_file_asli} dibaca: {jumlah} dokter mengisi tabel rekap. Periksa tabel, lalu "
-            f"tekan {teks_konfirmasi}.",
+            f"File {dokumen.nama_file_asli} diimpor: {len(data)} dokter (baris Excel {data[0].baris}-{data[-1].baris}).{info} "
+            f"Periksa tabel terhadap dokumen SIP asli, lalu tekan {teks_konfirmasi}. Import Excel bukan verifikasi "
+            "keaslian SIP.",
         )
     else:
-        messages.success(request, f"Rekap SIP Dokter {dokumen.nama_file_asli} berhasil diupload.")
+        messages.success(request, f"Rekap SIP Dokter {dokumen.nama_file_asli} berhasil diupload sebagai lampiran.")
     return kembali()
 
 

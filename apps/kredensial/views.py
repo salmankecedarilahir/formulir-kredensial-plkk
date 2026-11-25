@@ -533,7 +533,6 @@ def render_legalitas(request, kredensial, *, form=None, form_upload=None, form_k
         .order_by("-diganti_pada", "-pk")
     )
     sip_rekap = legalitas.memakai_rekap_sip(kredensial)
-    baca_otomatis = request.GET.get("baca")
 
     butir = []
     for nomor, nama in enumerate(AspekLegalitas.ITEM, start=1):
@@ -554,7 +553,7 @@ def render_legalitas(request, kredensial, *, form=None, form_upload=None, form_k
                 jenis_dokumen=jenis,
                 mode_rekap=rekap,
                 panel=[
-                    _panel_sip_rekap(d, form_upload, baca_otomatis) if rekap else _panel_dokumen(d, form_konfirmasi, form_upload)
+                    _panel_sip_rekap(d, form_upload) if rekap else _panel_dokumen(d, form_konfirmasi, form_upload)
                     for d in dokumen[jenis]
                 ],
                 histori=[h for h in histori if h.jenis == jenis],
@@ -601,16 +600,10 @@ def _panel_bukti(kredensial, jenis, dokumen, *, tampil):
     }
 
 
-def _panel_sip_rekap(dokumen, form_upload, baca_otomatis):
-    """SIP alur rekap: kemajuan baca per halaman; data dokter diperiksa pada tabel Rekap SIP Dokter (Aspek SDM)."""
-    from apps.sdm import rekap as rekap_sip
-
-    info = rekap_sip.info_baca(dokumen)
+def _panel_sip_rekap(dokumen, form_upload):
+    """SIP alur rekap: lampiran bukti saja (tanpa OCR); data dokter diisi pada tabel Rekap SIP Dokter."""
     return {
         "dokumen": dokumen,
-        "info": info,
-        "jumlah_baris": dokumen.baris_rekap_sip.count(),
-        "lanjut_otomatis": baca_otomatis == str(dokumen.pk) and info["sisa"],
         "form_ganti": form_upload.get(f"ganti{dokumen.pk}") or UploadDokumenForm(prefix=f"ganti{dokumen.pk}"),
     }
 

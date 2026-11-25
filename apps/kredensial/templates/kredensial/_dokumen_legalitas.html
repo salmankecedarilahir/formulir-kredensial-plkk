@@ -1,4 +1,5 @@
-{# Satu dokumen current (Izin Operasional / SIP): status, hasil ekstraksi sementara, koreksi & konfirmasi admin. #}
+{# Satu dokumen current (Izin Operasional / SIP alur lama): status, hasil ekstraksi sementara (bukan SIP), koreksi &
+   konfirmasi admin. SIP = lampiran bukti tanpa OCR: Nomor dan tanggal berakhir diisi petugas dari dokumen asli. #}
 {% with d=p.dokumen %}
 <article class="dokumen" id="dokumen-{{ d.pk }}">
   <div class="dokumen__kepala">
@@ -10,16 +11,21 @@
     <dt>Waktu upload</dt>
     <dd>{{ d.diupload_pada|date:"d M Y H:i" }}{% if d.diupload_oleh %} <span class="muted">oleh Sistem</span>{% endif %}</dd>
     <dt>File</dt><dd>{{ d.get_tipe_file_display }} &middot; {{ d.ukuran_byte|filesizeformat }}</dd>
+    {% if d.jenis != "SIP" %}
     <dt>Status proses</dt><dd>{{ d.get_status_proses_display }}</dd>
     <dt>Metode ekstraksi</dt>
     <dd>{% if p.ekstraksi %}{{ p.ekstraksi.get_metode_display }}{% if p.ekstraksi.engine %} <span class="muted">({{ p.ekstraksi.engine }})</span>{% endif %}{% if p.ekstraksi.confidence is not None %} <span class="muted">&middot; confidence {{ p.ekstraksi.confidence|floatformat:1 }}</span>{% endif %}{% else %}-{% endif %}</dd>
+    {% endif %}
     <dt>Status verifikasi</dt>
     <dd>{{ d.get_status_verifikasi_display }}{% if p.verifikasi %} <span class="muted">oleh {% if p.verifikasi.diverifikasi_oleh %}Sistem{% else %}-{% endif %}, {{ p.verifikasi.diverifikasi_pada|date:"d M Y H:i" }}</span>{% endif %}</dd>
     <dt>Masa berlaku</dt>
     <dd>{{ p.berlaku.label }}{% if p.verifikasi.tanggal_berakhir %} <span class="muted">(berlaku sampai {{ p.verifikasi.tanggal_berakhir|date:"d-m-Y" }})</span>{% endif %}</dd>
   </dl>
 
-  {% if p.ekstraksi_gagal %}
+  {% if d.jenis == "SIP" %}
+    {% if not p.verifikasi %}<p class="note">SIP disimpan sebagai lampiran bukti (tanpa pembacaan otomatis). Isi Nomor SIP
+      dan tanggal berakhir sesuai dokumen asli, lalu konfirmasi.</p>{% endif %}
+  {% elif p.ekstraksi_gagal %}
     <div class="alert alert--warning" role="status">
       <strong>{{ p.ekstraksi.pesan|default:PESAN_OCR_GAGAL }}</strong>
     </div>
@@ -29,8 +35,8 @@
     <p class="note">Teks berhasil dibaca, tetapi nomor dan tanggal berakhir tidak ditemukan. Pastikan file yang diunggah
       memang {{ d.get_jenis_display }}.</p>
   {% endif %}
-  {% if not p.verifikasi and p.ekstraksi.pesan and not p.ekstraksi_gagal %}<p class="note">{{ p.ekstraksi.pesan }}</p>{% endif %}
-  {% for catatan in p.catatan_parser %}<p class="note">{{ catatan }}</p>{% endfor %}
+  {% if d.jenis != "SIP" and not p.verifikasi and p.ekstraksi.pesan and not p.ekstraksi_gagal %}<p class="note">{{ p.ekstraksi.pesan }}</p>{% endif %}
+  {% if d.jenis != "SIP" %}{% for catatan in p.catatan_parser %}<p class="note">{{ catatan }}</p>{% endfor %}{% endif %}
   {% if p.verifikasi.berbeda_dari_ekstraksi %}
     <p class="field__help">Dikoreksi dari hasil baca: {{ p.field_dikoreksi|join:", " }}.</p>
   {% endif %}
@@ -39,6 +45,7 @@
     {% csrf_token %}
     <p class="field__help">
       {% if p.verifikasi %}Data terverifikasi.
+      {% elif d.jenis == "SIP" %}Isi sesuai dokumen SIP asli, lalu konfirmasi.
       {% else %}<strong>Hasil ekstraksi sementara.</strong> Periksa terhadap dokumen asli, koreksi bila perlu, lalu konfirmasi.{% endif %}
     </p>
     {% if p.info_durasi and not p.verifikasi %}
@@ -68,7 +75,7 @@
   </form>
 
   <div class="dokumen__aksi">
-    {% if not p.verifikasi %}
+    {% if not p.verifikasi and d.jenis != "SIP" %}
       <form method="post" action="{% url 'documents:proses' kredensial.pk d.pk %}" class="js-form-lain">
         {% csrf_token %}
         <button type="submit" class="btn btn--ghost btn--sm js-sibuk">Jalankan ulang ekstraksi/OCR</button>
@@ -92,7 +99,7 @@
     {% endif %}
   </div>
 
-  {% if p.ekstraksi.teks_mentah %}
+  {% if p.ekstraksi.teks_mentah and d.jenis != "SIP" %}
     <details class="mentah">
       <summary>Teks hasil baca</summary>
       <pre>{{ p.ekstraksi.teks_mentah }}</pre>

@@ -373,8 +373,7 @@ class KonfirmasiTests(WorkflowTestBase):
 
     def test_sip_tanpa_tanggal_berakhir_tidak_dapat_dikonfirmasi_dan_tetap_needs_review(self):
         self.ekstraktor = EkstraktorPalsu(teks="Nomor SIP : 446/1/SIP/2024\nNama : dr. Contoh Fiktif")
-        sip = self.upload(SIP)
-        services.proses_ekstraksi(sip)
+        sip = self.upload(SIP)  # SIP = lampiran bukti tanpa OCR; data diisi petugas
         dasar = {"nama_dokter": "dr. Contoh Fiktif", "nomor": "446/1/SIP/2024", "tanggal_terbit": None}
 
         for data in (
@@ -389,7 +388,7 @@ class KonfirmasiTests(WorkflowTestBase):
 
         sip.refresh_from_db()
         self.assertEqual(sip.status_verifikasi, StatusVerifikasi.NEEDS_REVIEW)
-        self.assertEqual(sip.status_dokumen(), StatusDokumen.NEEDS_REVIEW)
+        self.assertEqual(sip.status_dokumen(), StatusDokumen.UPLOADED)
         self.assertEqual(sip.status_berlaku(), StatusBerlaku.BELUM_DIPASTIKAN)
         self.assertFalse(VerifikasiDokumen.objects.filter(dokumen=sip).exists())
         self.assertFalse(hasattr(VerifikasiDokumen(), "tanpa_tanggal_berakhir"))

@@ -174,6 +174,33 @@ Aturan jawaban:
 - **Izin kedaluwarsa** (tanggal berakhir terverifikasi < hari ini), atau **semua SIP sudah
   terverifikasi kedaluwarsa**: opsi Ya dinonaktifkan dan ditolak server (juga saat Simpan Draft). Tanggal berakhir = hari ini masih berlaku sampai akhir hari.
 
+## 3d-1. SIP Dokter tanpa OCR + Template Excel Rekap SIP Dokter (revisi November 2026)
+
+Atas arahan reviewer (format SIP tiap rumah sakit berbeda sehingga hasil baca otomatis tidak selalu akurat):
+
+- **SIP pada Aspek Legalitas = lampiran bukti.** Upload dan Ganti file SIP **tidak** menjalankan OCR/ekstraksi; tidak ada
+  status baca, jumlah halaman dibaca, jumlah SIP terbaca, atau tombol "Baca SIP"/"Lanjutkan membaca"/"Jalankan ulang
+  ekstraksi" untuk SIP (rute `documents:baca_sip` dihapus; `proses_ekstraksi` menolak dokumen SIP). Tetap: upload, ganti,
+  lihat/download, PDF gabungan berisi banyak SIP, validasi file, storage privat, hak akses, lampiran pada Export PDF.
+  Alur daftar dokter lama: Nomor SIP + tanggal berakhir diisi petugas lalu dikonfirmasi (tanpa OCR).
+- **Data historis tetap**: dokumen SIP lama, `HasilEkstraksi` (termasuk parser `sip_halaman/v1`), dan baris rekap bersumber
+  SIP ("SIP hal. N") tidak dihapus — juga saat file SIP diganti.
+- **A. Rekap SIP Dokter**: tombol **Download Template Excel** (`/kredensial/<id>/sdm/rekap-sip/template-excel/`,
+  `Template_Rekap_SIP_Dokter.xlsx`, dibuat OpenPyXL) dan **Upload Excel Rekap SIP Dokter**. Format tetap empat kolom:
+  `Nama Dokter | Jenis Dokter | Nomor SIP | Berlaku Sampai` (header baris 1, data mulai baris 2; Nomor SIP format teks;
+  tanggal `DD/MM/YYYY`; dropdown Jenis Dokter = katalog website; spesialisasi di luar 17 resmi ditulis
+  `Spesialis lain: <nama>` pada kolom yang sama). Template kosong, tanpa contoh data dan tanpa kolom nomor urut.
+- **Import** (`apps/sdm/excel_rekap.py` + `rekap.impor_excel`): baris kosong diabaikan; semua kolom wajib; tanggal Excel atau
+  teks DD/MM/YYYY; jenis dokter divalidasi; Nomor SIP duplikat (dalam file / dengan tabel) ditolak; SIP kedaluwarsa diterima
+  dan ditandai; seluruh kesalahan ditampilkan dengan nomor baris Excel dan **tidak ada yang disimpan** bila ada kesalahan.
+  File ditolak bila rusak, bukan template, berisi formula, macro/VBA, ActiveX, objek OLE, tautan eksternal, koneksi data,
+  DTD/entity XML, lebih dari 2 MB, atau lebih dari 5.000 dokter. Tabel yang sudah berisi wajib memilih **Tambahkan** atau
+  **Ganti seluruh baris**; file yang sama tidak dapat diimpor dua kali. Satu transaksi (kredensial dikunci, bulk insert);
+  kegagalan di tengah membatalkan semuanya dan file yang terlanjur ditulis dihapus. Kolom **Sumber** menampilkan
+  "Excel baris N" + nama file. Petugas tetap dapat mengedit, menambah, menghapus, lalu **mengonfirmasi** rekap; import
+  **bukan** verifikasi keaslian SIP. Scoring, bobot, katalog, dan template PDF resmi tidak berubah (konfirmasi tetap
+  `rekap.konfirmasi` + `hitung_jumlah`). Tanpa migrasi (nomor baris Excel disimpan di `DokterRekapSIP.halaman`).
+
 ## 3e-0. Aspek SDM disederhanakan: Rekap SIP Dokter + jumlah (credential baru)
 
 Atas masukan mentor, credential **baru** tidak lagi mengisi dokter satu per satu. Halaman `/kredensial/<id>/sdm/` berisi:

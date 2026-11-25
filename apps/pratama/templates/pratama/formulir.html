@@ -9,7 +9,7 @@
 {% for judul, fields, kelompok, kunci in form.bagian %}
 {% if kunci == "sdm" %}
 {% url 'pratama:simpan_rekap_sip' kredensial.pk as url_simpan_rekap %}{% url 'pratama:upload_rekap_sip' kredensial.pk as url_upload_rekap %}
-{% include "sdm/_rekap_sip.html" with judul_rekap="Rekap SIP Dokter" url_sip_legalitas="#butir-legalitas_29" kembali_baca="sdm" %}
+{% include "sdm/_rekap_sip.html" with judul_rekap="Rekap SIP Dokter" url_sip_legalitas="#butir-legalitas_29" %}
 {% endif %}
 <section class="card form-card" id="{{ kunci }}"><h2>{{ judul }}</h2>
 {% for field in fields %}<div class="field"><label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required and not field.field.disabled %} *{% endif %}</label>

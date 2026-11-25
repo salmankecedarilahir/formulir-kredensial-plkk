@@ -24,7 +24,7 @@
       {% csrf_token %}
       <div class="field">
         <label for="{{ e.form_upload.berkas.id_for_label }}">
-          {% if e.mode_rekap %}Upload SIP dokter <span class="muted">(satu PDF boleh berisi banyak SIP, satu SIP per halaman)</span>
+          {% if e.mode_rekap %}Upload SIP dokter <span class="muted">(lampiran bukti; satu PDF boleh berisi banyak SIP dokter)</span>
           {% elif e.panel %}Upload ulang Surat Izin Operasional{% else %}Upload Surat Izin Operasional{% endif %}
         </label>
         {{ e.form_upload.berkas }}

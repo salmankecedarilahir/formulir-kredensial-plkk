@@ -17,7 +17,7 @@
 </section>
 
 {% url 'sdm:simpan_rekap_sip' kredensial.pk as url_simpan_rekap %}{% url 'sdm:upload_rekap_sip' kredensial.pk as url_upload_rekap %}{% url 'kredensial:legalitas' kredensial.pk as url_legalitas %}
-{% include "sdm/_rekap_sip.html" with judul_rekap="A. Rekap SIP Dokter" url_sip_legalitas=url_legalitas|add:"#butir-2" teks_konfirmasi="Konfirmasi rekap & isi jumlah dokter" kembali_baca="sdm" %}
+{% include "sdm/_rekap_sip.html" with judul_rekap="A. Rekap SIP Dokter" url_sip_legalitas=url_legalitas|add:"#butir-2" teks_konfirmasi="Konfirmasi rekap & isi jumlah dokter" %}
 
 <form method="post" id="{{ ID_FORM_SDM }}" novalidate data-simpan-otomatis="{{ AKSI_DRAFT }}">
   {% csrf_token %}

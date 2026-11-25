@@ -1,7 +1,10 @@
-"""Revisi mentor (November 2026): SIP gabungan -> Rekap SIP Dokter -> jumlah dokter, bukti jawaban Ya, satu tombol Simpan.
+"""Revisi mentor (November 2026): Rekap SIP Dokter -> jumlah dokter, bukti jawaban Ya, satu tombol Simpan.
 
-Semua data fiktif: PDF sintetis ber-text layer (satu SIP per halaman), file Excel dibuat openpyxl di memori, storage
-temporary, tanpa OCR engine nyata (halaman tanpa text layer memakai OcrDinonaktifkan).
+Revisi November 2026 (arahan reviewer): SIP pada Aspek Legalitas hanya lampiran bukti, TANPA OCR. Data dokter diisi lewat
+Template Excel (apps/sdm/tests/test_excel_rekap.py) atau manual. Baris lama bersumber SIP (hasil baca otomatis sebelum
+revisi) tetap tersimpan dan tampil.
+
+Semua data fiktif: PDF sintetis ber-text layer, storage temporary, tanpa OCR engine nyata.
 """
 
 import io
@@ -17,7 +20,7 @@ from apps.kredensial import legalitas
 from apps.kredensial.models import ITEM_LEGALITAS, JawabanLegalitas, Kredensial
 from apps.kredensial.tests.base import IDENTITAS_LENGKAP
 from apps.ocr.engines import OcrDinonaktifkan
-from apps.ocr.pipeline import EkstraktorLokal, HasilHalaman, HasilPerHalaman
+from apps.ocr.pipeline import EkstraktorLokal, HasilPerHalaman
 from apps.sdm import katalog, rekap, services
 from apps.sdm.models import AspekSDM, DokterRekapSIP, JawabanSDM, SumberRekap
 
@@ -52,20 +55,6 @@ class EkstraktorSatuHalaman(EkstraktorLokal):
     def ekstrak_per_halaman(self, path, tipe_file, halaman, *, batas_waktu):
         hasil = super().ekstrak_per_halaman(path, tipe_file, halaman[:1], batas_waktu=batas_waktu)
         return HasilPerHalaman(hasil.halaman, hasil.engine)
-
-
-def excel(*baris, judul=("No", "Nama Dokter", "Nomor SIP", "Berlaku Sampai", "Spesialisasi")):
-    from openpyxl import Workbook
-
-    wb = Workbook()
-    ws = wb.active
-    ws.append(["REKAP SIP DOKTER RS ALFA (FIKTIF)"])
-    ws.append(list(judul))
-    for i, b in enumerate(baris, start=1):
-        ws.append([i, *b])
-    buffer = io.BytesIO()
-    wb.save(buffer)
-    return unggah("rekap.xlsx", buffer.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 class PipelinePerHalamanTests(SimpleTestCase):
@@ -129,58 +118,93 @@ class RekapTestBase(SDMTestMixin, TestCase):
         return jawaban_manual(**{nama: JawabanSDM.TIDAK for nama, _ in katalog.SERTIFIKASI})
 
 
-class BacaSipTests(RekapTestBase):
-    def test_upload_sip_gabungan_membuat_satu_baris_per_halaman_bernama(self):
+def baris_sip_lama(kredensial, dokumen, halaman, nama, nomor, berakhir, kategori, spesialisasi=""):
+    """Baris rekap bersumber SIP seperti hasil baca otomatis SEBELUM OCR SIP ditiadakan (data historis)."""
+    return DokterRekapSIP.objects.create(kredensial=kredensial, dokumen=dokumen, halaman=halaman, sumber=SumberRekap.SIP,
+                                         nama=nama, nomor_sip=nomor, berlaku_sampai=berakhir, kategori=kategori,
+                                         spesialisasi=spesialisasi)
+
+
+class SipTanpaOcrTests(RekapTestBase):
+    """Upload / ganti SIP = lampiran bukti; tidak ada OCR, status baca, jumlah halaman, maupun baris otomatis."""
+
+    def test_upload_sip_gabungan_hanya_lampiran_tanpa_ocr(self):
         response = self.upload_sip_view(follow=True)
-        self.assertContains(response, "4 dari 4 halaman dibaca, 3 SIP terbaca.")
-        baris = self.baris()
-        self.assertEqual([b.halaman for b in baris], [1, 2, 4])
-        self.assertEqual([b.sumber for b in baris], [SumberRekap.SIP] * 3)
-        self.assertEqual(baris[0].nama, "dr. Andi Fiktif")
-        self.assertEqual(baris[0].nomor_sip, "446/0001/SIP/UJI/2024")
-        self.assertEqual(baris[0].berlaku_sampai, date(2029, 6, 30))
-        self.assertEqual(baris[0].kategori, katalog.DOKTER_UMUM)
-        self.assertEqual((baris[1].kategori, baris[1].spesialisasi), (katalog.DOKTER_SPESIALIS, "PENYAKIT_DALAM"))
-        self.assertEqual(baris[2].kategori, katalog.DOKTER_LAINNYA)
-        info = rekap.info_baca(self.sip())
-        self.assertEqual((info["total"], info["dibaca"], info["terbaca"], info["halaman_gagal"]), (4, 4, 3, [3]))
-        self.assertTrue(HasilEkstraksi.objects.filter(dokumen=self.sip(), parser=rekap.PARSER_HALAMAN).exists())
-        # Hasil baca belum terkonfirmasi: SIP belum menjadi dasar jawaban Ya.
+        self.assertContains(response, "File SIP berhasil diupload sebagai lampiran bukti.")
+        sip = self.sip()
+        self.assertEqual(sip.status_proses, "UPLOADED")
+        self.assertFalse(HasilEkstraksi.objects.filter(dokumen=sip).exists())
+        self.assertEqual(self.baris(), [])
+        for teks in ("halaman dibaca", "SIP terbaca", "Lanjutkan membaca", "Baca ulang", "Sedang dibaca", "Selesai dibaca",
+                     "Baca SIP", "Jalankan ulang ekstraksi", "Paksa OCR"):
+            self.assertNotContains(response, teks)
+        self.assertContains(response, "Lampiran bukti")
+        self.assertContains(response, reverse("documents:unduh", args=[self.kredensial.pk, sip.pk]))
+        # SIP belum menjadi dasar jawaban Ya sampai Rekap SIP Dokter dikonfirmasi.
         self.assertFalse(legalitas.evaluasi_sip(self.segar()).dasar_ya)
 
-    def test_baca_bertahap_melanjutkan_tanpa_menggandakan(self):
-        self.ekstraktor = EkstraktorSatuHalaman(engine_ocr=OcrDinonaktifkan())
-        response = self.upload_sip_view()
-        self.assertIn(f"?baca={self.sip().pk}", response["Location"])
-        self.assertEqual(rekap.info_baca(self.sip())["sisa"], 3)
-        url = reverse("documents:baca_sip", args=[self.kredensial.pk, self.sip().pk])
-        for _ in range(3):
-            self.client.post(url)
-        info = rekap.info_baca(Dokumen.objects.prefetch_related("hasil_ekstraksi").get(pk=self.sip().pk))
-        self.assertTrue(info["selesai"])
-        self.assertEqual(len(self.baris()), 3)
-        response = self.client.post(url)  # tidak ada halaman tersisa: berhenti tanpa baris baru
-        self.assertNotIn("?baca=", response["Location"])
-        self.assertEqual(len(self.baris()), 3)
-
-    def test_ganti_file_sip_menghapus_baris_file_lama(self):
+    def test_ganti_file_sip_tidak_ocr_dan_data_lama_tetap(self):
         self.upload_sip_view()
         lama = self.sip()
-        self.client.post(reverse("documents:ganti", args=[self.kredensial.pk, lama.pk]),
-                         {f"ganti{lama.pk}-berkas": unggah_sip(HALAMAN_STANDAR[0])})
-        self.assertEqual([b.dokumen_id for b in self.baris()], [self.sip().pk])
+        hasil_lama = HasilEkstraksi.objects.create(dokumen=lama, status="BERHASIL", metode="TEXT_LAYER_PDF",
+                                                   parser=rekap.PARSER_HALAMAN, field_terparsing={"total": 1, "halaman": []})
+        baris = baris_sip_lama(self.kredensial, lama, 1, "dr. Andi Fiktif", "446/0001/SIP/UJI/2024", date(2029, 6, 30),
+                               katalog.DOKTER_UMUM)
+        response = self.client.post(reverse("documents:ganti", args=[self.kredensial.pk, lama.pk]),
+                                    {f"ganti{lama.pk}-berkas": unggah_sip(HALAMAN_STANDAR[0])}, follow=True)
+        self.assertContains(response, "lampiran bukti")
+        baru = self.sip()
+        self.assertNotEqual(baru.pk, lama.pk)
+        self.assertFalse(HasilEkstraksi.objects.filter(dokumen=baru).exists())
+        self.assertTrue(HasilEkstraksi.objects.filter(pk=hasil_lama.pk).exists())  # hasil OCR historis tidak dihapus
+        self.assertEqual([b.pk for b in self.baris()], [baris.pk])  # baris lama tidak dihapus
+        self.assertTrue(Dokumen.objects.filter(pk=lama.pk, is_current=False).exists())  # file lama tetap tersimpan
 
-    def test_ocr_tidak_tersedia_tidak_menghapus_dokumen(self):
+    def test_baca_sip_dan_proses_ulang_sip_tidak_tersedia(self):
+        self.upload_sip_view()
+        sip = self.sip()
+        self.assertEqual(self.client.post(f"/kredensial/{self.kredensial.pk}/legalitas/dokumen/{sip.pk}/baca-sip/").status_code,
+                         404)
+        response = self.client.post(reverse("documents:proses", args=[self.kredensial.pk, sip.pk]), follow=True)
+        self.assertContains(response, "pembacaan otomatis (OCR) SIP tidak dipakai lagi")
+        self.assertFalse(HasilEkstraksi.objects.filter(dokumen=sip).exists())
+        with self.assertRaises(dokumen_services.DokumenError):
+            dokumen_services.proses_ekstraksi(sip)
+
+    def test_pdf_scan_diterima_sebagai_lampiran(self):
         response = self.upload_sip_view(unggah("scan.pdf", pdf_tanpa_teks(), "application/pdf"), follow=True)
-        self.assertContains(response, "0 SIP terbaca")
+        self.assertContains(response, "lampiran bukti")
         self.assertEqual(self.baris(), [])
         self.assertTrue(self.sip().pk)
+
+    def test_unduh_sip_tetap_tersedia(self):
+        self.upload_sip_view()
+        response = self.client.get(reverse("documents:unduh", args=[self.kredensial.pk, self.sip().pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        response.close()
+
+    def test_baris_hasil_ocr_lama_tetap_tampil_dengan_sumber_halaman(self):
+        self.upload_sip_view()
+        baris_sip_lama(self.kredensial, self.sip(), 2, "dr. Budi Contoh, Sp.PD", "446/0002/SIP/UJI/2024",
+                       date(2029, 6, 30), katalog.DOKTER_SPESIALIS, "PENYAKIT_DALAM")
+        response = self.client.get(reverse("sdm:sdm", args=[self.kredensial.pk]))
+        self.assertContains(response, "SIP hal. 2")
+        self.assertContains(response, "446/0002/SIP/UJI/2024")
+        self.assertNotContains(response, "SIP terbaca")
 
 
 class KonfirmasiRekapTests(RekapTestBase):
     def setUp(self):
         super().setUp()
         self.upload_sip_view()
+        sip = self.sip()
+        baris_sip_lama(self.kredensial, sip, 1, "dr. Andi Fiktif", "446/0001/SIP/UJI/2024", date(2029, 6, 30),
+                       katalog.DOKTER_UMUM)
+        baris_sip_lama(self.kredensial, sip, 2, "dr. Budi Contoh, Sp.PD", "446/0002/SIP/UJI/2024", date(2029, 6, 30),
+                       katalog.DOKTER_SPESIALIS, "PENYAKIT_DALAM")
+        baris_sip_lama(self.kredensial, sip, 4, "drg. Citra Uji", "446/0003/SIP/UJI/2024", date(2020, 1, 1),
+                       katalog.DOKTER_LAINNYA)
 
     def post_rekap(self, aksi="simpan", **data):
         isian = {}
@@ -242,29 +266,6 @@ class KonfirmasiRekapTests(RekapTestBase):
         rekap.konfirmasi(self.segar(), oleh=self.admin)
         errors = services.validasi_jawaban(self.jawaban_tanpa_sertifikat(), self.segar(), lengkap=True, jumlah=jumlah)
         self.assertEqual(errors, {})
-
-    def test_impor_excel_menggantikan_seluruh_baris(self):
-        berkas = excel(
-            ("dr. Fajar Fiktif, Sp.M", "446/0101/SIP/UJI", date(2030, 1, 31), "Spesialis Mata"),
-            ("Gita Contoh", "446/0102/SIP/UJI", "31-12-2029", "Spesialis Penyakit Dalam"),
-            ("dr. Hadi Uji", 4460103, None, "Dokter Umum"),
-        )
-        response = self.client.post(reverse("sdm:upload_rekap_sip", args=[self.kredensial.pk]), {"rekap-berkas": berkas},
-                                    follow=True)
-        self.assertContains(response, "3 dokter mengisi tabel rekap")
-        baris = self.baris()
-        self.assertEqual([b.sumber for b in baris], [SumberRekap.EXCEL] * 3)
-        self.assertEqual((baris[0].spesialisasi, baris[0].berlaku_sampai), ("MATA", date(2030, 1, 31)))
-        self.assertEqual((baris[1].spesialisasi, baris[1].berlaku_sampai), ("PENYAKIT_DALAM", date(2029, 12, 31)))
-        self.assertEqual((baris[2].kategori, baris[2].nomor_sip), (katalog.DOKTER_UMUM, "4460103"))
-
-    def test_excel_tanpa_kolom_nama_ditolak_tanpa_menyimpan(self):
-        berkas = excel(("x", "y"), judul=("No", "Keterangan"))
-        response = self.client.post(reverse("sdm:upload_rekap_sip", args=[self.kredensial.pk]), {"rekap-berkas": berkas},
-                                    follow=True)
-        self.assertContains(response, "Kolom &quot;Nama&quot; tidak ditemukan")
-        self.assertFalse(Dokumen.objects.filter(kredensial=self.kredensial, jenis=JenisDokumen.REKAP_SIP_DOKTER).exists())
-        self.assertEqual(len(self.baris()), 3)
 
     def test_lampiran_pdf_memuat_tabel_rekap(self):
         from pypdf import PdfReader
