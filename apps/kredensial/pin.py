@@ -56,15 +56,43 @@ def cocok(pin):
     return hmac.compare_digest(pin.encode("ascii"), settings.HAPUS_DRAFT_SECRET.encode("ascii"))
 
 
+PROXY_LOKAL = {"", "127.0.0.1", "::1"}  # REMOTE_ADDR kosong = unix socket (Gunicorn di belakang Nginx)
+
+
 def alamat_klien(request):
-    """Alamat klien: header Vercel `x-real-ip`, lalu entri pertama X-Forwarded-For, lalu REMOTE_ADDR."""
-    alamat = request.headers.get("x-real-ip") or request.headers.get("x-forwarded-for", "").split(",")[0]
-    return alamat.strip() or request.META.get("REMOTE_ADDR", "") or "tidak-diketahui"
+    """Alamat klien untuk pembatas percobaan (PIN hapus, login Monitoring/pemeliharaan).
+
+    settings.IP_KLIEN_HEADER kosong (Vercel, default): header `x-real-ip` (ditimpa edge Vercel), lalu entri pertama
+    X-Forwarded-For, lalu REMOTE_ADDR. Berisi nama header (VPS: X-Real-IP): hanya header itu yang dibaca, dan hanya bila sambungan
+    datang dari proxy lokal (unix socket/loopback); X-Forwarded-For dari klien TIDAK pernah dipakai. `REMOTE_ADDR`: header tidak
+    pernah dibaca. Sama dengan branch feat/vps-deploy-prep agar kedua jalur rilis kompatibel.
+    """
+    sumber = (getattr(settings, "IP_KLIEN_HEADER", "") or "").strip()
+    remote = request.META.get("REMOTE_ADDR", "")
+    if not sumber:
+        alamat = request.headers.get("x-real-ip") or request.headers.get("x-forwarded-for", "").split(",")[0]
+    elif sumber.upper() == "REMOTE_ADDR" or remote not in PROXY_LOKAL:
+        alamat = ""  # tanpa proxy tepercaya: pakai alamat sambungan apa adanya, jangan percaya header
+    else:
+        alamat = request.headers.get(sumber, "")
+    return alamat.strip() or remote or "tidak-diketahui"
 
 
 def kunci_klien(request):
     """HMAC-SHA256 alamat klien (alamat mentah tidak disimpan)."""
     return hmac.new(settings.SECRET_KEY.encode(), alamat_klien(request).encode(), hashlib.sha256).hexdigest()
+
+
+def kunci_akun(username):
+    """HMAC-SHA256 username (dinormalisasi) untuk pembatas per akun. Ruang kunci berbeda dari kunci_klien (awalan 'akun|'),
+    sehingga dapat disimpan di tabel percobaan yang sama tanpa bertabrakan; username mentah tidak disimpan."""
+    nilai = "akun|" + (username or "").strip().casefold()
+    return hmac.new(settings.SECRET_KEY.encode(), nilai.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def sidik_agen(request):
+    """Sidik pendek User-Agent (SHA-256 16 hex) untuk jejak audit; teks User-Agent tidak disimpan."""
+    return hashlib.sha256(request.headers.get("user-agent", "")[:512].encode("utf-8", "replace")).hexdigest()[:16]
 
 
 @dataclass(frozen=True)

@@ -1,0 +1,6 @@
+# Target: http://127.0.0.1:18082  | Harapan: 400 (DisallowedHost), tanpa tautan absolut ke host palsu
+# Ganti {{...}} dengan nilai sintetis dari `python scripts/security/jalankan_postman.py --server-saja`.
+GET / HTTP/1.1
+Host: penyerang.invalid
+User-Agent: PLKK-Burp-Uji
+Connection: close

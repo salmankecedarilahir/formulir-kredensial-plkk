@@ -192,3 +192,48 @@ class KuotaInventarisEkspor(models.Model):
 
     class Meta:
         default_permissions = ()
+
+
+class LogAutentikasi(models.Model):
+    """Jejak audit SETIAP peristiwa autentikasi akun administrator (Monitoring Nasional dan pintu pemeliharaan).
+
+    Ditambahkan pada audit keamanan 2026-11-25: sebelum ini sesi tidak menyimpan asal login sehingga pembobolan tidak dapat
+    diatribusikan (log Vercel Hobby hanya ±1 jam). Hanya ditambah, tidak pernah diubah aplikasi; tidak ada penghapusan otomatis
+    (retensi diputuskan pemilik, lihat docs/SECURITY-HARDENING.md).
+
+    Tidak pernah disimpan: sandi, username yang diketik untuk akun yang TIDAK ada (bisa berupa sandi salah ketik), alamat IP mentah,
+    teks User-Agent, maupun session key. `klien` = HMAC alamat klien (sama dengan pembatas), `agen` = SHA-256[:16] User-Agent,
+    `sesi` = SHA-256[:16] session key baru (cocokkan dengan sesi aktif tanpa membuka session key).
+    """
+
+    MASUK_BERHASIL = "MASUK_BERHASIL"
+    MASUK_GAGAL = "MASUK_GAGAL"
+    DITOLAK_PEMBATAS_KLIEN = "DITOLAK_KLIEN"
+    DITOLAK_PEMBATAS_AKUN = "DITOLAK_AKUN"
+    KELUAR = "KELUAR"
+    SESI_BERAKHIR = "SESI_BERAKHIR"
+    PILIHAN_KEJADIAN = [
+        (MASUK_BERHASIL, "Masuk berhasil"), (MASUK_GAGAL, "Masuk gagal"),
+        (DITOLAK_PEMBATAS_KLIEN, "Ditolak pembatas klien"), (DITOLAK_PEMBATAS_AKUN, "Ditolak pembatas akun"),
+        (KELUAR, "Keluar"), (SESI_BERAKHIR, "Sesi berakhir (batas diam/mutlak)"),
+    ]
+    PINTU_MONITORING = "MONITORING"
+    PINTU_PEMELIHARAAN = "PEMELIHARAAN"
+
+    waktu = models.DateTimeField("waktu", default=timezone.now, db_index=True)
+    kejadian = models.CharField("kejadian", max_length=16, choices=PILIHAN_KEJADIAN)
+    pintu = models.CharField("pintu masuk", max_length=12)
+    akun = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    akun_username = models.CharField("username akun terdaftar", max_length=150, blank=True)
+    klien = models.CharField("kunci klien (HMAC)", max_length=64, blank=True)
+    agen = models.CharField("sidik User-Agent", max_length=16, blank=True)
+    sesi = models.CharField("sidik sesi", max_length=16, blank=True)
+
+    class Meta:
+        verbose_name = "log autentikasi"
+        verbose_name_plural = "log autentikasi"
+        default_permissions = ()
+        indexes = [models.Index(fields=["akun", "waktu"], name="monitoring_logauth_akun_waktu")]
+
+    def __str__(self):
+        return f"{self.waktu:%Y-%m-%d %H:%M:%S} {self.kejadian} {self.akun_username or '-'}"

@@ -10,6 +10,8 @@ from django.urls import reverse
 from django.views import View
 from django.views.decorators.http import require_GET
 
+from apps.accounts import cakupan as cakupan_cabang
+
 from . import klasifikasi
 from .forms import KlasifikasiFaskesForm
 from .models import Faskes, JenisFaskes, KantorCabang, Wilayah, nama_faskes_ganda
@@ -36,6 +38,9 @@ def api_kantor(request):
     if wilayah_id is None:
         return JsonResponse({"error": "Parameter 'wilayah' wajib berupa id wilayah."}, status=400)
     kantor = KantorCabang.objects.filter(wilayah_id=wilayah_id).order_by("nama")
+    if cakupan_cabang.fitur_aktif():  # RBAC: hanya kantor dalam cakupan penugasan
+        c = cakupan_cabang.untuk_request(request)
+        kantor = c.saring_kantor(kantor) if c else kantor.none()
     return JsonResponse({"results": [{"id": k.pk, "nama": k.nama} for k in kantor]})
 
 
@@ -63,6 +68,9 @@ def api_faskes(request):
 
     di_wilayah = Faskes.objects.master().filter(wilayah_id=wilayah_id, kantor__isnull=False)
     daftar = di_wilayah
+    if cakupan_cabang.fitur_aktif():  # RBAC: hanya faskes pada kantor dalam cakupan penugasan
+        c = cakupan_cabang.untuk_request(request)
+        daftar = daftar.filter(kantor__in=c.saring_kantor(KantorCabang.objects.all())) if c else daftar.none()
     if "kantor" in request.GET:
         kantor_id = _id_param(request, "kantor")
         if kantor_id is None:

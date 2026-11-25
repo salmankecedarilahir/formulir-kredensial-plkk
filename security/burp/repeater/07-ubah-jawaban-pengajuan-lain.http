@@ -1,0 +1,11 @@
+# Target: http://127.0.0.1:18082  | Harapan: 404, data B tidak berubah
+# Ganti {{...}} dengan nilai sintetis dari `python scripts/security/jalankan_postman.py --server-saja`.
+POST /kredensial/{{kB}}/identitas/ HTTP/1.1
+Host: 127.0.0.1:18082
+User-Agent: PLKK-Burp-Uji
+Accept: text/html,application/json
+Connection: close
+Content-Type: application/x-www-form-urlencoded
+Cookie: plkk_pemilik={{tokenA}}; csrftoken={{csrfCookie}}
+
+csrfmiddlewaretoken={{csrfCookie}}&aksi=simpan&plkk-nama_plkk=Diubah+Penyerang

@@ -1,0 +1,22 @@
+{
+ "newman": "newman@6.2.1",
+ "request": {
+  "total": 132,
+  "pending": 0,
+  "failed": 0
+ },
+ "assertion": {
+  "total": 687,
+  "pending": 0,
+  "failed": 0
+ },
+ "folder": [
+  "01 Pemeliharaan ON - anonim & cookie cabang (auth bypass, maintenance bypass)",
+  "02 Pemeliharaan ON - plkkmonitor (sesi, CSRF, kepemilikan, rute terlarang)",
+  "03 Pemeliharaan ON - akun lain, superuser, brute force",
+  "04 Pemeliharaan OFF - IDOR/BOLA antar browser (RS, Pratama, PLKB, dokumen, export, hapus)",
+  "05 Pemeliharaan OFF - validasi input, injeksi, metode, error, host header",
+  "06 Pemeliharaan OFF - Monitoring Nasional tanpa login"
+ ],
+ "gagal": []
+}

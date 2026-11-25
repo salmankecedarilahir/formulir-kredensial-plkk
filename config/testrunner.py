@@ -10,7 +10,7 @@ from django.conf import settings
 from django.core import signals
 from django.db import close_old_connections
 from django.http.response import HttpResponseBase
-from django.test.runner import DiscoverRunner
+from django.test.runner import DiscoverRunner, ParallelTestSuite, RemoteTestRunner
 
 _close_asli = HttpResponseBase.close
 
@@ -33,13 +33,30 @@ def _close_respons_aman(self):
         signals.request_finished.connect(close_old_connections)
 
 
+def _siapkan_pengaturan_test():
+    settings.AUTH_WAJIB = False
+    settings.SESSION_EXPIRE_AT_BROWSER_CLOSE = False
+    settings.GOOGLE_OAUTH_CLIENT_ID = settings.GOOGLE_OAUTH_CLIENT_SECRET = settings.GOOGLE_OAUTH_REDIRECT_URI = ""
+    HttpResponseBase.close = _close_respons_aman
+
+
+class RunnerWorkerMandiri(RemoteTestRunner):
+    def run(self, test):
+        # Worker spawn (Windows) tidak mewarisi pengaturan dan patch dari proses induk.
+        _siapkan_pengaturan_test()
+        return super().run(test)
+
+
+class SuiteParalelMandiri(ParallelTestSuite):
+    runner_class = RunnerWorkerMandiri
+
+
 class RunnerTestMandiri(DiscoverRunner):
+    parallel_test_suite = SuiteParalelMandiri
+
     def setup_test_environment(self, **kwargs):
         super().setup_test_environment(**kwargs)
-        settings.AUTH_WAJIB = False
-        settings.SESSION_EXPIRE_AT_BROWSER_CLOSE = False
-        settings.GOOGLE_OAUTH_CLIENT_ID = settings.GOOGLE_OAUTH_CLIENT_SECRET = settings.GOOGLE_OAUTH_REDIRECT_URI = ""
-        HttpResponseBase.close = _close_respons_aman
+        _siapkan_pengaturan_test()
 
     def teardown_test_environment(self, **kwargs):
         HttpResponseBase.close = _close_asli

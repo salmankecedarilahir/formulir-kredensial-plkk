@@ -3,7 +3,7 @@
 {% block content %}
 <section class="card" style="max-width: 34rem; margin: 2rem auto;">
   <h1>Akses ditolak</h1>
-  <p class="muted">Permintaan Anda tidak dapat diproses.</p>
+  <p class="muted">{{ pesan|default:"Permintaan Anda tidak dapat diproses." }}</p>
   <p><a class="btn btn--primary" href="{% url 'kredensial:dashboard' %}">Kembali ke Dashboard</a></p>
 </section>
 {% endblock %}

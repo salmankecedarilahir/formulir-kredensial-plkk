@@ -1,0 +1,9 @@
+# Target: http://127.0.0.1:18081  | Harapan: 503 (variasikan path: //, %2f, ..%2f, huruf besar, ;x)
+# Ganti {{...}} dengan nilai sintetis dari `python scripts/security/jalankan_postman.py --server-saja`.
+GET /kredensial/{{kA}}/ HTTP/1.1
+Host: 127.0.0.1:18081
+User-Agent: PLKK-Burp-Uji
+Accept: text/html,application/json
+Connection: close
+X-Original-URL: /sehat/
+X-HTTP-Method-Override: GET

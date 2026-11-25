@@ -34,7 +34,7 @@ import time
 from urllib.parse import quote, urlsplit
 
 from django.conf import settings
-from django.contrib.auth import authenticate, login, logout
+
 from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import Resolver404, resolve, reverse
@@ -67,7 +67,13 @@ PESAN_JSON = "Sistem sedang dalam pemeliharaan internal. Akses sementara dibatas
 
 
 def aktif():
-    return bool(settings.PLKK_MAINTENANCE_MODE)
+    """Mode pemeliharaan berlaku: saklar PLKK_MAINTENANCE_MODE, ATAU Production tanpa login yang belum diizinkan eksplisit.
+
+    Gerbang kedua (settings.PLKK_TERTUTUP_TANPA_LOGIN, audit keamanan 2026-11-25) mencegah aplikasi utama terbuka untuk publik
+    tanpa autentikasi hanya karena saklar pemeliharaan dimatikan: tanpa AUTH_WAJIB (SSO) dan tanpa PLKK_IZINKAN_TANPA_LOGIN,
+    Production tetap tertutup kecuali untuk akun allowlist.
+    """
+    return bool(settings.PLKK_MAINTENANCE_MODE) or bool(getattr(settings, "PLKK_TERTUTUP_TANPA_LOGIN", False))
 
 
 def akun_diizinkan(user):
@@ -169,7 +175,10 @@ def _boleh_lewat(request):
     from apps.monitoring.akses import sesi_kedaluwarsa  # impor malas (siklus impor saat settings dimuat)
 
     if sesi_kedaluwarsa(request):  # lewat batas diam/mutlak: tanpa akses sampai masuk ulang (view tidak dijalankan)
-        logout(request)
+        from apps.monitoring import autentikasi
+        from apps.monitoring.models import LogAutentikasi
+
+        autentikasi.sesi_berakhir(request, LogAutentikasi.PINTU_PEMELIHARAAN)
         request._pemeliharaan_sesi_habis = True
         return False
     request._pemeliharaan_admin = True  # dibaca context processor: nav menampilkan tautan Monitoring + Keluar pemeliharaan
@@ -259,9 +268,10 @@ def masuk(request):
     Halaman ini tidak menautkan/menampilkan awalan URL Monitoring kepada pengunjung yang belum masuk.
     """
     _wajib_aktif()
-    from apps.monitoring import pembatas
-    from apps.monitoring.akses import mulai_sesi, sesi_kedaluwarsa
+    from apps.monitoring import autentikasi
+    from apps.monitoring.akses import sesi_kedaluwarsa
     from apps.monitoring.forms import FormMasuk
+    from apps.monitoring.models import LogAutentikasi
 
     tujuan = _tujuan_setelah_masuk(request)
     if akun_diizinkan(request.user) and not sesi_kedaluwarsa(request):
@@ -269,36 +279,32 @@ def masuk(request):
     konteks = {"form": FormMasuk(), "next": tujuan if tujuan != reverse("kredensial:dashboard") else ""}
     status = 200
     if request.method == "POST":
-        hasil = pembatas.catat_percobaan(request)
-        if not hasil.diizinkan:
-            konteks["pesan_tolak"], status = hasil.pesan, hasil.status
-        else:
-            form = FormMasuk(request.POST)
-            user = None
-            if form.is_valid():
-                user = authenticate(request, username=form.cleaned_data["username"], password=form.cleaned_data["password"])
-            if user is not None and akun_diizinkan(user):
-                login(request, user)  # memutar kunci sesi (cegah session fixation)
-                mulai_sesi(request)
-                pembatas.hapus_percobaan(hasil.percobaan_pk)
-                logger.info("Login pemeliharaan berhasil (akun %s, klien %s).", user.pk, hasil.jejak)
-                return amankan(redirect(tujuan))
-            logger.warning("Login pemeliharaan gagal (klien %s).", hasil.jejak)
-            konteks["pesan_tolak"] = PESAN_GAGAL_MASUK
+        # Alur yang sama dengan Monitoring: pembatas klien + akun, audit LogAutentikasi (masuk berhasil wajib tercatat).
+        hasil = autentikasi.proses_masuk(request, pintu=LogAutentikasi.PINTU_PEMELIHARAAN, boleh=akun_diizinkan,
+                                         label="pemeliharaan")
+        if hasil.user is not None:
+            return amankan(redirect(tujuan))
+        konteks["pesan_tolak"], status = hasil.pesan or PESAN_GAGAL_MASUK, hasil.status
     return amankan(render(request, "pemeliharaan/masuk.html", konteks, status=status))
 
 
 @require_POST
 def keluar(request):
     _wajib_aktif()
-    logout(request)  # flush sesi di server, bukan sekadar cookie
+    from apps.monitoring import autentikasi
+    from apps.monitoring.models import LogAutentikasi
+
+    autentikasi.keluar(request, LogAutentikasi.PINTU_PEMELIHARAAN)  # flush sesi di server, bukan sekadar cookie
     return amankan(redirect("pemeliharaan:halaman"))
 
 
 @require_POST
 def ganti_akun(request):
     _wajib_aktif()
-    logout(request)
+    from apps.monitoring import autentikasi
+    from apps.monitoring.models import LogAutentikasi
+
+    autentikasi.keluar(request, LogAutentikasi.PINTU_PEMELIHARAAN)
     return amankan(redirect("pemeliharaan:masuk"))
 
 
@@ -316,7 +322,10 @@ def ping(request):
         if not sesi_kedaluwarsa(request):
             request.session[KUNCI_AKTIVITAS] = time.time()
             return amankan(JsonResponse({"ok": True}))
-        logout(request)
+        from apps.monitoring import autentikasi
+        from apps.monitoring.models import LogAutentikasi
+
+        autentikasi.sesi_berakhir(request, LogAutentikasi.PINTU_PEMELIHARAAN)
     return amankan(JsonResponse({"galat": "SESI_BERAKHIR"}, status=401))
 
 

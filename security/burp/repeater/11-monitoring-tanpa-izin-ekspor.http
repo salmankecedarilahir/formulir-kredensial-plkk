@@ -1,0 +1,8 @@
+# Target: http://127.0.0.1:18081  | Harapan: 503 (non-allowlist) / 403 JSON TANPA_IZIN saat pemeliharaan OFF
+# Ganti {{...}} dengan nilai sintetis dari `python scripts/security/jalankan_postman.py --server-saja`.
+GET /{{prefix}}/ekspor/data/?job=00000000-0000-0000-0000-000000000000&bagian=1&file=1 HTTP/1.1
+Host: 127.0.0.1:18081
+User-Agent: PLKK-Burp-Uji
+Accept: text/html,application/json
+Connection: close
+Cookie: sessionid={{sesiPemantau}}

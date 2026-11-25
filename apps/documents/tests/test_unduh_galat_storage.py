@@ -59,7 +59,10 @@ class UnduhGalatStorageTests(ExportBase):
                 self.assertTrue(response["Content-Disposition"].startswith("inline; filename="))
                 self.assertEqual(response["Cache-Control"], "no-store, private")
                 self.assertEqual(response["X-Content-Type-Options"], "nosniff")
-                self.assertNotIn("blob", str(response.headers).lower())
+                # CSP boleh menyebut skema blob: lokal; URL atau token storage privat tetap tak boleh dikirim.
+                self.assertNotIn("Location", response)
+                self.assertNotRegex(str(response.headers).lower(), r"https?://[^\s\"']*blob\.")
+                self.assertNotIn(RAHASIA, str(response.headers))
 
     def test_file_hilang_di_storage_404(self):
         self.store.objek.clear()

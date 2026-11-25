@@ -1,0 +1,132 @@
+name: Security scanning
+
+# Audit keamanan 2026-11-25 (docs/SECURITY-AUDIT.md). Semua job memakai data SINTETIS dan tanpa secret repository:
+# tidak ada akses ke Neon/Blob/Vercel Production dari CI.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [security-hardening]
+  schedule:
+    - cron: "17 2 * * 1"   # Senin 09:17 WIB: advisori dependency baru tetap terdeteksi tanpa perubahan kode
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  secret-scan:
+    name: Secret scan (seluruh riwayat Git)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Scan every blob in every ref (values are never printed)
+        run: python -I scripts/security/scan_git_history.py .
+
+  dependency-audit:
+    name: Dependency vulnerability audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pip-audit (pinned)
+        run: python -m pip install pip-audit==2.10.1
+      - name: pip-audit (PyPI advisory database)
+        run: python -m pip_audit -r requirements.txt --no-deps --disable-pip --progress-spinner off
+      - name: pip-audit (OSV database)
+        run: python -m pip_audit -r requirements.txt --no-deps --disable-pip --progress-spinner off -s osv
+
+  sast:
+    name: Static analysis (bandit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install bandit (pinned)
+        run: python -m pip install bandit==1.8.6
+      - name: bandit (medium+ severity and confidence fails the build)
+        run: python -m bandit -q -r apps config -x "*/tests/*,*/test_*.py,*/migrations/*" -ll -ii
+      - name: JavaScript syntax
+        run: for f in static/js/*.js; do node --check "$f" || exit; done
+
+  django-security:
+    name: Django deploy checks + security regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      DATABASE_URL: ''
+      DOKUMEN_STORAGE: filesystem
+      AUTH_WAJIB: 'False'
+      OCR_DINONAKTIFKAN: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install pinned dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Migration state
+        run: python manage.py makemigrations --check --dry-run
+      - name: manage.py check --deploy (production-like, synthetic secret)
+        env:
+          DJANGO_DEBUG: 'False'
+          DJANGO_SECRET_KEY: ci-only-synthetic-secret-key-not-used-anywhere-0123456789abcdef
+          DJANGO_ALLOWED_HOSTS: ci.invalid
+          DJANGO_IP_KLIEN_HEADER: REMOTE_ADDR
+        run: python manage.py check --deploy --fail-level ERROR
+      - name: Security regression tests
+        env:
+          DJANGO_DEBUG: 'True'
+        run: >-
+          python manage.py test --noinput -v 1
+          apps.core.tests.test_keamanan_hardening apps.accounts.test_cakupan
+          apps.core.tests.test_pemeliharaan apps.core.tests.test_pemeliharaan_admin
+          apps.monitoring.tests.test_keamanan apps.kredensial.tests.test_pemilik_browser
+          apps.kredensial.tests.test_hapus_pin apps.documents.tests.test_validasi_upload
+          apps.core.tests.test_deploy_settings apps.documents.tests.test_unduh_galat_storage
+
+  api-security:
+    name: API security regression (Newman, localhost, synthetic data)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: ''
+      DOKUMEN_STORAGE: filesystem
+      OCR_DINONAKTIFKAN: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install pinned dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run Postman collection with Newman against an isolated local server
+        run: python scripts/security/jalankan_postman.py --ci

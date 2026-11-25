@@ -317,12 +317,15 @@ class PembatasTests(DataMonitoring, TestCase):
 
     def test_hanya_hmac_klien_yang_disimpan(self):
         masuk(self.client, "nama-yang-diketik", "sandi-yang-diketik-1234")
-        baris = PercobaanLoginMonitoring.objects.get()
-        self.assertEqual(len(baris.kunci), 64)
-        self.assertNotIn("127.0.0.1", baris.kunci)
-        for nilai in (str(baris.kunci), str(baris.waktu)):
-            self.assertNotIn("nama-yang-diketik", nilai)
-            self.assertNotIn("sandi-yang-diketik-1234", nilai)
+        # Dua baris sejak hardening 2026-11-25: HMAC klien + HMAC akun (pembatas per akun). Keduanya hanya HMAC.
+        semua = list(PercobaanLoginMonitoring.objects.all())
+        self.assertEqual(len(semua), 2)
+        for baris in semua:
+            self.assertEqual(len(baris.kunci), 64)
+            self.assertNotIn("127.0.0.1", baris.kunci)
+            for nilai in (str(baris.kunci), str(baris.waktu)):
+                self.assertNotIn("nama-yang-diketik", nilai)
+                self.assertNotIn("sandi-yang-diketik-1234", nilai)
 
     def test_gagal_tertutup_bila_penyimpanan_pembatas_bermasalah(self):
         with mock.patch.object(PercobaanLoginMonitoring.objects, "create", side_effect=DatabaseError("tabel belum ada")):
@@ -335,7 +338,7 @@ class PembatasTests(DataMonitoring, TestCase):
         with mock.patch("apps.monitoring.pembatas.kunci_klien", return_value="k" * 64) as m:
             masuk(self.client, USERNAME_MONITOR, "salah")
         m.assert_called_once()
-        self.assertEqual(PercobaanLoginMonitoring.objects.get().kunci, "k" * 64)
+        self.assertEqual(PercobaanLoginMonitoring.objects.filter(kunci="k" * 64).count(), 1)  # baris lain = HMAC akun
 
 
 @override_settings(**PRODUCTION)
