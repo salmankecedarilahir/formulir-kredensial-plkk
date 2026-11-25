@@ -1,7 +1,7 @@
 """Legalitas RS butir 6 ("jenis rumah sakit umum atau khusus"): lampiran Panduan Praktik Klinis (PPK).
 
 Jawaban Ya menampilkan kolom upload (mekanisme NPWP: upload, ganti, lihat/download; tanpa OCR); Tidak menyembunyikannya
-tanpa menghapus dokumen. File opsional: tidak menjadi syarat jawaban Ya dan tidak memengaruhi skor. Data FIKTIF.
+tanpa menghapus dokumen. Jawaban Ya wajib didukung file saat lengkap. Data FIKTIF.
 """
 
 import re
@@ -67,6 +67,8 @@ class TampilSembunyiTests(PpkTestBase):
         self.assertNotIn(" hidden", tag)
         self.assertIn('data-bukti-untuk="legalitas-jenis_rumah_sakit_umum_atau_khusus"', tag)
         self.assertIn("data-bukti-ikut-jawaban", tag)
+        self.assertIn("data-bukti-wajib", tag)
+        self.assertRegex(html, r'Upload Panduan Praktik Klinis.*?<span[^>]*>\*</span>')
         self.assertContains(self.client.get(self.url_legalitas), "Upload Panduan Praktik Klinis.")
         self.simpan_jawaban(TIDAK)
         tag, _ = self.blok()
@@ -204,19 +206,27 @@ class UploadTests(PpkTestBase):
                                           {"berkas": unggah_pdf()}).status_code, 404)
 
 
-class TanpaDampakPadaAturanTests(PpkTestBase):
-    def test_file_bukan_syarat_jawaban_ya_dan_tidak_masuk_evaluasi(self):
-        self.assertNotIn(BUTIR, legalitas.evaluasi_dokumen(self.segar()))
-        self.assertNotIn(BUTIR, legalitas.JENIS_BUKTI_BUTIR)
-        self.assertEqual(legalitas.validasi_jawaban(jawaban(**{BUTIR: YA}), self.segar(), lengkap=True), {})
+class AturanTests(PpkTestBase):
+    def test_ya_wajib_file_saat_lengkap_tetapi_draft_diperbolehkan(self):
+        self.assertIn(BUTIR, legalitas.validasi_jawaban(jawaban(**{BUTIR: YA}), self.segar(), lengkap=True))
         self.assertEqual(legalitas.validasi_jawaban(jawaban(**{BUTIR: YA}), self.segar(), lengkap=False), {})
         self.upload()
         self.assertEqual(legalitas.validasi_jawaban(jawaban(**{BUTIR: YA}), self.segar(), lengkap=True), {})
 
-    def test_jawaban_ya_tanpa_file_tidak_ditandai_belum_didukung(self):
+    def test_jawaban_ya_tanpa_file_ditandai_belum_didukung(self):
         self.simpan_jawaban(YA)
-        self.assertNotIn(BUTIR, legalitas.masalah_jawaban_tersimpan(self.segar()))
-        self.assertNotContains(self.client.get(self.url_legalitas), "Jawaban Ya belum didukung dokumen")
+        self.assertIn(BUTIR, legalitas.masalah_jawaban_tersimpan(self.segar()))
+        self.assertContains(self.client.get(self.url_legalitas), "Jawaban Ya")
+
+    def test_submit_lengkap_ditolak_draft_diterima(self):
+        data = {f"legalitas-{n}": v for n, v in jawaban(**{BUTIR: YA}).items()}
+        response = self.client.post(self.url_legalitas, {"aksi": "simpan_lanjut", **data})
+        self.assertContains(response, "Jawaban Ya memerlukan file Panduan Praktik Klinis")
+        response = self.client.post(self.url_legalitas, {"aksi": "simpan_draft", **data})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.segar().aspek_legalitas.jenis_rumah_sakit_umum_atau_khusus, YA)
+        self.upload()
+        self.assertEqual(self.client.post(self.url_legalitas, {"aksi": "simpan_lanjut", **data}).status_code, 302)
 
     def test_jenis_dan_slug_terdaftar_lengkap(self):
         from apps.documents.models import JENIS_BUKTI, JENIS_SATU_CURRENT, SUBFOLDER_JENIS
