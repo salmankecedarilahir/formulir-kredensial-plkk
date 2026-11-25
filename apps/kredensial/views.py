@@ -564,11 +564,9 @@ def render_legalitas(request, kredensial, *, form=None, form_upload=None, form_k
                 item["rekap"] = rekap_sip.evaluasi_legalitas(kredensial)
         jenis_bukti = legalitas.JENIS_BUKTI_BUTIR.get(nama)
         if jenis_bukti:
-            item["bukti"] = _panel_bukti(kredensial, jenis_bukti, dokumen[jenis_bukti], tampil=aspek_ya(form, aspek, nama))
-        jenis_lampiran = legalitas.JENIS_LAMPIRAN_BUTIR.get(nama)
-        if jenis_lampiran:  # lampiran opsional: tampil HANYA saat Ya (dokumen tersimpan tidak menahan blok tetap terlihat)
             item["bukti"] = _panel_bukti(
-                kredensial, jenis_lampiran, dokumen[jenis_lampiran], tampil=aspek_ya(form, aspek, nama), ikut_jawaban=True
+                kredensial, jenis_bukti, dokumen[jenis_bukti], tampil=aspek_ya(form, aspek, nama),
+                ikut_jawaban=nama == legalitas.BUTIR_JENIS_RS,
             )
         butir.append(item)
 
@@ -596,7 +594,7 @@ def aspek_ya(form, aspek, nama, nilai_ya=JawabanLegalitas.YA):
 def _panel_bukti(kredensial, jenis, dokumen, *, tampil, ikut_jawaban=False):
     """Upload bukti jawaban Ya (tanpa OCR). `tampil` = blok terlihat sejak awal (JS menampilkan saat Ya dipilih).
 
-    `ikut_jawaban` (lampiran opsional, mis. Panduan Praktik Klinis): blok mengikuti jawaban saja; dokumen yang sudah
+    `ikut_jawaban` (Panduan Praktik Klinis): blok mengikuti jawaban saja; dokumen yang sudah
     tersimpan tidak menahan blok tetap terlihat saat jawabannya Tidak (dan tidak pernah dihapus)."""
     return {
         "jenis": jenis,

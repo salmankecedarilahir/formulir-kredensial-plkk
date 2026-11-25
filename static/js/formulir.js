@@ -58,6 +58,8 @@
       var ya = document.querySelector('input[type=radio][name="' + nama + '"][value="YA"]');
       var ada = blok.querySelector(".bukti__file a");
       blok.hidden = !((ya && ya.checked) || (ada && !blok.hasAttribute("data-bukti-ikut-jawaban")));
+      var galat = blok.querySelector("[data-bukti-galat]");
+      if (galat && (blok.hidden || ada)) { galat.hidden = true; }
     });
   }
   document.querySelectorAll("[data-bukti-untuk]").forEach(function (blok) {
@@ -86,13 +88,23 @@
   var formUtama = document.querySelector("form[data-simpan-otomatis]");
   var berubah = false;
   if (formUtama) {
+    formUtama.addEventListener("submit", function (event) {
+      var aksi = event.submitter && event.submitter.value;
+      if (aksi !== "simpan" && aksi !== "simpan_lanjut") { return; }
+      var blok = document.querySelector("[data-bukti-wajib]:not([hidden])");
+      if (blok && !blok.querySelector(".bukti__file a")) {
+        event.preventDefault();
+        blok.querySelector("[data-bukti-galat]").hidden = false;
+        blok.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
     document.addEventListener("change", function (event) {
       if (event.target.form === formUtama) {
         berubah = true;
       }
     });
-    formUtama.addEventListener("submit", function () {
-      berubah = false;
+    formUtama.addEventListener("submit", function (event) {
+      if (!event.defaultPrevented) { berubah = false; }
     });
   }
 

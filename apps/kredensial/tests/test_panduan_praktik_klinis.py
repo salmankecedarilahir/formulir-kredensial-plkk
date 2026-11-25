@@ -69,7 +69,7 @@ class TampilSembunyiTests(PpkTestBase):
         self.assertIn("data-bukti-ikut-jawaban", tag)
         self.assertIn("data-bukti-wajib", tag)
         self.assertRegex(html, r'Upload Panduan Praktik Klinis.*?<span[^>]*>\*</span>')
-        self.assertContains(self.client.get(self.url_legalitas), "Upload Panduan Praktik Klinis.")
+        self.assertContains(self.client.get(self.url_legalitas), "Upload Panduan Praktik Klinis")
         self.simpan_jawaban(TIDAK)
         tag, _ = self.blok()
         self.assertIn(" hidden", tag)
