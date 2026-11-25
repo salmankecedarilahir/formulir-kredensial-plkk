@@ -56,9 +56,9 @@ jobs:
         run: python manage.py check
       - name: Verify migration state
         run: python manage.py makemigrations --check --dry-run
-      # apps.ocr tidak diubah revisi ini dan berisi test berbasis waktu OCR sungguhan (tesserocr) yang bergantung pada
-      # kecepatan runner; OCR jenis dokumen lain diuji lewat apps.documents.
-      - name: SDM (Rekap SIP, Template Excel), Pratama, Legalitas, dokumen, scoring, Export PDF
+      # apps.ocr ikut dijalankan (OCR jenis dokumen lain tidak boleh rusak oleh revisi SIP tanpa OCR). Di Linux, test
+      # tesserocr sungguhan juga berjalan (wheel manylinux dari requirements.txt).
+      - name: SDM (Rekap SIP, Template Excel), Pratama, Legalitas, dokumen, OCR, scoring, Export PDF
         run: >-
-          python manage.py test apps.sdm apps.pratama apps.kredensial apps.documents apps.scoring apps.export_pdf
+          python manage.py test apps.sdm apps.pratama apps.kredensial apps.documents apps.ocr apps.scoring apps.export_pdf
           --noinput -v 1

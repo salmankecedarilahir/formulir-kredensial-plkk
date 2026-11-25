@@ -345,13 +345,19 @@ class TesserocrAsliTests(SimpleTestCase):
         self.assertEqual(hasil.teks, "")
 
     def test_timeout_nyata_pada_halaman_resolusi_tinggi(self):
-        """Recognize() sungguhan dihentikan oleh batas waktu dan dilaporkan sebagai batas waktu, bukan teks kosong."""
+        """Recognize() sungguhan dihentikan oleh batas waktu dan dilaporkan sebagai batas waktu, bukan teks kosong.
+
+        Batas efektif dibuat sangat kecil (50 ms) agar hasilnya tidak bergantung pada kecepatan mesin: dengan batas 1 detik
+        runner CI yang cepat menyelesaikan halaman 400 dpi sebelum batas habis. Tesseract tetap dijalankan sungguhan
+        (tanpa mock pada Recognize); yang diganti hanya angka batas waktu halaman.
+        """
         from apps.documents.tests.fixtures import absensi_gambar
 
         img = Image.open(io.BytesIO(absensi_gambar("PNG", dpi=400))).convert("RGB")
         mulai = time.monotonic()
-        with self.assertRaisesMessage(EkstraksiGagal, "batas waktu"):
-            TesseractLib(tessdata=TESSDATA, timeout_detik=60).baca_gambar(img, timeout_detik=1)
+        with mock.patch("apps.ocr.engines.batas_halaman", return_value=0.05):
+            with self.assertRaisesMessage(EkstraksiGagal, "batas waktu"):
+                TesseractLib(tessdata=TESSDATA, timeout_detik=60).baca_gambar(img, timeout_detik=1)
         self.assertLess(time.monotonic() - mulai, 8)  # berhenti, tidak menunggu OCR selesai
 
 
