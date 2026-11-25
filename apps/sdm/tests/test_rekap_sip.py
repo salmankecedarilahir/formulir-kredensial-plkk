@@ -332,7 +332,10 @@ class SimpanSatuTombolTests(RekapTestBase):
         for nama in ("kredensial:identitas", "kredensial:legalitas", "sdm:sdm", "sarpras:sarpras", "aspek_lainnya:aspek_lainnya"):
             response = self.client.get(reverse(nama, args=[self.kredensial.pk]))
             self.assertContains(response, 'value="simpan" class="btn btn--primary">Simpan</button>', msg_prefix=nama)
-            self.assertNotContains(response, "Simpan Draft", msg_prefix=nama)
+            if nama == "kredensial:legalitas":
+                self.assertContains(response, 'value="simpan_draft"', msg_prefix=nama)
+            else:
+                self.assertNotContains(response, "Simpan Draft", msg_prefix=nama)
             self.assertNotContains(response, "formulir resmi)", msg_prefix=nama)
 
     def test_simpan_otomatis_tidak_menambah_pesan(self):
