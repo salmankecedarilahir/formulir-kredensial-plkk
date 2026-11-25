@@ -264,7 +264,7 @@ class EksporTests(ExportTestBase):
         self.assertEqual([d["dokumen_id"] for d in daftar], [npwp.pk, ppk.pk, sertifikat.pk])
         self.assertEqual(daftar[1]["jenis_label"], "Panduan Praktik Klinis")
 
-    def test_skor_dan_isi_formulir_resmi_sama_dengan_atau_tanpa_ppk(self):
+    def test_ganti_ppk_tidak_mengubah_skor_dan_formulir_resmi(self):
         self.isi_identitas()
         self.isi_legalitas(**{BUTIR: YA})
         self.isi_sdm()
@@ -273,17 +273,33 @@ class EksporTests(ExportTestBase):
         tanpa = self.export()
         self.upload_ppk()
         dengan = self.export()
-        for kunci in ("nilai", "legalitas", "sdm", "sarpras", "aspek_lainnya", "identitas"):
+        for kunci in ("nilai", "sdm", "sarpras", "aspek_lainnya", "identitas"):
             if kunci in tanpa.snapshot:
                 self.assertEqual(tanpa.snapshot[kunci], dengan.snapshot[kunci], kunci)
         self.assertEqual(tanpa.snapshot["nilai"]["total"], dengan.snapshot["nilai"]["total"])
-        self.assertEqual(len(dengan.snapshot["lampiran"]["dokumen"]), len(tanpa.snapshot["lampiran"]["dokumen"]) + 1)
+        self.assertEqual(tanpa.snapshot["legalitas"]["jawaban"], dengan.snapshot["legalitas"]["jawaban"])
         jenis = [d["jenis"] for d in dengan.snapshot["lampiran"]["dokumen"]]
         self.assertIn("PANDUAN_PRAKTIK_KLINIS", jenis)
-        self.assertNotIn("PANDUAN_PRAKTIK_KLINIS", [d["jenis"] for d in tanpa.snapshot["lampiran"]["dokumen"]])
-        # halaman formulir resmi (template asli) tidak berubah; hanya lampiran yang bertambah
+        # halaman formulir resmi (template asli) tidak berubah.
         self.assertEqual(dengan.snapshot["lampiran"]["halaman_formulir"], tanpa.snapshot["lampiran"]["halaman_formulir"])
-        self.assertGreater(dengan.snapshot["lampiran"]["jumlah_halaman_total"], tanpa.snapshot["lampiran"]["jumlah_halaman_total"])
+
+    def test_pengajuan_lama_tanpa_ppk_dapat_dibuka_dan_pdf_lama_diunduh_tetapi_generate_ditolak(self):
+        from apps.export_pdf.services import ExportDitolak
+        from apps.kredensial.models import AspekLegalitas
+
+        self.lengkapi()
+        lama = self.export()
+        AspekLegalitas.objects.filter(kredensial=self.kredensial).update(**{BUTIR: YA})
+        self.assertEqual(self.client.get(reverse("kredensial:detail", args=[self.kredensial.pk])).status_code, 200)
+        response = self.client.get(reverse("export_pdf:unduh", args=[self.kredensial.pk, lama.versi]))
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(b"".join(response.streaming_content).startswith(b"%PDF"))
+        response.close()
+        self.generate()
+        self.assertEqual(self.jumlah_export(), 1)
+        with self.assertRaises(ExportDitolak) as exc:
+            self.export()
+        self.assertIn("Panduan Praktik Klinis", " ".join(exc.exception.alasan))
 
     def test_ppk_tetap_dilampirkan_saat_jawaban_tidak(self):
         """Dokumen yang tersimpan tidak dihapus; mekanisme lampiran existing melampirkan semua dokumen current."""

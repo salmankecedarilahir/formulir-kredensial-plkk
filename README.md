@@ -210,8 +210,8 @@ Praktik Klinis** (mekanisme dan desain sama dengan upload NPWP: upload, ganti fi
   `documents:upload_bukti`), PDF/JPG/PNG maks. 10 MB, tersimpan di storage privat `legalitas/panduan_praktik_klinis/<acak>.<ext>`
   (tanpa URL publik), tercatat di tabel `documents_dokumen` (nama asli, tipe, ukuran, SHA-256, pengunggah). Satu dokumen current per
   kredensial; upload baru menggantikan, file lama tetap tersimpan sebagai riwayat.
-- **Tidak wajib**: tidak menjadi syarat jawaban Ya, tidak memengaruhi validasi, scoring, maupun template PDF resmi (berbeda dari
-  NPWP/BPJS yang mewajibkan file untuk Ya). Pengajuan lama dengan jawaban Ya tanpa file tetap lengkap.
+- **Wajib untuk Ya**: file harus sudah diupload untuk menyimpan lengkap dan Generate PDF; Simpan Draft tetap diperbolehkan.
+  Pengajuan dan PDF lama tetap dapat dibuka/diunduh, tetapi pengajuan ulang harus memenuhi aturan ini. Skor dan template resmi tetap.
 - **Tidak**: kolom upload disembunyikan (server dan JS), **dokumen yang sudah tersimpan tidak dihapus**; Ya lagi menampilkannya.
 - **Ekspor**: ikut Export PDF (lampiran kelompok legalitas), ZIP per Kanwil, dan ekspor monitoring (semua dokumen current/riwayat).
 - Hanya Formulir RS; Formulir Pratama menolak slug ini (404).
