@@ -39,6 +39,11 @@ BUTIR_BPJS = "peserta_bpjs_ketenagakerjaan"
 JENIS_DOKUMEN_BUTIR = {BUTIR_IZIN: JenisDokumen.IZIN_OPERASIONAL, BUTIR_SIP: JenisDokumen.SIP}
 # Butir 3 (NPWP) dan 4 (BPJS Ketenagakerjaan): jawaban Ya wajib disertai file bukti (upload saja, tanpa OCR).
 JENIS_BUKTI_BUTIR = {BUTIR_NPWP: JenisDokumen.NPWP, BUTIR_BPJS: JenisDokumen.BPJS_KETENAGAKERJAAN}
+# Butir 6 (jenis rumah sakit umum/khusus): jawaban Ya menampilkan upload Panduan Praktik Klinis sebagai lampiran bukti
+# (tanpa OCR). Berbeda dengan NPWP/BPJS, file TIDAK menjadi syarat jawaban Ya (tidak memengaruhi validasi maupun skor);
+# pilihan Tidak hanya menyembunyikan kolom upload, dokumen yang sudah tersimpan tidak dihapus.
+BUTIR_JENIS_RS = "jenis_rumah_sakit_umum_atau_khusus"
+JENIS_LAMPIRAN_BUTIR = {BUTIR_JENIS_RS: JenisDokumen.PANDUAN_PRAKTIK_KLINIS}
 DOKUMEN_YA = {
     BUTIR_IZIN: "Surat Izin Operasional",
     BUTIR_SIP: "minimal satu SIP",

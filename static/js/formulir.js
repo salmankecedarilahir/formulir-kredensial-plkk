@@ -1,6 +1,7 @@
 // Bantuan isian formulir di sisi browser (semua aturan tetap ditegakkan di server):
 //   - [data-pilih-semua]  : tombol "Ya semua" / "Tidak semua" bila semua butir di dalamnya berpilihan sama
-//   - [data-bukti-untuk]  : blok upload bukti tampil hanya saat butir terkait dijawab Ya
+//   - [data-bukti-untuk]  : blok upload bukti tampil hanya saat butir terkait dijawab Ya (NPWP/BPJS/sertifikat tetap
+//                          tampil bila file sudah ada; [data-bukti-ikut-jawaban] mengikuti jawaban saja)
 //   - form[data-simpan-otomatis] : pilihan yang belum disimpan disimpan dulu (draft) sebelum form lain
 //                          (upload/konfirmasi dokumen, form.js-form-lain) dikirim, agar tidak hilang
 //   - .js-jenis-dokter    : isian "spesialisasi lain" hanya untuk pilihan Spesialis lain
@@ -56,7 +57,7 @@
     document.querySelectorAll('[data-bukti-untuk="' + nama + '"]').forEach(function (blok) {
       var ya = document.querySelector('input[type=radio][name="' + nama + '"][value="YA"]');
       var ada = blok.querySelector(".bukti__file a");
-      blok.hidden = !((ya && ya.checked) || ada);
+      blok.hidden = !((ya && ya.checked) || (ada && !blok.hasAttribute("data-bukti-ikut-jawaban")));
     });
   }
   document.querySelectorAll("[data-bukti-untuk]").forEach(function (blok) {

@@ -33,6 +33,7 @@ KELOMPOK_JENIS = {
     JenisDokumen.SIP: 3,
     JenisDokumen.NPWP: 4,
     JenisDokumen.BPJS_KETENAGAKERJAAN: 4,
+    JenisDokumen.PANDUAN_PRAKTIK_KLINIS: 4,
     **{jenis: 5 for jenis in JENIS_BUKTI_SERTIFIKASI},
 }
 KELOMPOK_LAIN = 6

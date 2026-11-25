@@ -109,6 +109,13 @@ class DokumenPratamaTests(DokumenTestMixin, TestCase):
         self.assertEqual(response.status_code, 404)
         self.assertFalse(Dokumen.objects.filter(kredensial=self.k).exists())
 
+    def test_panduan_praktik_klinis_khusus_rs_tidak_ada_pada_formulir_pratama(self):
+        response = self.client.post(self.url("documents:upload_bukti", SLUG_BUKTI[JenisDokumen.PANDUAN_PRAKTIK_KLINIS]),
+                                    {"berkas": unggah_pdf("ppk.pdf")})
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(Dokumen.objects.filter(kredensial=self.k).exists())
+        self.assertNotIn("bukti-panduan-praktik-klinis", self.client.get(self.url()).content.decode())
+
     def test_izin_operasional_dibaca_dikonfirmasi_lalu_menjadi_dasar_ya(self):
         izin = self.upload_izin()
         self.assertEqual(HasilEkstraksi.objects.filter(dokumen=izin).count(), 1)

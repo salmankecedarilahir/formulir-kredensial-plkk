@@ -565,6 +565,11 @@ def render_legalitas(request, kredensial, *, form=None, form_upload=None, form_k
         jenis_bukti = legalitas.JENIS_BUKTI_BUTIR.get(nama)
         if jenis_bukti:
             item["bukti"] = _panel_bukti(kredensial, jenis_bukti, dokumen[jenis_bukti], tampil=aspek_ya(form, aspek, nama))
+        jenis_lampiran = legalitas.JENIS_LAMPIRAN_BUTIR.get(nama)
+        if jenis_lampiran:  # lampiran opsional: tampil HANYA saat Ya (dokumen tersimpan tidak menahan blok tetap terlihat)
+            item["bukti"] = _panel_bukti(
+                kredensial, jenis_lampiran, dokumen[jenis_lampiran], tampil=aspek_ya(form, aspek, nama), ikut_jawaban=True
+            )
         butir.append(item)
 
     context = {
@@ -588,15 +593,19 @@ def aspek_ya(form, aspek, nama, nilai_ya=JawabanLegalitas.YA):
     return getattr(aspek, nama) == nilai_ya
 
 
-def _panel_bukti(kredensial, jenis, dokumen, *, tampil):
-    """Upload bukti jawaban Ya (tanpa OCR). `tampil` = blok terlihat sejak awal (JS menampilkan saat Ya dipilih)."""
+def _panel_bukti(kredensial, jenis, dokumen, *, tampil, ikut_jawaban=False):
+    """Upload bukti jawaban Ya (tanpa OCR). `tampil` = blok terlihat sejak awal (JS menampilkan saat Ya dipilih).
+
+    `ikut_jawaban` (lampiran opsional, mis. Panduan Praktik Klinis): blok mengikuti jawaban saja; dokumen yang sudah
+    tersimpan tidak menahan blok tetap terlihat saat jawabannya Tidak (dan tidak pernah dihapus)."""
     return {
         "jenis": jenis,
         "label": JenisDokumen(jenis).label,
         "dokumen": dokumen[0] if dokumen else None,
         "slug": SLUG_BUKTI[jenis],
         "url_upload": reverse("documents:upload_bukti", args=[kredensial.pk, SLUG_BUKTI[jenis]]),
-        "tampil": tampil or bool(dokumen),
+        "tampil": tampil if ikut_jawaban else (tampil or bool(dokumen)),
+        "ikut_jawaban": ikut_jawaban,
     }
 
 

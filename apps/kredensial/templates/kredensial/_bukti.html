@@ -1,6 +1,8 @@
 {# Upload bukti jawaban Ya (tanpa OCR), tampil bila radio `untuk` bernilai Ya. Konteks: bukti, untuk, maks_byte. #}
+{# bukti.ikut_jawaban (lampiran opsional, mis. Panduan Praktik Klinis): blok mengikuti jawaban saja, disembunyikan saat Tidak #}
+{# walaupun file sudah tersimpan (file tidak dihapus dan tetap dilampirkan pada export). #}
 {# Input memakai atribut form= ke form kosong dari _bukti_form.html, sehingga dapat berada di dalam form lain. #}
-<div class="bukti" id="bukti-{{ bukti.slug }}" data-bukti-untuk="{{ untuk }}"{% if not bukti.tampil %} hidden{% endif %}>
+<div class="bukti" id="bukti-{{ bukti.slug }}" data-bukti-untuk="{{ untuk }}"{% if bukti.ikut_jawaban %} data-bukti-ikut-jawaban{% endif %}{% if not bukti.tampil %} hidden{% endif %}>
   {% if bukti.dokumen %}
     <p class="bukti__file">{{ bukti.label }}: <a href="{% url 'documents:unduh' kredensial.pk bukti.dokumen.pk %}" target="_blank" rel="noopener">{{ bukti.dokumen.nama_file_asli }}</a></p>
   {% else %}

@@ -33,7 +33,15 @@ from apps.kredensial.views import _ambil_kredensial, render_legalitas, tolak_bil
 from . import services
 from .forms import KonfirmasiDokumenForm, UploadDokumenForm
 from .masa_berlaku import StatusBerlaku
-from .models import JENIS_BUKTI_LEGALITAS, JENIS_LEGALITAS, SLUG_BUKTI, Dokumen, JenisDokumen, StatusEkstraksi
+from .models import (
+    JENIS_BUKTI_LEGALITAS,
+    JENIS_LAMPIRAN_LEGALITAS,
+    JENIS_LEGALITAS,
+    SLUG_BUKTI,
+    Dokumen,
+    JenisDokumen,
+    StatusEkstraksi,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -158,14 +166,16 @@ class UploadDokumenView(_AksiDokumenView):
 
 
 class UploadBuktiView(_AksiDokumenView):
-    """Upload bukti jawaban Ya (NPWP, BPJS Ketenagakerjaan, sertifikat SDM): file disimpan apa adanya, tanpa OCR,
-    dan dilampirkan pada PDF export. Upload ulang menggantikan file sebelumnya (file lama tetap tersimpan)."""
+    """Upload bukti jawaban Ya (NPWP, BPJS Ketenagakerjaan, Panduan Praktik Klinis RS, sertifikat SDM): file disimpan
+    apa adanya, tanpa OCR, dan dilampirkan pada PDF export. Upload ulang menggantikan file sebelumnya (file lama tetap tersimpan)."""
 
     def post(self, request, pk, jenis):
         jenis_dokumen = JENIS_BUKTI_DARI_SLUG.get(jenis)
-        legalitas_ = jenis_dokumen in JENIS_BUKTI_LEGALITAS
-        # Formulir Pratama hanya punya bukti legalitas (NPWP, BPJS Ketenagakerjaan), tanpa sertifikasi SDM.
-        if jenis_dokumen is None or (_pratama(self.kredensial) and not legalitas_):
+        lampiran_rs = jenis_dokumen in JENIS_LAMPIRAN_LEGALITAS  # Panduan Praktik Klinis: halaman Legalitas RS
+        legalitas_ = jenis_dokumen in JENIS_BUKTI_LEGALITAS or lampiran_rs
+        # Formulir Pratama hanya punya bukti legalitas (NPWP, BPJS Ketenagakerjaan), tanpa sertifikasi SDM dan tanpa
+        # lampiran khusus RS.
+        if jenis_dokumen is None or (_pratama(self.kredensial) and (not legalitas_ or lampiran_rs)):
             raise Http404("Jenis dokumen tidak dikenal.")
         if legalitas_:
             tujuan = redirect(_url_halaman(self.kredensial, f"bukti-{jenis}"))
