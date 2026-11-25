@@ -1,7 +1,7 @@
 name: Rekap SIP regression
 
 # SIP Dokter tanpa OCR + Template/Import Excel Rekap SIP Dokter: alur RS dan Pratama, legalitas, SDM, scoring, dan
-# Export PDF diuji pada PostgreSQL 18 (data sintetis, storage filesystem, OCR dimatikan).
+# Export PDF diuji pada PostgreSQL 18 (data sintetis, storage filesystem).
 on:
   pull_request:
     branches: [main]
@@ -39,7 +39,8 @@ jobs:
       DJANGO_DEBUG: 'True'
       AUTH_WAJIB: 'False'
       MONITORING_EKSPOR_AKTIF: 'False'
-      OCR_DINONAKTIFKAN: '1'
+      # OCR tidak dimatikan: apps.ocr menguji pemilihan engine dengan pengaturan default (OCR jenis dokumen lain tetap
+      # aktif; SIP tidak pernah di-OCR). Test SIP/Excel memakai ekstraktor palsu atau tanpa ekstraksi.
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - uses: actions/checkout@v4
