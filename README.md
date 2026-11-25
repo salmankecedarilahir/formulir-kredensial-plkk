@@ -199,7 +199,26 @@ Atas arahan reviewer (format SIP tiap rumah sakit berbeda sehingga hasil baca ot
   kegagalan di tengah membatalkan semuanya dan file yang terlanjur ditulis dihapus. Kolom **Sumber** menampilkan
   "Excel baris N" + nama file. Petugas tetap dapat mengedit, menambah, menghapus, lalu **mengonfirmasi** rekap; import
   **bukan** verifikasi keaslian SIP. Scoring, bobot, katalog, dan template PDF resmi tidak berubah (konfirmasi tetap
-  `rekap.konfirmasi` + `hitung_jumlah`). Tanpa migrasi (nomor baris Excel disimpan di `DokterRekapSIP.halaman`).
+  `rekap.konfirmasi` + `hitung_jumlah`). Fitur SIP/Excel tanpa migrasi (nomor baris Excel disimpan di `DokterRekapSIP.halaman`); migrasi hanya dari lampiran PPK (3d-2).
+
+## 3d-2. Lampiran Panduan Praktik Klinis (Legalitas RS butir 6)
+
+Butir 6 "Merupakan jenis rumah sakit umum atau rumah sakit khusus": jawaban **Ya** menampilkan kolom **Upload Panduan
+Praktik Klinis** (mekanisme dan desain sama dengan upload NPWP: upload, ganti file, lihat/download lewat view unduh).
+
+- **Lampiran bukti saja, tanpa OCR**: `JenisDokumen.PANDUAN_PRAKTIK_KLINIS` (slug `panduan-praktik-klinis`, rute existing
+  `documents:upload_bukti`), PDF/JPG/PNG maks. 10 MB, tersimpan di storage privat `legalitas/panduan_praktik_klinis/<acak>.<ext>`
+  (tanpa URL publik), tercatat di tabel `documents_dokumen` (nama asli, tipe, ukuran, SHA-256, pengunggah). Satu dokumen current per
+  kredensial; upload baru menggantikan, file lama tetap tersimpan sebagai riwayat.
+- **Tidak wajib**: tidak menjadi syarat jawaban Ya, tidak memengaruhi validasi, scoring, maupun template PDF resmi (berbeda dari
+  NPWP/BPJS yang mewajibkan file untuk Ya). Pengajuan lama dengan jawaban Ya tanpa file tetap lengkap.
+- **Tidak**: kolom upload disembunyikan (server dan JS), **dokumen yang sudah tersimpan tidak dihapus**; Ya lagi menampilkannya.
+- **Ekspor**: ikut Export PDF (lampiran kelompok legalitas), ZIP per Kanwil, dan ekspor monitoring (semua dokumen current/riwayat).
+- Hanya Formulir RS; Formulir Pratama menolak slug ini (404).
+- **Migrasi `documents.0008_panduan_praktik_klinis`** (aditif: pilihan jenis + constraint `dokumen_jenis_valid` dan
+  `dokumen_bukti_current_unik`). Terapkan ke database SEBELUM kode ini dijalankan (tanpa migrasi, upload PPK ditolak constraint).
+  Bila digabung dengan `security-hardening` yang berisi `documents.0008_log_akses_dokumen`, jalankan
+  `python manage.py makemigrations --merge` (diuji: kedua 0008 + migrasi merge dapat di-migrate berurutan).
 
 ## 3e-0. Aspek SDM disederhanakan: Rekap SIP Dokter + jumlah (credential baru)
 
