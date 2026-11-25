@@ -176,8 +176,8 @@ class AbsensiLegalitasViewTests(DokumenViewTestBase):
 
     def test_form_upload_membawa_batas_ukuran_untuk_browser(self):
         response = self.client.get(self.url_legalitas)
-        # Upload Izin Operasional, SIP, dan bukti NPWP / BPJS Ketenagakerjaan.
-        self.assertContains(response, f'data-maks-byte="{settings.DOKUMEN_UKURAN_MAKS_BYTE}"', count=4)
+        # Upload Izin Operasional, SIP, bukti NPWP / BPJS Ketenagakerjaan, dan lampiran Panduan Praktik Klinis.
+        self.assertContains(response, f'data-maks-byte="{settings.DOKUMEN_UKURAN_MAKS_BYTE}"', count=5)
         self.assertContains(response, "js/batas_upload.js")
 
 

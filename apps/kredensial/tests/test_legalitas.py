@@ -250,8 +250,9 @@ class HalamanLegalitasTests(LegalitasTestBase):
         self.assertNotContains(response, "Belum tersedia")
         self.assertContains(response, "Upload Surat Izin Operasional")
         self.assertContains(response, "Upload SIP")
-        # Upload Izin Operasional + SIP, dan upload bukti NPWP / BPJS Ketenagakerjaan (tampil saat dijawab Ya).
-        self.assertContains(response, 'enctype="multipart/form-data"', count=4)
+        # Upload Izin Operasional + SIP, bukti NPWP / BPJS Ketenagakerjaan, dan lampiran Panduan Praktik Klinis (butir 6);
+        # tiga terakhir tampil saat butir terkait dijawab Ya.
+        self.assertContains(response, 'enctype="multipart/form-data"', count=5)
 
     def test_stepper_identitas_lengkap_bertanda_centang(self):
         self.client.post(reverse("kredensial:identitas", args=[self.kredensial.pk]), {"aksi": "simpan_lanjut", **IDENTITAS_LENGKAP})
