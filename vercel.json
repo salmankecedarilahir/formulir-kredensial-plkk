@@ -10,7 +10,8 @@
       "feat/download-zip-per-kanwil": false,
       "fix/pdf-kanwil-template-asli": false,
       "feat/maintenance-akses-admin": false,
-      "fix/monitoring-tautan-ke-aplikasi": false
+      "fix/monitoring-tautan-ke-aplikasi": false,
+      "security-hardening": false
     }
   },
   "regions": [

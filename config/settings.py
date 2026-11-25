@@ -40,14 +40,19 @@ MONITORING_EKSPOR_AKTIF = env_bool("MONITORING_EKSPOR_AKTIF", default=False)
 # KECUALI akun di PLKK_MAINTENANCE_AKUN yang aktif dan memegang izin monitoring eksplisit -> Monitoring Nasional dan
 # aplikasi Kredensialing PLKK (rute eksplisit saja; lihat apps/core/pemeliharaan.py).
 # Daftar akun sengaja konstanta (bukan env): tidak dapat diperluas lewat konfigurasi. Lihat apps/core/pemeliharaan.py.
-PLKK_MAINTENANCE_MODE = env_bool("PLKK_MAINTENANCE_MODE", default=False)
+VERCEL_ENV = os.environ.get("VERCEL_ENV", "").strip().lower() if EM_VERCEL else ""
+# Preview Vercel berbagi Neon + Blob PRODUCTION (temuan audit 2026-11-25, kontrol #31). Selama data Preview belum terisolasi,
+# deployment Preview SELALU dalam mode pemeliharaan (hanya akun allowlist), kecuali PLKK_PREVIEW_DATA_TERISOLASI=True disetel
+# setelah env DATABASE_URL/BLOB_READ_WRITE_TOKEN Preview benar-benar menunjuk ke data uji terpisah.
+PLKK_PREVIEW_DATA_TERISOLASI = env_bool("PLKK_PREVIEW_DATA_TERISOLASI", default=False)
+PLKK_MAINTENANCE_MODE = env_bool("PLKK_MAINTENANCE_MODE", default=False) or (
+    VERCEL_ENV == "preview" and not PLKK_PREVIEW_DATA_TERISOLASI
+)
 PLKK_MAINTENANCE_AKUN = ("plkkmonitor",)
 
-# Lokal: DEBUG aktif secara default (nyaman untuk development). Di Vercel: DEBUG mati secara default, dan
-# SELALU mati pada VERCEL_ENV=production walau DJANGO_DEBUG salah disetel.
-DEBUG = env_bool("DJANGO_DEBUG", default=not EM_VERCEL)
-if EM_VERCEL and os.environ.get("VERCEL_ENV") == "production":
-    DEBUG = False
+# Lokal: DEBUG aktif secara default. Di Vercel, hanya Development yang boleh opt-in;
+# Production, Preview dan lingkungan yang tak dikenal selalu memakai halaman galat generik.
+DEBUG = (not EM_VERCEL or VERCEL_ENV == "development") and env_bool("DJANGO_DEBUG", default=not EM_VERCEL)
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
 if not SECRET_KEY:
@@ -71,9 +76,23 @@ if env_bool("DJANGO_BEHIND_PROXY", default=EM_VERCEL):
 SESSION_COOKIE_SECURE = env_bool("SESSION_COOKIE_SECURE", default=not DEBUG)
 CSRF_COOKIE_SECURE = env_bool("CSRF_COOKIE_SECURE", default=not DEBUG)
 SESSION_COOKIE_HTTPONLY = True
-# Opsional (tidak diaktifkan default): SECURE_SSL_REDIRECT (Vercel sudah mengalihkan HTTP ke HTTPS) dan HSTS.
+# Produksi (DEBUG mati): cookie sesi berawalan `__Host-` -> wajib Secure, Path=/, tanpa Domain, sehingga subdomain lain dari domain
+# induk tidak dapat menanam/menimpa cookie sesi (cookie tossing). Lokal/test (DEBUG) tetap `sessionid`. Mengganti nama = semua sesi
+# lama berakhir sekali saat rilis (pengguna masuk ulang).
+SESSION_COOKIE_NAME = os.environ.get("SESSION_COOKIE_NAME", "sessionid" if DEBUG else "__Host-plkk_sesi")
+# Opsional: SECURE_SSL_REDIRECT (Vercel sudah mengalihkan HTTP ke HTTPS). HSTS: di Vercel dikirim edge (max-age 2 tahun) sehingga
+# Django tidak menambah header kedua; di luar Vercel (VPS) default 1 tahun bila DEBUG mati.
 SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT", default=False)
-SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "0"))
+SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "0" if (EM_VERCEL or DEBUG) else "31536000"))
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
+X_FRAME_OPTIONS = "DENY"
+
+# Alamat klien untuk pembatas percobaan (login, PIN): kosong (Vercel) = header `x-real-ip` yang ditimpa edge Vercel; berisi nama
+# header (VPS: X-Real-IP dari Nginx) = hanya dibaca bila sambungan datang dari proxy lokal; `REMOTE_ADDR` = header tidak pernah
+# dibaca. Lihat apps.kredensial.pin.alamat_klien. Server non-Vercel dengan DEBUG mati WAJIB mengisinya (system check core.W002).
+IP_KLIEN_HEADER = os.environ.get("DJANGO_IP_KLIEN_HEADER", "").strip()
 
 
 # ---------------------------------------------------------------------------
@@ -105,13 +124,16 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "apps.core.keamanan.HeaderKeamananMiddleware",  # paling luar: CSP/XFO/Permissions-Policy juga pada respons 503 pemeliharaan
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "apps.core.pemeliharaan.PemeliharaanMiddleware",  # saklar PLKK_MAINTENANCE_MODE: tutup aplikasi kecuali akun allowlist
+    "apps.core.keamanan.BatasIdUrlMiddleware",  # ID URL di luar rentang BIGINT -> 404 (bukan 500)
     "apps.accounts.middleware.LoginDiperlukanMiddleware",
+    "apps.accounts.cakupan.CakupanCabangMiddleware",  # RBAC Kanwil/Kantor Cabang (saklar RBAC_CABANG_AKTIF, hanya dengan AUTH_WAJIB)
     "apps.kredensial.pemilik.PemilikBrowserMiddleware",  # mode demo: kredensial hanya untuk browser pembuatnya (saklar)
     "apps.monitoring.draft.DraftDihapusMiddleware",  # draft yang dihapus tim monitoring (soft delete) tidak dapat dibuka/diubah
     "django.contrib.messages.middleware.MessageMiddleware",
@@ -181,6 +203,27 @@ SESSION_EXPIRE_AT_BROWSER_CLOSE = env_bool("SESSION_EXPIRE_AT_BROWSER_CLOSE", de
 SESSION_COOKIE_AGE = int(os.environ.get("SESSION_MAKS_JAM", "8")) * 3600
 if AUTH_WAJIB and not (GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET and AUTH_DOMAIN_DIIZINKAN):
     raise ImproperlyConfigured("AUTH_WAJIB=True memerlukan GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, dan AUTH_DOMAIN_DIIZINKAN.")
+
+# GERBANG "PRODUCTION WAJIB LOGIN" (temuan audit CRITICAL 2026-11-25, kontrol #5/#22): aplikasi utama dulu terbuka untuk siapa pun
+# tanpa login. Di Vercel Production, bila AUTH_WAJIB mati aplikasi diperlakukan seperti mode pemeliharaan (hanya akun allowlist),
+# sehingga mematikan PLKK_MAINTENANCE_MODE TIDAK otomatis membuka aplikasi tanpa login. Membuka mode publik tanpa login harus
+# keputusan eksplisit pemilik: PLKK_IZINKAN_TANPA_LOGIN=True (tidak disarankan). Lokal/test tidak terpengaruh.
+PLKK_IZINKAN_TANPA_LOGIN = env_bool("PLKK_IZINKAN_TANPA_LOGIN", default=not (EM_VERCEL and VERCEL_ENV == "production"))
+PLKK_TERTUTUP_TANPA_LOGIN = not AUTH_WAJIB and not PLKK_IZINKAN_TANPA_LOGIN
+
+# RBAC Kanwil / Kantor Cabang (apps.accounts.cakupan). DEFAULT MATI; efektif hanya bila AUTH_WAJIB=True. Hidup: setiap pengguna
+# login WAJIB punya PenugasanAkses aktif (KC / KANWIL / PUSAT); tanpa penugasan = 403 di semua halaman aplikasi. Pengajuan hanya
+# terlihat dalam cakupan penugasan (KC: kantornya; KANWIL: seluruh KC di Kanwilnya; PUSAT: nasional, hanya-baca). Menulis hanya
+# untuk peran KC pada kantornya sendiri (keputusan bisnis terbuka: lihat docs/SECURITY-HARDENING.md). Butuh migrasi accounts.0002.
+RBAC_CABANG_AKTIF = env_bool("RBAC_CABANG_AKTIF", default=False)
+
+# Pembatasan sumber daya (kontrol #12): total byte file tersimpan per pengajuan (dokumen + PDF export + PDF bertanda tangan,
+# termasuk versi lama) dan jumlah pengajuan baru per pembuat per 24 jam. Melebihi -> ditolak dengan pesan, tidak ada yang ditulis.
+KREDENSIAL_KUOTA_PENYIMPANAN_MB = int(os.environ.get("KREDENSIAL_KUOTA_PENYIMPANAN_MB", "150"))
+KREDENSIAL_MAKS_PENGAJUAN_PER_HARI = int(os.environ.get("KREDENSIAL_MAKS_PENGAJUAN_PER_HARI", "50"))
+
+# Pembatas login per AKUN (selain per klien): menahan tebak sandi terdistribusi dari banyak alamat IP terhadap satu akun.
+LOGIN_MAKS_GAGAL_PER_AKUN = int(os.environ.get("LOGIN_MAKS_GAGAL_PER_AKUN", "10"))
 
 # Dashboard monitoring nasional (apps.monitoring): URL tersembunyi + login dan izin tersendiri (BUKAN cookie plkk_pemilik, BUKAN
 # login Google; tidak mengubah AUTH_WAJIB). URL tersembunyi hanya mengurangi sorotan, BUKAN pengaman: yang melindungi data adalah

@@ -15,10 +15,11 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Optional
 
+from django.conf import settings
 from django.db import DatabaseError
 from django.utils import timezone
 
-from apps.kredensial.pin import kunci_klien
+from apps.kredensial.pin import kunci_akun, kunci_klien
 
 from .models import PercobaanLoginMonitoring
 
@@ -63,3 +64,36 @@ def hapus_percobaan(percobaan_pk):
     """Percobaan yang berhasil tidak menghabiskan kuota."""
     if percobaan_pk is not None:
         PercobaanLoginMonitoring.objects.filter(pk=percobaan_pk).delete()
+
+
+# ---------------------------------------------------------------------------
+# Pembatas per AKUN (audit keamanan 2026-11-25, kontrol #25)
+#
+# Pembatas per klien saja dapat dilewati dengan memutar alamat IP (proxy/botnet). Kegagalan juga dihitung per username (HMAC,
+# ruang kunci terpisah, tabel yang sama -> tanpa migrasi). Setelah LOGIN_MAKS_GAGAL_PER_AKUN kegagalan dalam JENDELA, username itu
+# ditolak (429) dari SEMUA alamat sampai jendela berakhir, termasuk dengan sandi benar. Berlaku sama untuk username yang tidak ada
+# (tidak membocorkan keberadaan akun). Konsekuensi yang diterima: pihak lain dapat menunda login akun itu paling lama 15 menit
+# per jendela (bukan mengunci permanen); mitigasi jangka panjang = SSO + MFA (docs/SECURITY-HARDENING.md).
+# ---------------------------------------------------------------------------
+
+
+def akun_terkunci(username):
+    """True bila username ini sudah melewati batas kegagalan dalam jendela. Galat penyimpanan -> dianggap terkunci (tertutup)."""
+    try:
+        jumlah = PercobaanLoginMonitoring.objects.filter(
+            kunci=kunci_akun(username), waktu__gte=timezone.now() - JENDELA).count()
+    except DatabaseError:
+        logger.exception("Pembatas per akun tidak tersedia; masuk ditolak.")
+        return True
+    return jumlah >= settings.LOGIN_MAKS_GAGAL_PER_AKUN
+
+
+def catat_gagal_akun(username):
+    try:
+        PercobaanLoginMonitoring.objects.create(waktu=timezone.now(), kunci=kunci_akun(username))
+    except DatabaseError:
+        logger.exception("Kegagalan masuk per akun tidak dapat dicatat.")
+
+
+def bersihkan_gagal_akun(username):
+    PercobaanLoginMonitoring.objects.filter(kunci=kunci_akun(username)).delete()

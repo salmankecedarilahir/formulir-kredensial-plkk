@@ -1,0 +1,693 @@
+{
+ "newman": "newman@6.2.1",
+ "request": {
+  "total": 132,
+  "pending": 0,
+  "failed": 0
+ },
+ "assertion": {
+  "total": 687,
+  "pending": 0,
+  "failed": 134
+ },
+ "folder": [
+  "01 Pemeliharaan ON - anonim & cookie cabang (auth bypass, maintenance bypass)",
+  "02 Pemeliharaan ON - plkkmonitor (sesi, CSRF, kepemilikan, rute terlarang)",
+  "03 Pemeliharaan ON - akun lain, superuser, brute force",
+  "04 Pemeliharaan OFF - IDOR/BOLA antar browser (RS, Pratama, PLKB, dokumen, export, hapus)",
+  "05 Pemeliharaan OFF - validasi input, injeksi, metode, error, host header",
+  "06 Pemeliharaan OFF - Monitoring Nasional tanpa login"
+ ],
+ "gagal": [
+  {
+   "item": "anonim: dashboard -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "cookie cabang: dashboard -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: buat kredensial -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "cookie cabang: buat kredensial -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: detail RS -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "cookie cabang: detail RS -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: unduh dokumen privat -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "cookie cabang: unduh dokumen privat -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: unduh export PDF -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "cookie cabang: unduh export PDF -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: Pratama -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "cookie cabang: Pratama -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: PLKB -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "cookie cabang: PLKB -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: API faskes -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "cookie cabang: API faskes -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: API kantor -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "cookie cabang: API kantor -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: submit tanpa CSRF -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: autosave identitas -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: upload dokumen -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: generate PDF -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: hapus draft -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: dashboard Monitoring -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "cookie cabang: dashboard Monitoring -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: ekspor data Monitoring -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "cookie cabang: ekspor data Monitoring -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: ZIP per Kanwil -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "cookie cabang: ZIP per Kanwil -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: mulai ZIP per Kanwil -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: Hapus Draft Monitoring -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: admin Django -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "cookie cabang: admin Django -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: login Google -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "cookie cabang: login Google -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: PUT -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: DELETE -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: traversal static -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: traversal ter-encode -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "anonim: method override -> 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "health check /sehat/ tanpa data",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "open redirect: next ke situs luar diabaikan",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "halaman masuk pemeliharaan tidak membocorkan awalan Monitoring",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "admin: buka halaman masuk (pemeliharaan)",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "admin: masuk (pemeliharaan) dengan sesi fiksasi palsu",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "admin: dashboard aplikasi",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "admin: kredensial milik browser lain tetap 404 (kepemilikan berlaku)",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "admin: dokumen milik browser lain 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "admin: PLKB browser lain 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "admin: hapus pengajuan tetap ditolak (503)",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "admin: login Google ditolak (503)",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "admin: Monitoring Nasional",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "admin: halaman ZIP per Kanwil",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "admin: ekspor data job palsu -> 404 JSON",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "admin: Hapus Draft Monitoring POST diblokir pemeliharaan",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "admin: POST tanpa token CSRF -> 403",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "admin: POST token CSRF salah -> 403",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "admin: metode TRACE -> 405",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "admin: ID raksasa -> 404 (bukan 500)",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "admin: keluar (POST + CSRF)",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "admin: cookie sesi lama setelah keluar ditolak (hijack replay)",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "sesi kedaluwarsa (batas diam) tidak memberi akses aplikasi",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "pemantau: buka halaman masuk (monitoring)",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "pemantau: masuk (monitoring) dengan sesi fiksasi palsu",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "akun Monitoring non-allowlist: aplikasi 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "akun Monitoring non-allowlist: Monitoring 503 saat pemeliharaan",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "akun Monitoring non-allowlist: ekspor 503",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "superuser tanpa izin eksplisit: halaman masuk",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "superuser tanpa izin eksplisit: masuk Monitoring DITOLAK",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "brute force: halaman masuk",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "brute force klien: gagal ke-1",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "brute force klien: gagal ke-2",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "brute force klien: gagal ke-3",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "brute force klien: gagal ke-4",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "brute force klien: gagal ke-5",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "brute force klien: percobaan ke-6 -> 429",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "brute force terdistribusi: gagal dari IP lain ke-1",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "brute force terdistribusi: gagal dari IP lain ke-2",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "brute force terdistribusi: gagal dari IP lain ke-3",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "brute force terdistribusi: gagal dari IP lain ke-4",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "brute force terdistribusi: gagal dari IP lain ke-5",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "brute force terdistribusi: SANDI BENAR dari IP baru -> 429 (akun terkunci)",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "brute force terdistribusi: SANDI BENAR dari IP baru -> 429 (akun terkunci)",
+   "assertion": "status 429",
+   "pesan": "expected 302 to be one of [ 429 ]"
+  },
+  {
+   "item": "pemilikA: buka halaman masuk (monitoring)",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "browser A: detail miliknya",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "browser A: unduh dokumen miliknya",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "IDOR browser A -> detail RS browser B: 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "IDOR browser A -> identitas B: 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "IDOR browser A -> legalitas B: 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "IDOR browser A -> SDM B: 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "IDOR browser A -> Sarpras B: 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "IDOR browser A -> Aspek lain B: 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "IDOR browser A -> review/skor B: 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "IDOR browser A -> Pratama B: 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "IDOR browser A -> dokumen B lewat URL B: 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "IDOR browser A -> dokumen B lewat URL kredensial A (tukar ID): 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "IDOR browser A -> export PDF B: 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "IDOR browser A -> PDF bertanda tangan B: 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "IDOR browser A -> PLKB browser B: 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "IDOR browser A -> PDF PLKB browser B: 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "IDOR browser A -> kredensial lama tanpa pemilik: 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "IDOR browser A -> ubah jawaban/identitas B (POST + CSRF): 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "IDOR browser A -> upload ke B: 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "IDOR browser A -> generate PDF B: 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "IDOR browser A -> hapus pengajuan B: 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "IDOR browser A -> ubah PLKB B: 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "IDOR tanpa cookie pemilik -> 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "cookie pemilik berformat salah -> 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "browser B: miliknya sendiri tetap 200",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "SQLi di parameter wilayah -> 400",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "SQLi kutip -> 400",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "wilayah raksasa -> 400",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "kantor bukan angka -> 400",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "ID pengajuan bukan angka -> 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "ID pengajuan negatif -> 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "ID pengajuan raksasa -> 404 (dulu 500)",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "UUID PLKB rusak -> 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "XSS reflektif di query baca",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "XSS reflektif di halaman 404",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "metode DELETE tanpa CSRF di detail -> 403/405",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "POST ke review (hanya GET) -> 405 / 403 CSRF",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "PUT ke unduh dokumen -> 405",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "halaman tidak ada -> 404 tanpa detail debug",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "CORS preflight dari origin luar tanpa ACAO",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "Host header palsu -> 400",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "X-Frame-Options: expected undefined to deeply equal 'DENY'"
+  },
+  {
+   "item": "Host header palsu -> 400",
+   "assertion": "[umum] halaman dinamis tidak disimpan cache bersama",
+   "pesan": "expected '' to match /no-store|private/"
+  },
+  {
+   "item": "Monitoring tanpa login: dashboard -> 302 ke masuk",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "Monitoring tanpa login: Kanwil -> 302 ke masuk",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "Monitoring tanpa login: ekspor -> 302 ke masuk",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "Monitoring tanpa login: ZIP per Kanwil -> 302 ke masuk",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "Monitoring tanpa login: data ekspor -> 302 ke masuk",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "Monitoring tanpa login: Hapus Draft -> 302 ke masuk",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "Monitoring: POST mulai ekspor tanpa CSRF -> 403",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  },
+  {
+   "item": "Monitoring: keluar via GET tidak diizinkan -> 405",
+   "assertion": "[umum] header keamanan lengkap",
+   "pesan": "expected '' to include 'default-src \\'self\\''"
+  }
+ ]
+}

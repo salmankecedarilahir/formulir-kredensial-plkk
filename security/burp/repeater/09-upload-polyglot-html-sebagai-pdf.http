@@ -1,0 +1,20 @@
+# Target: http://127.0.0.1:18082  | Harapan: 302 + pesan 'Isi file tidak sesuai'; tidak ada Dokumen baru; nama file tidak pernah dipakai sebagai path
+# Ganti {{...}} dengan nilai sintetis dari `python scripts/security/jalankan_postman.py --server-saja`.
+POST /kredensial/{{kA}}/legalitas/dokumen/sip/upload/ HTTP/1.1
+Host: 127.0.0.1:18082
+User-Agent: PLKK-Burp-Uji
+Accept: text/html,application/json
+Connection: close
+Content-Type: multipart/form-data; boundary=----plkk
+Cookie: plkk_pemilik={{tokenA}}; csrftoken={{csrfCookie}}
+
+------plkk
+Content-Disposition: form-data; name="csrfmiddlewaretoken"
+
+{{csrfCookie}}
+------plkk
+Content-Disposition: form-data; name="sip-berkas"; filename="../../evil.pdf"
+Content-Type: application/pdf
+
+<html><script>alert(1)</script></html>
+------plkk--

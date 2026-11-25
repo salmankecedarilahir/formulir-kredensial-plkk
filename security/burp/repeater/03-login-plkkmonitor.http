@@ -1,0 +1,12 @@
+# Target: http://127.0.0.1:18081  | Harapan: 302 + Set-Cookie sessionid BARU (bukan sesi-fiksasi-palsu), HttpOnly, SameSite=Lax
+# Ganti {{...}} dengan nilai sintetis dari `python scripts/security/jalankan_postman.py --server-saja`.
+POST /pemeliharaan/masuk/ HTTP/1.1
+Host: 127.0.0.1:18081
+User-Agent: PLKK-Burp-Uji
+Accept: text/html,application/json
+Connection: close
+Content-Type: application/x-www-form-urlencoded
+Cookie: csrftoken={{csrfCookie}}; sessionid=sesi-fiksasi-palsu
+X-Real-IP: 192.0.2.10
+
+csrfmiddlewaretoken={{csrfCookie}}&username={{adminUser}}&password={{adminPass}}

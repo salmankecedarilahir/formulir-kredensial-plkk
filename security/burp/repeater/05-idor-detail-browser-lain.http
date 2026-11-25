@@ -1,0 +1,8 @@
+# Target: http://127.0.0.1:18082  | Harapan: 404 (ganti {{kB}} dengan ID berurutan lain: Intruder sniper angka 1..N)
+# Ganti {{...}} dengan nilai sintetis dari `python scripts/security/jalankan_postman.py --server-saja`.
+GET /kredensial/{{kB}}/ HTTP/1.1
+Host: 127.0.0.1:18082
+User-Agent: PLKK-Burp-Uji
+Accept: text/html,application/json
+Connection: close
+Cookie: plkk_pemilik={{tokenA}}

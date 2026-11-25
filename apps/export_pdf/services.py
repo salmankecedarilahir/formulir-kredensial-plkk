@@ -34,6 +34,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Max
 from django.utils import timezone
 
+from apps.core import kuota
 from apps.accounts.aktor import nama_tampil
 from apps.documents import masa_berlaku
 from apps.documents.storage import nama_file_internal, penyimpanan_dokumen
@@ -130,6 +131,10 @@ def buat_export(kredensial, *, oleh):
             else:
                 bahan = _bahan_rs(kredensial, versi, sekarang)
 
+            try:  # kuota penyimpanan per pengajuan (setiap Generate menyimpan versi baru)
+                kuota.pastikan_kuota_penyimpanan(kredensial.pk, len(bahan.data))
+            except kuota.KuotaHabis as exc:
+                raise ExportError(str(exc)) from None
             try:
                 # Catat tujuan sebelum save: disk penuh dapat menyisakan file parsial.
                 nama_tersimpan = penyimpanan.get_available_name(nama_file_internal(SUBFOLDER_GENERATED, "pdf"))
@@ -294,6 +299,10 @@ def _hapus_file(penyimpanan, nama):
 def upload_pdf_bertanda_tangan(export, berkas, *, oleh):
     """Simpan PDF bertanda tangan sebagai revisi baru untuk `export`. ValidationError diteruskan ke pemanggil."""
     info = validators.periksa_pdf_bertanda_tangan(berkas)  # belum ada yang ditulis bila gagal
+    try:
+        kuota.pastikan_kuota_penyimpanan(export.kredensial_id, info.ukuran)
+    except kuota.KuotaHabis as exc:
+        raise ExportError(str(exc)) from None
 
     penyimpanan = penyimpanan_dokumen()
     berkas.seek(0)

@@ -1,0 +1,54 @@
+{
+  "target": {
+    "scope": {
+      "advanced_mode": true,
+      "include": [
+        {
+          "enabled": true,
+          "protocol": "http",
+          "host": "^127\\.0\\.0\\.1$",
+          "port": "^1808[12]$",
+          "file": "^/.*"
+        }
+      ],
+      "exclude": [
+        {
+          "enabled": true,
+          "protocol": "any",
+          "host": "kredensialing\\.okem-bpjstk\\.tech",
+          "file": ".*"
+        },
+        {
+          "enabled": true,
+          "protocol": "any",
+          "host": ".*\\.vercel\\.app",
+          "file": ".*"
+        },
+        {
+          "enabled": true,
+          "protocol": "any",
+          "host": ".*\\.neon\\.tech",
+          "file": ".*"
+        },
+        {
+          "enabled": true,
+          "protocol": "any",
+          "host": ".*\\.vercel-storage\\.com",
+          "file": ".*"
+        }
+      ]
+    }
+  },
+  "proxy": {
+    "request_listeners": [
+      {
+        "listen_mode": "loopback_only",
+        "listener_port": 8080,
+        "running": true
+      }
+    ],
+    "intercept_client_requests": {
+      "do_intercept": false
+    }
+  }
+}

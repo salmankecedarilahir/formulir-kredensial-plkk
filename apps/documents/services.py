@@ -23,6 +23,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.utils.module_loading import import_string
 
+from apps.core import kuota
 from apps.kredensial import services as kredensial_services
 from apps.ocr import parsers
 from apps.ocr.engines import EkstraksiGagal, EngineTidakTersedia
@@ -111,6 +112,10 @@ def upload_dokumen(*, kredensial, jenis, berkas, oleh, menggantikan=None):
 
     # ValidationError diteruskan ke pemanggil; belum ada yang ditulis. Excel hanya untuk Rekap SIP Dokter.
     info = periksa_file_upload(berkas, izinkan_xlsx=jenis == JenisDokumen.REKAP_SIP_DOKTER)
+    try:  # kuota penyimpanan per pengajuan (termasuk versi lama): cegah penghabisan kuota Blob (audit keamanan 2026-11-25)
+        kuota.pastikan_kuota_penyimpanan(kredensial.pk, info.ukuran)
+    except kuota.KuotaHabis as exc:
+        raise DokumenError(str(exc)) from None
     penyimpanan = penyimpanan_dokumen()
     berkas.seek(0)
     try:

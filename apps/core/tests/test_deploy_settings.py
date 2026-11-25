@@ -170,6 +170,18 @@ class SettingsProduksiTests(SimpleTestCase):
     def test_debug_tidak_bisa_menyala_di_vercel_production(self):
         self.assertFalse(self.nilai({**ENV_PRODUKSI, "DJANGO_DEBUG": "True"})["DEBUG"])
 
+    def test_debug_tidak_bisa_menyala_di_vercel_preview_atau_env_tidak_dikenal(self):
+        for env in ("preview", " PREVIEW ", "", "custom"):
+            with self.subTest(env=env):
+                n = self.nilai({**ENV_PRODUKSI, "VERCEL_ENV": env, "DJANGO_DEBUG": "True"})
+                self.assertFalse(n["DEBUG"])
+                self.assertTrue(n["SESSION_SECURE"] and n["CSRF_SECURE"])
+
+    def test_vercel_development_memerlukan_opt_in_debug(self):
+        env = {**ENV_PRODUKSI, "VERCEL_ENV": "development"}
+        self.assertFalse(self.nilai(env)["DEBUG"])
+        self.assertTrue(self.nilai({**env, "DJANGO_DEBUG": "True"})["DEBUG"])
+
     def test_debug_mati_otomatis_di_vercel_tanpa_variabel_debug(self):
         env = {k: v for k, v in ENV_PRODUKSI.items() if k != "VERCEL_ENV"}
         self.assertFalse(self.nilai(env)["DEBUG"])

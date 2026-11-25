@@ -13,6 +13,8 @@ from django.urls import reverse
 from django.views import View
 from django.views.generic import FormView, TemplateView
 
+from apps.accounts import cakupan as cakupan_cabang
+from apps.core import kuota
 from apps.accounts.aktor import aktor_untuk
 from apps.documents.forms import KonfirmasiDokumenForm, UploadDokumenForm
 from apps.documents.models import SLUG_BUKTI, Dokumen, JenisDokumen, StatusEkstraksi, VerifikasiDokumen
@@ -83,6 +85,9 @@ class DashboardView(TemplateView):
         per_browser = pemilik.fitur_aktif()
         # Mode per browser: HANYA kredensial milik browser ini (filter query server), termasuk hitungan status.
         daftar = pemilik.milik(Kredensial.objects.all(), self.request) if per_browser else Kredensial.objects.all()
+        rbac = cakupan_cabang.untuk_request(self.request)
+        if cakupan_cabang.fitur_aktif():  # RBAC: hanya pengajuan dalam cakupan Kanwil/KC (tanpa penugasan: kosong)
+            daftar = rbac.saring_kredensial(daftar) if rbac else daftar.none()
         # Draft yang dihapus (soft delete) dari dashboard monitoring tidak tampil dan tidak dihitung sampai dipulihkan.
         daftar = draft_monitoring.kredensial_aktif(daftar)
         halaman = Paginator(daftar.annotate(pernah_export=pernah_export), JUMLAH_PER_HALAMAN_DASHBOARD).get_page(
@@ -209,6 +214,13 @@ class KredensialBaruView(FormView):
 
     def form_valid(self, form):
         data = form.cleaned_data
+        # RBAC Kanwil/KC: kantor yang dipilih (faskes master maupun faskes baru) wajib kantor KC pengguna (POST manual ikut dicek).
+        cakupan_cabang.pastikan_boleh_tulis_kantor(self.request, data["kantor"].pk)
+        try:  # batas pengajuan baru per pembuat per 24 jam (resource abuse)
+            kuota.pastikan_batas_pengajuan(self.request)
+        except kuota.KuotaHabis as exc:
+            form.add_error(None, str(exc))
+            return self.form_invalid(form)
         milik = {"pemilik_browser": pemilik.pastikan_pemilik(self.request)} if pemilik.fitur_aktif() else {}
         try:
             if data["faskes"] == faskes_baru.NILAI_PILIHAN:

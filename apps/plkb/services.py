@@ -2,6 +2,7 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 
+from apps.accounts import cakupan as cakupan_cabang
 from apps.accounts.aktor import aktor_untuk
 from apps.faskes.models import KantorCabang, Wilayah
 from apps.kredensial import pemilik
@@ -33,6 +34,9 @@ def aktif():
 
 def terlihat(request):
     qs = KredensialPLKB.objects.all()
+    if cakupan_cabang.fitur_aktif():  # RBAC Kanwil/KC (login SSO): hanya cakupan penugasan; tanpa penugasan: kosong
+        c = cakupan_cabang.untuk_request(request)
+        return c.saring_plkb(qs) if c else qs.none()
     return pemilik.milik(qs, request) if pemilik.fitur_aktif() else qs
 
 
@@ -58,6 +62,7 @@ def buat(*, data, request):
     if data.get("periode") != PERIODE_KREDENSIAL_BARU:
         raise ValidationError({"periode": f"Periode kredensial baru harus {PERIODE_KREDENSIAL_BARU}."})
     # Lock the existing office; never insert into Wilayah, KantorCabang, Faskes or Kredensial.
+    cakupan_cabang.pastikan_boleh_tulis_kantor(request, data["kantor"].pk)  # RBAC: hanya kantor KC pengguna
     kantor = KantorCabang.objects.select_for_update().get(
         pk=data["kantor"].pk, wilayah=data["wilayah"], wilayah__in=Wilayah.objects.pilihan())
     # Kantor + nama + periode yang sudah memiliki pengajuan TIDAK ditolak: pengajuan baru (kosong, ber-ID sendiri, milik

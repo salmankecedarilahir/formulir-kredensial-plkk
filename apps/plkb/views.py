@@ -5,6 +5,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
 from django.views.decorators.http import require_GET
 
+from apps.accounts import cakupan as cakupan_cabang
+from apps.core import kuota
 from apps.faskes.models import KantorCabang, Wilayah
 from . import katalog, services
 from .forms import BuatPLKBForm, FormulirPLKBForm
@@ -32,7 +34,10 @@ class BuatView(AktifMixin, View):
         form = BuatPLKBForm(request.POST)
         if form.is_valid():
             try:
+                kuota.pastikan_batas_pengajuan(request)  # batas pengajuan baru per pembuat per 24 jam
                 record = services.buat(data=form.cleaned_data, request=request)
+            except kuota.KuotaHabis as exc:
+                form.add_error(None, str(exc))
             except services.NomorPengajuanBentrok:
                 form.add_error(None, "Pengajuan PLKB sedang dibuat bersamaan untuk nama yang sama. Coba kirim ulang.")
             except (KantorCabang.DoesNotExist, ValidationError):
@@ -56,6 +61,9 @@ def api_kantor(request):
     except ValueError:
         return JsonResponse({"error": "Parameter wilayah harus berupa ID wilayah yang valid."}, status=400)
     qs = KantorCabang.objects.filter(wilayah_id=pk, wilayah__in=Wilayah.objects.pilihan()).order_by("nama")
+    if cakupan_cabang.fitur_aktif():  # RBAC: hanya kantor dalam cakupan penugasan
+        c = cakupan_cabang.untuk_request(request)
+        qs = c.saring_kantor(qs) if c else qs.none()
     return JsonResponse({"results": list(qs.values("id", "nama"))})
 
 

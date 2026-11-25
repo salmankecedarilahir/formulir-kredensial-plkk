@@ -5,7 +5,6 @@ from functools import wraps
 from urllib.parse import urlencode
 
 from django.contrib import messages
-from django.contrib.auth import authenticate, login, logout
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -13,10 +12,11 @@ from django.utils import timezone
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
-from . import draft, ekspor_views, pembatas, queries
+from . import autentikasi, draft, ekspor_views, queries
 from . import kanwil as kanwil_
-from .akses import halaman_monitoring, mulai_sesi, monitoring_wajib, punya_izin, sesi_kedaluwarsa
+from .akses import halaman_monitoring, monitoring_wajib, punya_izin, sesi_kedaluwarsa
 from .forms import FormFilter, FormFilterRincian, FormKonfirmasiDraft, FormMasuk, urut_valid
+from .models import LogAutentikasi
 
 logger = logging.getLogger(__name__)
 
@@ -33,28 +33,17 @@ def masuk(request):
     if request.method != "POST":
         return render(request, "monitoring/masuk.html", {"form": FormMasuk()})
 
-    hasil = pembatas.catat_percobaan(request)
-    if not hasil.diizinkan:
-        return render(request, "monitoring/masuk.html", {"form": FormMasuk(), "pesan_tolak": hasil.pesan}, status=hasil.status)
-
-    form = FormMasuk(request.POST)
-    if form.is_valid():
-        user = authenticate(request, username=form.cleaned_data["username"], password=form.cleaned_data["password"])
-        if user is not None and punya_izin(user):
-            login(request, user)  # memutar kunci sesi (cegah session fixation)
-            mulai_sesi(request)
-            pembatas.hapus_percobaan(hasil.percobaan_pk)
-            logger.info("Login monitoring berhasil (akun %s, klien %s).", user.pk, hasil.jejak)
-            return redirect("monitoring:dashboard")
-    # Sengaja tidak mencatat username/sandi yang diketik (bisa saja sandi yang salah masuk kolom username).
-    logger.warning("Login monitoring gagal (klien %s).", hasil.jejak)
-    return render(request, "monitoring/masuk.html", {"form": FormMasuk(), "pesan_tolak": PESAN_GAGAL_MASUK})
+    hasil = autentikasi.proses_masuk(request, pintu=LogAutentikasi.PINTU_MONITORING, boleh=punya_izin, label="monitoring")
+    if hasil.user is not None:
+        return redirect("monitoring:dashboard")
+    return render(request, "monitoring/masuk.html", {"form": FormMasuk(), "pesan_tolak": hasil.pesan or PESAN_GAGAL_MASUK},
+                  status=hasil.status)
 
 
 @halaman_monitoring
 @require_POST
 def keluar(request):
-    logout(request)  # menghapus sesi di server (flush), bukan sekadar cookie
+    autentikasi.keluar(request, LogAutentikasi.PINTU_MONITORING)  # menghapus sesi di server (flush), bukan sekadar cookie
     messages.success(request, "Anda sudah keluar.")
     return redirect("monitoring:masuk")
 

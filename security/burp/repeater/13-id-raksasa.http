@@ -1,0 +1,7 @@
+# Target: http://127.0.0.1:18082  | Harapan: 404 (dulu 500 pada SQLite)
+# Ganti {{...}} dengan nilai sintetis dari `python scripts/security/jalankan_postman.py --server-saja`.
+GET /kredensial/9999999999999999999999999/ HTTP/1.1
+Host: 127.0.0.1:18082
+User-Agent: PLKK-Burp-Uji
+Accept: text/html,application/json
+Connection: close

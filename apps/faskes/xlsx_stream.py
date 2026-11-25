@@ -14,7 +14,9 @@ Style, format tanggal, dan formula tidak ditafsirkan. File tidak pernah ditulis.
 
 import posixpath
 import zipfile
-from xml.etree.ElementTree import ParseError, fromstring, iterparse
+# Keamanan (bandit B314/B405): XML di sini hanya dari berkas master yang dibaca perintah import_faskes milik pemilik (bukan
+# unggahan web). expat Python 3.12 tidak me-resolve entitas eksternal dan menahan "billion laughs". Lihat docs/SECURITY-AUDIT.md.
+from xml.etree.ElementTree import ParseError, fromstring, iterparse  # nosec B405
 
 _MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 _REL_ID = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
@@ -55,7 +57,7 @@ def _buka(path):
 
 def _xml(z, nama):
     try:
-        return fromstring(z.read(nama))
+        return fromstring(z.read(nama))  # nosec B314
     except KeyError as exc:
         raise XlsxError(f"Bagian {nama} tidak ada di file xlsx.") from exc
     except ParseError as exc:
@@ -97,7 +99,7 @@ def _baca_shared_strings(z, path):
         return []
     hasil = []
     with z.open(path) as f:
-        for _, el in iterparse(f):
+        for _, el in iterparse(f):  # nosec B314
             if el.tag == _MAIN + "si":
                 hasil.append(_teks(el))
                 el.clear()
@@ -147,7 +149,7 @@ def iter_baris(path, sheet, kolom=None):
         with z.open(sheets[sheet]) as f:
             nomor = 0
             try:
-                for _, el in iterparse(f):
+                for _, el in iterparse(f):  # nosec B314
                     if el.tag != _ROW:
                         continue
                     nomor = int(el.get("r", nomor + 1))

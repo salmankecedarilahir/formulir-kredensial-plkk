@@ -1,0 +1,3601 @@
+{
+  "info": {
+    "name": "PLKK-Security",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Uji keamanan API/endpoint Kredensialing PLKK. HANYA untuk server lokal/uji terisolasi dengan data sintetis (scripts/security/jalankan_postman.py). Jangan diarahkan ke Production."
+  },
+  "protocolProfileBehavior": {
+    "disableCookies": true,
+    "followRedirects": false
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test(\"[umum] header keamanan lengkap\", function () {",
+          "  pm.expect(pm.response.headers.get(\"X-Content-Type-Options\"), \"nosniff\").to.eql(\"nosniff\");",
+          "  pm.expect(pm.response.headers.get(\"X-Frame-Options\"), \"X-Frame-Options\").to.eql(\"DENY\");",
+          "  const csp = pm.response.headers.get(\"Content-Security-Policy\") || \"\";",
+          "  [\"default-src 'self'\", \"script-src 'self'\", \"frame-ancestors 'none'\", \"object-src 'none'\"].forEach(a => pm.expect(csp).to.include(a));",
+          "  pm.expect(pm.response.headers.get(\"Permissions-Policy\") || \"\").to.include(\"camera=()\");",
+          "});",
+          "pm.test(\"[umum] tanpa CORS terbuka\", function () {",
+          "  pm.expect(pm.response.headers.has(\"Access-Control-Allow-Origin\")).to.be.false;",
+          "});",
+          "pm.test(\"[umum] tanpa kebocoran informasi (traceback/secret/stack)\", function () {",
+          "  const t = pm.response.text();",
+          "  [\"Traceback\", \"DJANGO_SECRET_KEY\", \"django.core.exceptions\", \"File \\\"/\", \"psycopg\", \"OperationalError\", \"vercel_blob_rw_\",",
+          "   \"DATABASE_URL\", \"BLOB_READ_WRITE_TOKEN\", \"HAPUS_DRAFT_SECRET\", \"Exception Value\"].forEach(s => pm.expect(t).to.not.include(s));",
+          "  pm.expect([500, 501, 502, 504], \"bukan galat server\").to.not.include(pm.response.code);",
+          "});",
+          "pm.test(\"[umum] halaman dinamis tidak disimpan cache bersama\", function () {",
+          "  const cc = pm.response.headers.get(\"Cache-Control\") || \"\";",
+          "  pm.expect(cc).to.match(/no-store|private/);",
+          "});"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Pemeliharaan ON - anonim & cookie cabang (auth bypass, maintenance bypass)",
+      "item": [
+        {
+          "name": "anonim: dashboard -> 503",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOn}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cookie cabang: dashboard -> 503",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOn}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: buat kredensial -> 503",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOn}}/kredensial/baru/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cookie cabang: buat kredensial -> 503",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOn}}/kredensial/baru/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: detail RS -> 503",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOn}}/kredensial/{{kA}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cookie cabang: detail RS -> 503",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOn}}/kredensial/{{kA}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: unduh dokumen privat -> 503",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOn}}/kredensial/{{kA}}/legalitas/dokumen/{{dokA}}/unduh/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cookie cabang: unduh dokumen privat -> 503",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOn}}/kredensial/{{kA}}/legalitas/dokumen/{{dokA}}/unduh/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: unduh export PDF -> 503",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOn}}/kredensial/{{kA}}/dokumen-akhir/v1/unduh/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cookie cabang: unduh export PDF -> 503",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOn}}/kredensial/{{kA}}/dokumen-akhir/v1/unduh/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: Pratama -> 503",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOn}}/kredensial/{{kA}}/pratama/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cookie cabang: Pratama -> 503",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOn}}/kredensial/{{kA}}/pratama/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: PLKB -> 503",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOn}}/plkb/{{plkbA}}/hasil/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cookie cabang: PLKB -> 503",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOn}}/plkb/{{plkbA}}/hasil/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: API faskes -> 503",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOn}}/faskes/api/faskes/?wilayah={{wilayahA}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cookie cabang: API faskes -> 503",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOn}}/faskes/api/faskes/?wilayah={{wilayahA}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: API kantor -> 503",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOn}}/faskes/api/kantor/?wilayah={{wilayahA}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cookie cabang: API kantor -> 503",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOn}}/faskes/api/kantor/?wilayah={{wilayahA}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: submit tanpa CSRF -> 503",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseOn}}/kredensial/baru/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: autosave identitas -> 503",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseOn}}/kredensial/{{kA}}/identitas/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: upload dokumen -> 503",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseOn}}/kredensial/{{kA}}/legalitas/dokumen/sip/upload/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: generate PDF -> 503",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseOn}}/kredensial/{{kA}}/dokumen-akhir/generate/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: hapus draft -> 503",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseOn}}/kredensial/{{kA}}/hapus/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: dashboard Monitoring -> 503",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOn}}/{{prefix}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cookie cabang: dashboard Monitoring -> 503",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOn}}/{{prefix}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: ekspor data Monitoring -> 503",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOn}}/{{prefix}}/ekspor/data/?job=x&bagian=1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cookie cabang: ekspor data Monitoring -> 503",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOn}}/{{prefix}}/ekspor/data/?job=x&bagian=1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: ZIP per Kanwil -> 503",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOn}}/{{prefix}}/download-semua-formulir/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cookie cabang: ZIP per Kanwil -> 503",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOn}}/{{prefix}}/download-semua-formulir/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: mulai ZIP per Kanwil -> 503",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseOn}}/{{prefix}}/download-semua-formulir/mulai/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: Hapus Draft Monitoring -> 503",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseOn}}/{{prefix}}/draft/KREDENSIAL/{{kA}}/hapus/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: admin Django -> 503",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOn}}/admin/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cookie cabang: admin Django -> 503",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOn}}/admin/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: login Google -> 503",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOn}}/akun/masuk/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cookie cabang: login Google -> 503",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOn}}/akun/masuk/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: PUT -> 503",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": "{{baseOn}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: DELETE -> 503",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseOn}}/kredensial/{{kA}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: traversal static -> 503",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOn}}/static/../kredensial/{{kA}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503, 404\", function () { pm.expect(pm.response.code).to.be.oneOf([503, 404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: traversal ter-encode -> 503",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOn}}/static/..%2fkredensial/{{kA}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503, 404\", function () { pm.expect(pm.response.code).to.be.oneOf([503, 404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "anonim: method override -> 503",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-HTTP-Method-Override",
+                "value": "GET"
+              },
+              {
+                "key": "X-Original-URL",
+                "value": "/sehat/"
+              }
+            ],
+            "url": "{{baseOn}}/kredensial/{{kA}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "health check /sehat/ tanpa data",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOn}}/sehat/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "pm.test(\"hanya status ok\", function () { pm.expect(pm.response.json()).to.eql({status: \"ok\"}); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "open redirect: next ke situs luar diabaikan",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOn}}/pemeliharaan/masuk/?next=https://penyerang.invalid/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "pm.test(\"next luar tidak dibawa\", function () { pm.expect(pm.response.text()).to.not.include(\"penyerang.invalid\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "halaman masuk pemeliharaan tidak membocorkan awalan Monitoring",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOn}}/pemeliharaan/masuk/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "pm.test(\"awalan tidak tampil\", function () { pm.expect(pm.response.text()).to.not.include(pm.environment.get(\"prefix\")); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Pemeliharaan ON - plkkmonitor (sesi, CSRF, kepemilikan, rute terlarang)",
+      "item": [
+        {
+          "name": "admin: buka halaman masuk (pemeliharaan)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOn}}/pemeliharaan/masuk/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "",
+                  "function ambilCookie(nama) {",
+                  "  const h = pm.response.headers.all().filter(x => x.key.toLowerCase() === \"set-cookie\").map(x => x.value);",
+                  "  for (const v of h) { const m = v.match(new RegExp(\"^\" + nama + \"=([^;]*)\")); if (m) return {nilai: m[1], mentah: v}; }",
+                  "  return null;",
+                  "}",
+                  "",
+                  "const c = ambilCookie(\"csrftoken\");",
+                  "const m = pm.response.text().match(/name=\"csrfmiddlewaretoken\" value=\"([^\"]+)\"/);",
+                  "pm.test(\"form memuat token CSRF\", function () { pm.expect(m).to.not.be.null; pm.expect(c).to.not.be.null; });",
+                  "pm.environment.set(\"adminCsrf\", m ? m[1] : \"\");",
+                  "pm.environment.set(\"adminCsrfCookie\", c ? c.nilai : \"\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "admin: masuk (pemeliharaan) dengan sesi fiksasi palsu",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "csrftoken={{adminCsrfCookie}}; sessionid=sesi-fiksasi-palsu-0000000000"
+              },
+              {
+                "key": "X-Real-IP",
+                "value": "192.0.2.10"
+              }
+            ],
+            "url": "{{baseOn}}/pemeliharaan/masuk/",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrfmiddlewaretoken",
+                  "value": "{{adminCsrf}}",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{adminUser}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{adminPass}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 302\", function () { pm.expect(pm.response.code).to.be.oneOf([302]); });",
+                  "",
+                  "function ambilCookie(nama) {",
+                  "  const h = pm.response.headers.all().filter(x => x.key.toLowerCase() === \"set-cookie\").map(x => x.value);",
+                  "  for (const v of h) { const m = v.match(new RegExp(\"^\" + nama + \"=([^;]*)\")); if (m) return {nilai: m[1], mentah: v}; }",
+                  "  return null;",
+                  "}",
+                  "",
+                  "const s = ambilCookie(\"sessionid\");",
+                  "pm.test(\"cookie sesi HttpOnly + SameSite=Lax\", function () {",
+                  "  pm.expect(s, \"Set-Cookie sessionid\").to.not.be.null;",
+                  "  pm.expect(s.mentah).to.match(/HttpOnly/i);",
+                  "  pm.expect(s.mentah).to.match(/SameSite=Lax/i);",
+                  "});",
+                  "pm.test(\"session fixation dicegah: kunci sesi baru\", function () { pm.expect(s.nilai).to.not.eql(\"sesi-fiksasi-palsu-0000000000\"); });",
+                  "pm.environment.set(\"adminSesi\", s ? s.nilai : \"\");",
+                  "const c2 = ambilCookie(\"csrftoken\");",
+                  "if (c2) { pm.environment.set(\"adminCsrfCookie\", c2.nilai); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "admin: dashboard aplikasi",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sessionid={{adminSesi}}; csrftoken={{adminCsrfCookie}}"
+              }
+            ],
+            "url": "{{baseOn}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "admin: kredensial milik browser lain tetap 404 (kepemilikan berlaku)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sessionid={{adminSesi}}; csrftoken={{adminCsrfCookie}}"
+              }
+            ],
+            "url": "{{baseOn}}/kredensial/{{kA}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "admin: dokumen milik browser lain 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sessionid={{adminSesi}}; csrftoken={{adminCsrfCookie}}"
+              }
+            ],
+            "url": "{{baseOn}}/kredensial/{{kA}}/legalitas/dokumen/{{dokA}}/unduh/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "admin: PLKB browser lain 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sessionid={{adminSesi}}; csrftoken={{adminCsrfCookie}}"
+              }
+            ],
+            "url": "{{baseOn}}/plkb/{{plkbA}}/hasil/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "admin: hapus pengajuan tetap ditolak (503)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sessionid={{adminSesi}}; csrftoken={{adminCsrfCookie}}"
+              }
+            ],
+            "url": "{{baseOn}}/kredensial/{{kA}}/hapus/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "admin: login Google ditolak (503)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sessionid={{adminSesi}}; csrftoken={{adminCsrfCookie}}"
+              }
+            ],
+            "url": "{{baseOn}}/akun/masuk/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "admin: Monitoring Nasional",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sessionid={{adminSesi}}; csrftoken={{adminCsrfCookie}}"
+              }
+            ],
+            "url": "{{baseOn}}/{{prefix}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "admin: halaman ZIP per Kanwil",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sessionid={{adminSesi}}; csrftoken={{adminCsrfCookie}}"
+              }
+            ],
+            "url": "{{baseOn}}/{{prefix}}/download-semua-formulir/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "admin: ekspor data job palsu -> 404 JSON",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sessionid={{adminSesi}}; csrftoken={{adminCsrfCookie}}"
+              }
+            ],
+            "url": "{{baseOn}}/{{prefix}}/ekspor/data/?job=00000000-0000-0000-0000-000000000000&bagian=1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "admin: Hapus Draft Monitoring POST diblokir pemeliharaan",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sessionid={{adminSesi}}; csrftoken={{adminCsrfCookie}}"
+              }
+            ],
+            "url": "{{baseOn}}/{{prefix}}/draft/KREDENSIAL/{{kA}}/hapus/",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrfmiddlewaretoken",
+                  "value": "{{adminCsrfCookie}}",
+                  "type": "text"
+                },
+                {
+                  "key": "konfirmasi",
+                  "value": "on",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "admin: POST tanpa token CSRF -> 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sessionid={{adminSesi}}; csrftoken={{adminCsrfCookie}}"
+              }
+            ],
+            "url": "{{baseOn}}/kredensial/baru/",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "periode",
+                  "value": "2027",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403\", function () { pm.expect(pm.response.code).to.be.oneOf([403]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "admin: POST token CSRF salah -> 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sessionid={{adminSesi}}; csrftoken={{adminCsrfCookie}}"
+              }
+            ],
+            "url": "{{baseOn}}/kredensial/baru/",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrfmiddlewaretoken",
+                  "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403\", function () { pm.expect(pm.response.code).to.be.oneOf([403]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "admin: metode TRACE -> 405",
+          "request": {
+            "method": "TRACE",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sessionid={{adminSesi}}; csrftoken={{adminCsrfCookie}}"
+              }
+            ],
+            "url": "{{baseOn}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 405\", function () { pm.expect(pm.response.code).to.be.oneOf([405]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "admin: ID raksasa -> 404 (bukan 500)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sessionid={{adminSesi}}; csrftoken={{adminCsrfCookie}}"
+              }
+            ],
+            "url": "{{baseOn}}/kredensial/9999999999999999999999999/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "admin: keluar (POST + CSRF)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sessionid={{adminSesi}}; csrftoken={{adminCsrfCookie}}"
+              }
+            ],
+            "url": "{{baseOn}}/pemeliharaan/keluar/",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrfmiddlewaretoken",
+                  "value": "{{adminCsrfCookie}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 302\", function () { pm.expect(pm.response.code).to.be.oneOf([302]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "admin: cookie sesi lama setelah keluar ditolak (hijack replay)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sessionid={{adminSesi}}; csrftoken={{adminCsrfCookie}}"
+              }
+            ],
+            "url": "{{baseOn}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "sesi kedaluwarsa (batas diam) tidak memberi akses aplikasi",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sessionid={{sesiKedaluwarsa}}"
+              }
+            ],
+            "url": "{{baseOn}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Pemeliharaan ON - akun lain, superuser, brute force",
+      "item": [
+        {
+          "name": "pemantau: buka halaman masuk (monitoring)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOn}}/{{prefix}}/masuk/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "",
+                  "function ambilCookie(nama) {",
+                  "  const h = pm.response.headers.all().filter(x => x.key.toLowerCase() === \"set-cookie\").map(x => x.value);",
+                  "  for (const v of h) { const m = v.match(new RegExp(\"^\" + nama + \"=([^;]*)\")); if (m) return {nilai: m[1], mentah: v}; }",
+                  "  return null;",
+                  "}",
+                  "",
+                  "const c = ambilCookie(\"csrftoken\");",
+                  "const m = pm.response.text().match(/name=\"csrfmiddlewaretoken\" value=\"([^\"]+)\"/);",
+                  "pm.test(\"form memuat token CSRF\", function () { pm.expect(m).to.not.be.null; pm.expect(c).to.not.be.null; });",
+                  "pm.environment.set(\"pemantauCsrf\", m ? m[1] : \"\");",
+                  "pm.environment.set(\"pemantauCsrfCookie\", c ? c.nilai : \"\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "pemantau: masuk (monitoring) dengan sesi fiksasi palsu",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "csrftoken={{pemantauCsrfCookie}}; sessionid=sesi-fiksasi-palsu-0000000000"
+              },
+              {
+                "key": "X-Real-IP",
+                "value": "192.0.2.20"
+              }
+            ],
+            "url": "{{baseOn}}/{{prefix}}/masuk/",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrfmiddlewaretoken",
+                  "value": "{{pemantauCsrf}}",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{pemantauUser}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{pemantauPass}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 302\", function () { pm.expect(pm.response.code).to.be.oneOf([302]); });",
+                  "",
+                  "function ambilCookie(nama) {",
+                  "  const h = pm.response.headers.all().filter(x => x.key.toLowerCase() === \"set-cookie\").map(x => x.value);",
+                  "  for (const v of h) { const m = v.match(new RegExp(\"^\" + nama + \"=([^;]*)\")); if (m) return {nilai: m[1], mentah: v}; }",
+                  "  return null;",
+                  "}",
+                  "",
+                  "const s = ambilCookie(\"sessionid\");",
+                  "pm.test(\"cookie sesi HttpOnly + SameSite=Lax\", function () {",
+                  "  pm.expect(s, \"Set-Cookie sessionid\").to.not.be.null;",
+                  "  pm.expect(s.mentah).to.match(/HttpOnly/i);",
+                  "  pm.expect(s.mentah).to.match(/SameSite=Lax/i);",
+                  "});",
+                  "pm.test(\"session fixation dicegah: kunci sesi baru\", function () { pm.expect(s.nilai).to.not.eql(\"sesi-fiksasi-palsu-0000000000\"); });",
+                  "pm.environment.set(\"pemantauSesi\", s ? s.nilai : \"\");",
+                  "const c2 = ambilCookie(\"csrftoken\");",
+                  "if (c2) { pm.environment.set(\"pemantauCsrfCookie\", c2.nilai); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "akun Monitoring non-allowlist: aplikasi 503",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sessionid={{pemantauSesi}}; csrftoken={{pemantauCsrfCookie}}"
+              }
+            ],
+            "url": "{{baseOn}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "akun Monitoring non-allowlist: Monitoring 503 saat pemeliharaan",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sessionid={{pemantauSesi}}; csrftoken={{pemantauCsrfCookie}}"
+              }
+            ],
+            "url": "{{baseOn}}/{{prefix}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "akun Monitoring non-allowlist: ekspor 503",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "sessionid={{pemantauSesi}}; csrftoken={{pemantauCsrfCookie}}"
+              }
+            ],
+            "url": "{{baseOn}}/{{prefix}}/ekspor/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", function () { pm.expect(pm.response.code).to.be.oneOf([503]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "superuser tanpa izin eksplisit: halaman masuk",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOn}}/{{prefix}}/masuk/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "",
+                  "function ambilCookie(nama) {",
+                  "  const h = pm.response.headers.all().filter(x => x.key.toLowerCase() === \"set-cookie\").map(x => x.value);",
+                  "  for (const v of h) { const m = v.match(new RegExp(\"^\" + nama + \"=([^;]*)\")); if (m) return {nilai: m[1], mentah: v}; }",
+                  "  return null;",
+                  "}",
+                  "",
+                  "const c = ambilCookie(\"csrftoken\");",
+                  "const m = pm.response.text().match(/name=\"csrfmiddlewaretoken\" value=\"([^\"]+)\"/);",
+                  "pm.test(\"form memuat token CSRF\", function () { pm.expect(m).to.not.be.null; pm.expect(c).to.not.be.null; });",
+                  "pm.environment.set(\"superCsrf\", m ? m[1] : \"\");",
+                  "pm.environment.set(\"superCsrfCookie\", c ? c.nilai : \"\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "superuser tanpa izin eksplisit: masuk Monitoring DITOLAK",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "csrftoken={{superCsrfCookie}}"
+              },
+              {
+                "key": "X-Real-IP",
+                "value": "192.0.2.30"
+              }
+            ],
+            "url": "{{baseOn}}/{{prefix}}/masuk/",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrfmiddlewaretoken",
+                  "value": "{{superCsrf}}",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{superUser}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{superPass}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "pm.test(\"pesan generik\", function () { pm.expect(pm.response.text()).to.include(\"Username atau password salah\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "brute force: halaman masuk",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOn}}/{{prefix}}/masuk/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "",
+                  "function ambilCookie(nama) {",
+                  "  const h = pm.response.headers.all().filter(x => x.key.toLowerCase() === \"set-cookie\").map(x => x.value);",
+                  "  for (const v of h) { const m = v.match(new RegExp(\"^\" + nama + \"=([^;]*)\")); if (m) return {nilai: m[1], mentah: v}; }",
+                  "  return null;",
+                  "}",
+                  "",
+                  "const c = ambilCookie(\"csrftoken\");",
+                  "const m = pm.response.text().match(/name=\"csrfmiddlewaretoken\" value=\"([^\"]+)\"/);",
+                  "pm.test(\"form memuat token CSRF\", function () { pm.expect(m).to.not.be.null; pm.expect(c).to.not.be.null; });",
+                  "pm.environment.set(\"bfCsrf\", m ? m[1] : \"\");",
+                  "pm.environment.set(\"bfCsrfCookie\", c ? c.nilai : \"\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "brute force klien: gagal ke-1",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "csrftoken={{bfCsrfCookie}}"
+              },
+              {
+                "key": "X-Real-IP",
+                "value": "198.51.100.250"
+              }
+            ],
+            "url": "{{baseOn}}/{{prefix}}/masuk/",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrfmiddlewaretoken",
+                  "value": "{{bfCsrf}}",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{korbanUser}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "salah-1",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "brute force klien: gagal ke-2",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "csrftoken={{bfCsrfCookie}}"
+              },
+              {
+                "key": "X-Real-IP",
+                "value": "198.51.100.250"
+              }
+            ],
+            "url": "{{baseOn}}/{{prefix}}/masuk/",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrfmiddlewaretoken",
+                  "value": "{{bfCsrf}}",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{korbanUser}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "salah-2",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "brute force klien: gagal ke-3",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "csrftoken={{bfCsrfCookie}}"
+              },
+              {
+                "key": "X-Real-IP",
+                "value": "198.51.100.250"
+              }
+            ],
+            "url": "{{baseOn}}/{{prefix}}/masuk/",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrfmiddlewaretoken",
+                  "value": "{{bfCsrf}}",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{korbanUser}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "salah-3",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "brute force klien: gagal ke-4",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "csrftoken={{bfCsrfCookie}}"
+              },
+              {
+                "key": "X-Real-IP",
+                "value": "198.51.100.250"
+              }
+            ],
+            "url": "{{baseOn}}/{{prefix}}/masuk/",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrfmiddlewaretoken",
+                  "value": "{{bfCsrf}}",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{korbanUser}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "salah-4",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "brute force klien: gagal ke-5",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "csrftoken={{bfCsrfCookie}}"
+              },
+              {
+                "key": "X-Real-IP",
+                "value": "198.51.100.250"
+              }
+            ],
+            "url": "{{baseOn}}/{{prefix}}/masuk/",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrfmiddlewaretoken",
+                  "value": "{{bfCsrf}}",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{korbanUser}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "salah-5",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "brute force klien: percobaan ke-6 -> 429",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "csrftoken={{bfCsrfCookie}}"
+              },
+              {
+                "key": "X-Real-IP",
+                "value": "198.51.100.250"
+              }
+            ],
+            "url": "{{baseOn}}/{{prefix}}/masuk/",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrfmiddlewaretoken",
+                  "value": "{{bfCsrf}}",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "pengguna-lain",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "apa-saja",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 429\", function () { pm.expect(pm.response.code).to.be.oneOf([429]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "brute force terdistribusi: gagal dari IP lain ke-1",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "csrftoken={{bfCsrfCookie}}"
+              },
+              {
+                "key": "X-Real-IP",
+                "value": "203.0.113.1"
+              }
+            ],
+            "url": "{{baseOn}}/{{prefix}}/masuk/",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrfmiddlewaretoken",
+                  "value": "{{bfCsrf}}",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{korbanUser}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "salah-ip-1",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "brute force terdistribusi: gagal dari IP lain ke-2",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "csrftoken={{bfCsrfCookie}}"
+              },
+              {
+                "key": "X-Real-IP",
+                "value": "203.0.113.2"
+              }
+            ],
+            "url": "{{baseOn}}/{{prefix}}/masuk/",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrfmiddlewaretoken",
+                  "value": "{{bfCsrf}}",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{korbanUser}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "salah-ip-2",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "brute force terdistribusi: gagal dari IP lain ke-3",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "csrftoken={{bfCsrfCookie}}"
+              },
+              {
+                "key": "X-Real-IP",
+                "value": "203.0.113.3"
+              }
+            ],
+            "url": "{{baseOn}}/{{prefix}}/masuk/",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrfmiddlewaretoken",
+                  "value": "{{bfCsrf}}",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{korbanUser}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "salah-ip-3",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "brute force terdistribusi: gagal dari IP lain ke-4",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "csrftoken={{bfCsrfCookie}}"
+              },
+              {
+                "key": "X-Real-IP",
+                "value": "203.0.113.4"
+              }
+            ],
+            "url": "{{baseOn}}/{{prefix}}/masuk/",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrfmiddlewaretoken",
+                  "value": "{{bfCsrf}}",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{korbanUser}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "salah-ip-4",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "brute force terdistribusi: gagal dari IP lain ke-5",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "csrftoken={{bfCsrfCookie}}"
+              },
+              {
+                "key": "X-Real-IP",
+                "value": "203.0.113.5"
+              }
+            ],
+            "url": "{{baseOn}}/{{prefix}}/masuk/",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrfmiddlewaretoken",
+                  "value": "{{bfCsrf}}",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{korbanUser}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "salah-ip-5",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "brute force terdistribusi: SANDI BENAR dari IP baru -> 429 (akun terkunci)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "csrftoken={{bfCsrfCookie}}"
+              },
+              {
+                "key": "X-Real-IP",
+                "value": "203.0.113.99"
+              }
+            ],
+            "url": "{{baseOn}}/{{prefix}}/masuk/",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrfmiddlewaretoken",
+                  "value": "{{bfCsrf}}",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{korbanUser}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{korbanPass}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 429\", function () { pm.expect(pm.response.code).to.be.oneOf([429]); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Pemeliharaan OFF - IDOR/BOLA antar browser (RS, Pratama, PLKB, dokumen, export, hapus)",
+      "item": [
+        {
+          "name": "pemilikA: buka halaman masuk (monitoring)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOff}}/{{prefix}}/masuk/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "",
+                  "function ambilCookie(nama) {",
+                  "  const h = pm.response.headers.all().filter(x => x.key.toLowerCase() === \"set-cookie\").map(x => x.value);",
+                  "  for (const v of h) { const m = v.match(new RegExp(\"^\" + nama + \"=([^;]*)\")); if (m) return {nilai: m[1], mentah: v}; }",
+                  "  return null;",
+                  "}",
+                  "",
+                  "const c = ambilCookie(\"csrftoken\");",
+                  "const m = pm.response.text().match(/name=\"csrfmiddlewaretoken\" value=\"([^\"]+)\"/);",
+                  "pm.test(\"form memuat token CSRF\", function () { pm.expect(m).to.not.be.null; pm.expect(c).to.not.be.null; });",
+                  "pm.environment.set(\"pemilikACsrf\", m ? m[1] : \"\");",
+                  "pm.environment.set(\"pemilikACsrfCookie\", c ? c.nilai : \"\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "browser A: detail miliknya",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kA}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "browser A: unduh dokumen miliknya",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kA}}/legalitas/dokumen/{{dokA}}/unduh/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "pm.test(\"PDF privat no-store + nosniff\", function () { pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/pdf\"); pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDOR browser A -> detail RS browser B: 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kB}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDOR browser A -> identitas B: 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kB}}/identitas/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDOR browser A -> legalitas B: 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kB}}/legalitas/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDOR browser A -> SDM B: 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kB}}/sdm/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDOR browser A -> Sarpras B: 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kB}}/sarana-prasarana/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDOR browser A -> Aspek lain B: 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kB}}/aspek-lainnya/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDOR browser A -> review/skor B: 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kB}}/review/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDOR browser A -> Pratama B: 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kB}}/pratama/hasil/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDOR browser A -> dokumen B lewat URL B: 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kB}}/legalitas/dokumen/{{dokB}}/unduh/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDOR browser A -> dokumen B lewat URL kredensial A (tukar ID): 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kA}}/legalitas/dokumen/{{dokB}}/unduh/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDOR browser A -> export PDF B: 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kB}}/dokumen-akhir/v1/unduh/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDOR browser A -> PDF bertanda tangan B: 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kB}}/dokumen-akhir/v1/bertanda-tangan/r1/unduh/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDOR browser A -> PLKB browser B: 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/plkb/{{plkbB}}/hasil/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDOR browser A -> PDF PLKB browser B: 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/plkb/{{plkbB}}/pdf/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDOR browser A -> kredensial lama tanpa pemilik: 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kTanpaPemilik}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDOR browser A -> ubah jawaban/identitas B (POST + CSRF): 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}; csrftoken={{pemilikACsrfCookie}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kB}}/identitas/",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrfmiddlewaretoken",
+                  "value": "{{pemilikACsrfCookie}}",
+                  "type": "text"
+                },
+                {
+                  "key": "aksi",
+                  "value": "simpan",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDOR browser A -> upload ke B: 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}; csrftoken={{pemilikACsrfCookie}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kB}}/legalitas/dokumen/sip/upload/",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrfmiddlewaretoken",
+                  "value": "{{pemilikACsrfCookie}}",
+                  "type": "text"
+                },
+                {
+                  "key": "aksi",
+                  "value": "simpan",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDOR browser A -> generate PDF B: 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}; csrftoken={{pemilikACsrfCookie}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kB}}/dokumen-akhir/generate/",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrfmiddlewaretoken",
+                  "value": "{{pemilikACsrfCookie}}",
+                  "type": "text"
+                },
+                {
+                  "key": "aksi",
+                  "value": "simpan",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDOR browser A -> hapus pengajuan B: 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}; csrftoken={{pemilikACsrfCookie}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kB}}/hapus/",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrfmiddlewaretoken",
+                  "value": "{{pemilikACsrfCookie}}",
+                  "type": "text"
+                },
+                {
+                  "key": "aksi",
+                  "value": "simpan",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDOR browser A -> ubah PLKB B: 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}; csrftoken={{pemilikACsrfCookie}}"
+              }
+            ],
+            "url": "{{baseOff}}/plkb/{{plkbB}}/formulir/",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "csrfmiddlewaretoken",
+                  "value": "{{pemilikACsrfCookie}}",
+                  "type": "text"
+                },
+                {
+                  "key": "aksi",
+                  "value": "simpan",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDOR tanpa cookie pemilik -> 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOff}}/kredensial/{{kA}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cookie pemilik berformat salah -> 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik=%27%20OR%201%3D1--"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kA}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "browser B: miliknya sendiri tetap 200",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenB}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kB}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 Pemeliharaan OFF - validasi input, injeksi, metode, error, host header",
+      "item": [
+        {
+          "name": "SQLi di parameter wilayah -> 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOff}}/faskes/api/faskes/?wilayah=1%20OR%201=1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", function () { pm.expect(pm.response.code).to.be.oneOf([400]); });",
+                  "pm.test(\"galat JSON terkendali\", function () { pm.expect(pm.response.json()).to.have.property(\"error\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SQLi kutip -> 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOff}}/faskes/api/kantor/?wilayah=1%27--"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", function () { pm.expect(pm.response.code).to.be.oneOf([400]); });",
+                  "pm.test(\"galat JSON terkendali\", function () { pm.expect(pm.response.json()).to.have.property(\"error\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "wilayah raksasa -> 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOff}}/faskes/api/faskes/?wilayah=99999999999999999999999"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", function () { pm.expect(pm.response.code).to.be.oneOf([400]); });",
+                  "pm.test(\"galat JSON terkendali\", function () { pm.expect(pm.response.json()).to.have.property(\"error\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "kantor bukan angka -> 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOff}}/faskes/api/faskes/?wilayah={{wilayahA}}&kantor=abc"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", function () { pm.expect(pm.response.code).to.be.oneOf([400]); });",
+                  "pm.test(\"galat JSON terkendali\", function () { pm.expect(pm.response.json()).to.have.property(\"error\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ID pengajuan bukan angka -> 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/abc/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ID pengajuan negatif -> 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/-1/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ID pengajuan raksasa -> 404 (dulu 500)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/9999999999999999999999999/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "UUID PLKB rusak -> 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/plkb/00000000-zzzz/hasil/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "XSS reflektif di query baca",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kA}}/legalitas/?baca=%3Cscript%3Ealert(7)%3C/script%3E"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200, 302\", function () { pm.expect(pm.response.code).to.be.oneOf([200, 302]); });",
+                  "pm.test(\"input tidak direfleksikan mentah\", function () { pm.expect(pm.response.text()).to.not.include(\"<script>alert(7)\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "XSS reflektif di halaman 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOff}}/%3Cscript%3Ealert(7)%3C/script%3E/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });",
+                  "pm.test(\"input tidak direfleksikan mentah\", function () { pm.expect(pm.response.text()).to.not.include(\"<script>alert(7)\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "metode DELETE tanpa CSRF di detail -> 403/405",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kA}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403, 405\", function () { pm.expect(pm.response.code).to.be.oneOf([403, 405]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST ke review (hanya GET) -> 405 / 403 CSRF",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kA}}/review/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 405, 403\", function () { pm.expect(pm.response.code).to.be.oneOf([405, 403]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT ke unduh dokumen -> 405",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "plkk_pemilik={{tokenA}}"
+              }
+            ],
+            "url": "{{baseOff}}/kredensial/{{kA}}/legalitas/dokumen/{{dokA}}/unduh/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 405, 403\", function () { pm.expect(pm.response.code).to.be.oneOf([405, 403]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "halaman tidak ada -> 404 tanpa detail debug",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOff}}/tidak-ada-sama-sekali/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", function () { pm.expect(pm.response.code).to.be.oneOf([404]); });",
+                  "pm.test(\"tanpa daftar URLconf\", function () { pm.expect(pm.response.text()).to.not.include(\"URLconf\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CORS preflight dari origin luar tanpa ACAO",
+          "request": {
+            "method": "OPTIONS",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "https://penyerang.invalid"
+              },
+              {
+                "key": "Access-Control-Request-Method",
+                "value": "POST"
+              }
+            ],
+            "url": "{{baseOff}}/faskes/api/faskes/?wilayah=1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200, 400, 405\", function () { pm.expect(pm.response.code).to.be.oneOf([200, 400, 405]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Host header palsu -> 400",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Host",
+                "value": "penyerang.invalid"
+              }
+            ],
+            "url": "{{baseOff}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", function () { pm.expect(pm.response.code).to.be.oneOf([400]); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 Pemeliharaan OFF - Monitoring Nasional tanpa login",
+      "item": [
+        {
+          "name": "Monitoring tanpa login: dashboard -> 302 ke masuk",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOff}}/{{prefix}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 302\", function () { pm.expect(pm.response.code).to.be.oneOf([302]); });",
+                  "pm.test(\"dialihkan ke halaman masuk\", function () { pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/masuk/\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Monitoring tanpa login: Kanwil -> 302 ke masuk",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOff}}/{{prefix}}/kanwil/{{wilayahA}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 302\", function () { pm.expect(pm.response.code).to.be.oneOf([302]); });",
+                  "pm.test(\"dialihkan ke halaman masuk\", function () { pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/masuk/\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Monitoring tanpa login: ekspor -> 302 ke masuk",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOff}}/{{prefix}}/ekspor/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 302\", function () { pm.expect(pm.response.code).to.be.oneOf([302]); });",
+                  "pm.test(\"dialihkan ke halaman masuk\", function () { pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/masuk/\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Monitoring tanpa login: ZIP per Kanwil -> 302 ke masuk",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOff}}/{{prefix}}/download-semua-formulir/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 302\", function () { pm.expect(pm.response.code).to.be.oneOf([302]); });",
+                  "pm.test(\"dialihkan ke halaman masuk\", function () { pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/masuk/\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Monitoring tanpa login: data ekspor -> 302 ke masuk",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOff}}/{{prefix}}/ekspor/data/?job=x&bagian=1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 302\", function () { pm.expect(pm.response.code).to.be.oneOf([302]); });",
+                  "pm.test(\"dialihkan ke halaman masuk\", function () { pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/masuk/\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Monitoring tanpa login: Hapus Draft -> 302 ke masuk",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOff}}/{{prefix}}/draft/KREDENSIAL/{{kA}}/hapus/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 302\", function () { pm.expect(pm.response.code).to.be.oneOf([302]); });",
+                  "pm.test(\"dialihkan ke halaman masuk\", function () { pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/masuk/\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Monitoring: POST mulai ekspor tanpa CSRF -> 403",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseOff}}/{{prefix}}/ekspor/mulai/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403, 302\", function () { pm.expect(pm.response.code).to.be.oneOf([403, 302]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Monitoring: keluar via GET tidak diizinkan -> 405",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseOff}}/{{prefix}}/keluar/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 405\", function () { pm.expect(pm.response.code).to.be.oneOf([405]); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

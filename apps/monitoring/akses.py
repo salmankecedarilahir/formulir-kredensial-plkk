@@ -16,7 +16,7 @@ from functools import wraps
 
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth import logout
+
 from django.contrib.auth.models import Permission
 from django.db.models import Q
 from django.shortcuts import redirect
@@ -94,7 +94,10 @@ def monitoring_wajib(view):
             return _ke_halaman_masuk()
         if sesi_kedaluwarsa(request):
             logger.info("Sesi monitoring berakhir (akun %s).", request.user.pk)
-            logout(request)
+            from .autentikasi import sesi_berakhir  # impor malas: autentikasi mengimpor modul ini
+            from .models import LogAutentikasi
+
+            sesi_berakhir(request, LogAutentikasi.PINTU_MONITORING)
             messages.warning(request, PESAN_SESI_HABIS)
             return _ke_halaman_masuk()
         request.session[KUNCI_AKTIVITAS] = time.time()
