@@ -217,8 +217,8 @@ Praktik Klinis** (mekanisme dan desain sama dengan upload NPWP: upload, ganti fi
 - Hanya Formulir RS; Formulir Pratama menolak slug ini (404).
 - **Migrasi `documents.0008_panduan_praktik_klinis`** (aditif: pilihan jenis + constraint `dokumen_jenis_valid` dan
   `dokumen_bukti_current_unik`). Terapkan ke database SEBELUM kode ini dijalankan (tanpa migrasi, upload PPK ditolak constraint).
-  Bila digabung dengan `security-hardening` yang berisi `documents.0008_log_akses_dokumen`, jalankan
-  `python manage.py makemigrations --merge` (diuji: kedua 0008 + migrasi merge dapat di-migrate berurutan).
+  Periksa kembali konflik migrasi saat menggabungkan cabang lain; pada `security-hardening` commit `ac0827e` tidak ada
+  konflik migrasi `documents`.
 
 ## 3e-0. Aspek SDM disederhanakan: Rekap SIP Dokter + jumlah (credential baru)
 
