@@ -6,5 +6,8 @@
 # Data bahasa Tesseract (apps/ocr/tessdata): byte harus identik dengan hash di README-nya
 *.traineddata binary
 
+# Berkas deployment VPS (Linux): skrip shell dan konfigurasi harus selalu berakhir baris LF (CRLF merusak shebang/systemd).
+deploy/vps/** text eol=lf
+
 # Versi katalog Pratama memakai SHA-256 byte file; pertahankan persis lintas OS.
 apps/pratama/workbook.json -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

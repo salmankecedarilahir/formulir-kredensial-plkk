@@ -1,0 +1,11 @@
+# /etc/systemd/system/plkk-backup.timer  --  jadwal backup harian (belum diaktifkan; lihat plkk-backup.service)
+[Unit]
+Description=Jadwal backup harian PostgreSQL dan dokumen Kredensial PLKK
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
