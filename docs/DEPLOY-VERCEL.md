@@ -98,6 +98,10 @@ Production): salinan aplikasi yang sama, hanya ditambah settings uji (SQLite + s
 
 ### Checklist aktivasi OCR saat Production di-resume
 
+> **Status:** SUDAH dijalankan pada 2026-11-02 (PR #38 dan #39, `OCR_DINONAKTIFKAN=0`). Uji sintetis di Production lulus: PDF digital,
+> scan, JPG, PNG, foto miring, paksa OCR, galat jelas, rekap 30 halaman (22 halaman terbaca, 35,5 dtk), browser lain 404, log bersih.
+> Daftar di bawah dipertahankan sebagai prosedur ulang/rollback.
+
 1. Resume project (persetujuan pemilik) -> merge PR OCR -> pastikan build Production sukses (fungsi ±84 MB).
 2. Hapus env `OCR_DINONAKTIFKAN` di Production (atau isi `0`) -> redeploy. Tidak ada env/secret/migrasi baru.
 3. Uji dengan dokumen SINTETIS pada draft uji (izin terpisah karena menulis ke Production), lalu cek log fungsi:
@@ -582,10 +586,11 @@ proses restore yang telah direncanakan dan diverifikasi, sesuai persetujuan dan 
 - Menurut laporan pengujian sebelumnya, full PostgreSQL suite masih memiliki 37 error test harness lama,
   identik dengan baseline. Ini bukan hasil pengujian ulang dalam cleanup dokumentasi ini.
 
-## 13. Pengelolaan klasifikasi bertahap, izin petugas, dan login wajib (BELUM diaktifkan)
+## 13. Pengelolaan klasifikasi bertahap, izin petugas, dan login wajib (saklar klasifikasi AKTIF; login wajib BELUM)
 
-Bagian ini menjelaskan kode; bukan catatan bahwa sesuatu sudah dijalankan di Production. Setiap langkah aktivasi di
-bawah memerlukan persetujuan terpisah pemilik project.
+Status Production per 2026-11-03 (dibaca dari env project): `KLASIFIKASI_FASKES_AKTIF`, `FORMULIR_PRATAMA_AKTIF`, dan
+`ROUTING_NAMA_FASKES_AKTIF` = True. Login wajib (`AUTH_WAJIB`) TIDAK aktif: situs masih tanpa login. Teks di bawah menjelaskan
+kode dan langkah aktivasi; setiap langkah baru memerlukan persetujuan terpisah pemilik project.
 
 ### A. Saklar
 
@@ -647,7 +652,7 @@ python manage.py kelola_izin_klasifikasi cabut --email ... --alasan "..." --pers
 
 Mundur: matikan saklar terbaru (bukan rollback kode bila sudah ada record Pratama; bukan reverse migration).
 
-### E. Routing dari nama faskes (`ROUTING_NAMA_FASKES_AKTIF`, default mati, BELUM diaktifkan)
+### E. Routing dari nama faskes (`ROUTING_NAMA_FASKES_AKTIF`, default mati; AKTIF di Production)
 
 Keputusan formulir saat "Buat Draft Kredensial" untuk faskes yang jenisnya BELUM diverifikasi, tanpa mengubah UI maupun
 master. Hanya berlaku bila `KLASIFIKASI_FASKES_AKTIF` hidup; Pratama butuh `FORMULIR_PRATAMA_AKTIF`. Aturan lengkap: ARSITEKTUR
@@ -662,9 +667,9 @@ master. Hanya berlaku bila `KLASIFIKASI_FASKES_AKTIF` hidup; Pratama butuh `FORM
 - Konsekuensi yang harus diterima pemilik: nama tanpa penanda jenis lain masuk RS; kesalahan routing dari nama hanya
   dapat dikoreksi dengan klasifikasi resmi (yang mengunci Pratama yang bertentangan) atau draft baru.
 
-## 14. PDF Formulir Pratama dan prosedur rilis (BELUM dijalankan di Production)
+## 14. PDF Formulir Pratama dan prosedur rilis (SUDAH dijalankan: Pratama aktif di Production sejak 2026-10-25)
 
-Bagian ini menjelaskan kode dan prosedur; bukan catatan bahwa rilis sudah terjadi.
+Bagian ini menjelaskan kode dan prosedur rilis yang dipakai; rilis Pratama sudah terjadi pada 2026-10-25.
 
 ### A. PDF hasil Pratama
 
@@ -690,7 +695,7 @@ Migrasi yang diterapkan (urut graf): `faskes.0005`, `faskes.0006`, `kredensial.0
 PDF tidak menambah migrasi. Mundur: jangan membalik migrasi; matikan saklar. Rollback kode ke pra-PR25 hanya aman selama
 belum ada record Pratama.
 
-## 15. Faskes baru / tidak ada di daftar (`FASKES_BARU_AKTIF`, default mati, BELUM diaktifkan)
+## 15. Faskes baru / tidak ada di daftar (`FASKES_BARU_AKTIF`, default mati; AKTIF di Production sejak 2026-10-27)
 
 Rancangan lengkap: ARSITEKTUR 10b. Kode dapat di-deploy dengan saklar mati: perilaku Production tidak berubah (opsi
 "+ Faskes Baru" tidak tampil; POST `faskes=baru` ditolak sebagai pilihan tidak valid).
